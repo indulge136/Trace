@@ -1,0 +1,374 @@
+<script setup lang="ts">
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { ArrowLeft, MessageCircle, Pause, PencilLine, Play, RefreshCw, Square, Trash2 } from 'lucide-vue-next'
+import { api, requestKey } from '@/api/client'
+import { useApp } from '@/store'
+import Avatar from '@/components/Avatar.vue'
+import ContactButton from '@/components/ContactButton.vue'
+import ReportButton from '@/components/ReportButton.vue'
+import Modal from '@/components/Modal.vue'
+import MateCard from './MateCard.vue'
+import { shortDate } from './mates'
+import type { ListPage, MatePost, Reply } from './mates'
+
+const route = useRoute()
+const router = useRouter()
+const app = useApp()
+const path = '/mates/' + String(route.params.id)
+const entry = ref<MatePost>()
+const threads = ref<Reply[]>([])
+const cursor = ref<string | null>(null)
+const loading = ref(false)
+const busy = ref(false)
+const issue = ref('')
+const showEditor = ref(false)
+const editorError = ref('')
+const comment = ref('')
+const topic = ref('')
+const editing = ref<Reply>()
+const parent = ref<Reply>()
+const continuing = computed(() => entry.value?.status === 'open' || entry.value?.status === 'paused')
+const editorTitle = computed(() =>
+  editing.value
+    ? '编辑回应'
+    : parent.value
+      ? '回复 ' +
+        (entry.value?.can_manage ? parent.value.author.display_name : entry.value?.author.display_name)
+      : '回应搭子帖',
+)
+let key = requestKey()
+let lastPayload = ''
+let request = 0
+
+function back() {
+  if (history.state?.back) router.back()
+  else router.push('/mates')
+}
+async function load(more = false, focusId = '') {
+  const id = ++request
+  loading.value = true
+  issue.value = ''
+  try {
+    const [info, replies] = await Promise.all([
+      api<MatePost>(path),
+      api<ListPage<Reply>>(
+        path + '/replies' + (more && cursor.value ? '?cursor=' + encodeURIComponent(cursor.value) : ''),
+      ),
+    ])
+    if (id !== request) return
+    const rows = more ? [...threads.value, ...replies.items] : replies.items
+    const anchor = focusId || (!more && route.hash.startsWith('#reply-') ? route.hash.slice(7) : '')
+    if (anchor && !rows.some((item) => item.id === anchor)) {
+      const specific = await api<ListPage<Reply>>(path + '/replies?root_id=' + encodeURIComponent(anchor))
+      rows.unshift(...specific.items)
+    }
+    if (id !== request) return
+    entry.value = info
+    threads.value = [...new Map(rows.map((row) => [row.id, row])).values()]
+    cursor.value = replies.next_cursor
+    if (anchor) {
+      await nextTick()
+      document.getElementById('reply-' + anchor)?.scrollIntoView({ block: 'center' })
+    }
+  } catch (e) {
+    if (id === request) {
+      issue.value = (e as Error).message
+      entry.value = undefined
+      threads.value = []
+    }
+  } finally {
+    if (id === request) loading.value = false
+  }
+}
+function refresh() {
+  if (!showEditor.value && !busy.value && !loading.value) load()
+}
+function compose(root?: Reply, old?: Reply) {
+  if (!app.requireLogin()) return
+  parent.value = root
+  editing.value = old
+  comment.value = old?.body || ''
+  topic.value = old?.topic_id || ''
+  editorError.value = ''
+  lastPayload = ''
+  showEditor.value = true
+}
+async function respond() {
+  if (busy.value || !comment.value.trim()) return
+  busy.value = true
+  editorError.value = ''
+  try {
+    const old = editing.value
+    const payload = JSON.stringify({
+      body: comment.value.trim(),
+      topic_id: topic.value || null,
+      root_id: !old ? parent.value?.id : undefined,
+    })
+    if (payload !== lastPayload) {
+      key = requestKey()
+      lastPayload = payload
+    }
+    const headers: Record<string, string> = { 'Idempotency-Key': key }
+    if (old) headers['If-Match'] = String(old.version)
+    const saved = await api<Reply>(old ? '/mate-replies/' + old.id : path + '/replies', {
+      method: old ? 'PATCH' : 'POST',
+      headers,
+      body: payload,
+    })
+    showEditor.value = false
+    await load(false, saved.root_id || saved.id)
+    app.toast(old ? '回应已更新' : '回应已发布', 'success')
+  } catch (e) {
+    editorError.value = (e as Error).message
+  } finally {
+    busy.value = false
+  }
+}
+
+async function manage(action: 'paused' | 'closed' | 'open' | 'delete', reply?: Reply) {
+  if (!entry.value || busy.value) return
+  const removing = action === 'delete'
+  const prompt = reply
+    ? reply.root_id
+      ? '删除这条回复？'
+      : '删除这条回应及下面的整段讨论？'
+    : '删除这条搭子帖和全部公开讨论？'
+  if (removing && !(await app.confirm(prompt))) return
+  if (action === 'closed' && !(await app.confirm('结束招募后不再接受公开回复。之后仍可重新开启。'))) return
+  busy.value = true
+  try {
+    await api(reply ? '/mate-replies/' + reply.id : removing ? path : path + '/status', {
+      method: removing ? 'DELETE' : 'PUT',
+      headers: { 'If-Match': String(reply?.version ?? entry.value.version) },
+      body: removing ? undefined : JSON.stringify({ status: action }),
+    })
+    if (removing && !reply) await router.replace('/me/mates')
+    else await load()
+  } catch (e) {
+    app.toast((e as Error).message, 'error')
+  } finally {
+    busy.value = false
+  }
+}
+watch(
+  () => route.hash,
+  () => {
+    if (route.path === path) load()
+  },
+)
+onMounted(() => {
+  load()
+  window.addEventListener('focus', refresh)
+})
+onBeforeUnmount(() => {
+  request++
+  window.removeEventListener('focus', refresh)
+})
+</script>
+
+<template>
+  <section class="page stack detail-page">
+    <header class="page-title between">
+      <button type="button" class="btn sm" @click="back"><ArrowLeft :size="17" />返回</button>
+      <button type="button" class="icon-btn" :disabled="loading" aria-label="刷新讨论" @click="load()">
+        <RefreshCw :size="17" />
+      </button>
+    </header>
+    <div v-if="issue" class="card stack">
+      <p role="alert" class="error">{{ issue }}</p>
+      <button class="btn" @click="load()">重新加载</button>
+    </div>
+    <p v-else-if="loading && !entry" class="muted" role="status">正在加载…</p>
+    <template v-if="entry">
+      <MateCard :entry="entry" detail>
+        <div v-if="entry.can_manage" class="row wrap tools">
+          <RouterLink class="btn sm" :to="path + '/edit'"><PencilLine :size="16" />编辑</RouterLink>
+          <button class="btn sm" v-if="entry.status === 'open'" :disabled="busy" @click="manage('paused')">
+            <Pause :size="16" />暂停招募
+          </button>
+          <button
+            class="btn sm"
+            v-else-if="entry.status !== 'expired'"
+            :disabled="busy"
+            @click="manage('open')"
+          >
+            <Play :size="16" />{{ entry.status === 'paused' ? '恢复招募' : '重新招募' }}
+          </button>
+          <button class="btn sm" v-if="continuing" :disabled="busy" @click="manage('closed')">
+            <Square :size="15" />结束招募
+          </button>
+          <button class="icon-btn remove" :disabled="busy" aria-label="删除帖子" @click="manage('delete')">
+            <Trash2 :size="17" />
+          </button>
+        </div>
+        <div v-else class="between tools wrap">
+          <div class="row">
+            <ContactButton :user="entry.author" :post-id="entry.id" /><ReportButton
+              kind="mate"
+              :id="entry.id"
+            />
+          </div>
+          <button class="btn primary" v-if="entry.status === 'open' && !entry.my_root_id" @click="compose()">
+            <MessageCircle :size="17" />我也想参加
+          </button>
+        </div>
+      </MateCard>
+      <div class="between">
+        <h2>
+          公开回应 <span>{{ entry.responder_count }}</span>
+        </h2>
+      </div>
+      <p v-if="!threads.length" class="card empty">
+        {{
+          entry.status !== 'open'
+            ? '暂无回应'
+            : entry.can_manage
+              ? '还没有回应，有人参与时会收到消息。'
+              : '还没有人回应，来聊聊你的想法。'
+        }}
+      </p>
+      <article v-for="root in threads" :key="root.id" :id="'reply-' + root.id" class="card thread">
+        <div v-for="line in [root, ...root.replies]" :key="line.id" :class="{ subreply: line.root_id }">
+          <div class="between">
+            <RouterLink :to="'/users/' + line.author.id" class="row person">
+              <Avatar :user="line.author" :size="line.root_id ? 28 : 34" />
+              <div>
+                <strong>{{ line.author.display_name }}</strong
+                ><span v-if="line.author.id === entry.author.id" class="author-tag">楼主</span>
+                <div class="muted small">{{ shortDate(line.created_at) }}</div>
+              </div>
+            </RouterLink>
+            <div v-if="line.author.id === app.me?.id" class="row">
+              <button class="icon-btn" aria-label="编辑回应" @click="compose(undefined, line)">
+                <PencilLine :size="16" />
+              </button>
+              <button class="icon-btn" aria-label="删除回应" @click="manage('delete', line)">
+                <Trash2 :size="16" />
+              </button>
+            </div>
+            <div v-else class="row">
+              <ContactButton
+                v-if="!line.root_id && entry.can_manage"
+                :user="line.author"
+                :post-id="entry.id"
+              />
+              <ReportButton kind="mate_reply" :id="line.id" />
+            </div>
+          </div>
+          <p class="message">
+            <span v-if="line.topic_label" class="topic"># {{ line.topic_label }}</span
+            >{{ line.body }}
+          </p>
+        </div>
+        <button
+          v-if="continuing && (entry.can_manage || root.author.id === app.me?.id)"
+          class="btn sm continue"
+          @click="compose(root)"
+        >
+          <MessageCircle :size="15" />{{ entry.can_manage ? '回复 ' + root.author.display_name : '继续讨论' }}
+        </button>
+      </article>
+      <button v-if="cursor" class="btn" :disabled="loading" @click="load(true)">更多回应</button>
+      <Modal v-model="showEditor" :title="editorTitle">
+        <form @submit.prevent="respond" class="stack">
+          <p v-if="parent" class="excerpt">{{ parent.body }}</p>
+          <div v-if="entry.topics.length" class="row wrap">
+            <button
+              type="button"
+              v-for="t in entry.topics"
+              :key="t.id"
+              class="chip"
+              :class="{ active: topic === t.id }"
+              @click="topic = topic === t.id ? '' : t.id || ''"
+            >
+              # {{ t.name }}
+            </button>
+          </div>
+          <textarea
+            v-model="comment"
+            rows="4"
+            placeholder="说说你的想法、方便的时间…"
+            aria-label="公开回应内容"
+            required
+            maxlength="1000"
+          />
+          <p v-if="editorError" role="alert" class="error">{{ editorError }}</p>
+          <button class="btn primary" :disabled="busy || !comment.trim()">
+            {{ editing ? '保存修改' : '发布公开回应' }}
+          </button>
+        </form>
+      </Modal>
+    </template>
+  </section>
+</template>
+
+<style scoped>
+.detail-page {
+  max-width: 750px;
+  align-content: start;
+}
+.tools {
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+  margin-top: 18px;
+  gap: 9px;
+}
+.remove {
+  color: var(--danger);
+  margin-left: auto;
+}
+h2 {
+  margin: 8px 0 0;
+  font-size: 19px;
+}
+h2 span {
+  font-size: 16px;
+  color: var(--muted);
+  margin-left: 4px;
+}
+.person {
+  color: inherit;
+  text-decoration: none;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.person:hover,
+.topic,
+.author-tag {
+  color: var(--brand);
+}
+.person .small {
+  font-size: 12px;
+}
+.thread {
+  overflow-wrap: anywhere;
+}
+.author-tag {
+  margin-left: 8px;
+  font-size: 13px;
+}
+.topic {
+  margin-right: 8px;
+}
+.message {
+  line-height: 1.7;
+  margin: 11px 0 3px;
+  white-space: pre-wrap;
+}
+.subreply,
+.excerpt {
+  border-radius: 12px;
+  background: var(--bg);
+  padding: 12px 15px;
+  margin-top: 12px;
+  font-size: 14px;
+}
+.continue {
+  margin-top: 14px;
+}
+.thread:target {
+  border-color: var(--brand);
+  box-shadow: 0 0 0 3px var(--soft);
+}
+</style>

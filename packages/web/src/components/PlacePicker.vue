@@ -1,0 +1,486 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
+import { MapPin, Search, Plus, ChevronRight, LocateFixed, X, LockKeyhole, MapPinned } from 'lucide-vue-next'
+import type { Page, Place } from '@/types'
+import { api, post, requestKey } from '@/api/client'
+import { useApp } from '@/store'
+import Modal from './Modal.vue'
+import GeoMap from './GeoMap.vue'
+
+const props = defineProps<{
+  modelValue: Place | null
+  publicOnly?: boolean
+  privateOnly?: boolean
+  parentOnly?: boolean
+  modalOnly?: boolean
+  placeholder?: string
+}>()
+const emit = defineEmits<{ 'update:modelValue': [place: Place | null] }>()
+const app = useApp()
+const label: Record<string, string> = { place: '地点', area: '区域', city: '城市' }
+const choices = computed(() => {
+  if (props.privateOnly) return ['place']
+  return props.parentOnly ? ['city', 'area'] : ['place', 'area', 'city']
+})
+const show = ref(false)
+const creating = ref(false)
+const busy = ref(false)
+const loading = ref(false)
+const error = ref('')
+const search = ref('')
+const results = ref<Place[]>([])
+const similar = ref<Place[]>([])
+const parent = ref<Place | null>(null)
+const mapping = ref(false)
+const locating = ref(false)
+const data = reactive({
+  kind: 'place',
+  name: '',
+  scope: 'public',
+  description: '',
+  aliases: '',
+  lat: '',
+  lon: '',
+})
+const privatePlace = computed(() => data.kind === 'place' && data.scope === 'private' && !props.publicOnly)
+const title = computed(() => {
+  if (props.privateOnly) return creating.value ? '添加私人地点' : '私人地点簿'
+  if (creating.value) return '添加' + label[data.kind]
+  return props.parentOnly ? '选择上级城市或区域' : '选择地点'
+})
+const point = computed<[number, number] | undefined>(() => {
+  if (!data.lat.trim() || !data.lon.trim()) return
+  const lat = Number(data.lat)
+  const lon = Number(data.lon)
+  if (Math.abs(lat) <= 90 && Math.abs(lon) <= 180) return [lat, lon]
+})
+const mapCenter = computed<[number, number] | undefined>(() => {
+  if (point.value) return point.value
+  const p = parent.value
+  if (p && p.lat != null && p.lon != null) return [p.lat, p.lon]
+})
+const marker = computed(() =>
+  point.value ? [{ id: 'here', name: '所选位置', lat: point.value[0], lon: point.value[1] }] : [],
+)
+let sequence = 0
+let locateSequence = 0
+let lastPayload = ''
+let requestId = ''
+
+async function lookup(q: string) {
+  const params = new URLSearchParams({
+    q,
+    scope: props.publicOnly || props.parentOnly ? 'public' : 'all',
+    limit: '100',
+  })
+  if (props.privateOnly) params.set('scope', 'private')
+  if (props.parentOnly) params.set('kind', 'parent')
+  return (await api<Page<Place>>('/places?' + params)).items
+}
+
+async function load(token: number) {
+  try {
+    if (!creating.value) {
+      const items = await lookup(search.value.trim())
+      if (token === sequence) results.value = items
+      return
+    }
+    const name = data.name.trim()
+    const [named, nearby] = await Promise.all([
+      name ? lookup(name) : [],
+      point.value && data.kind === 'place' && !privatePlace.value
+        ? post<Page<Place>>('/discovery/search', {
+            center: { lat: point.value[0], lon: point.value[1] },
+            radius_m: 80,
+            sort: 'distance',
+            limit: 4,
+          }).then((result) => result.items)
+        : [],
+    ])
+    if (token !== sequence) return
+    const sameName = named.filter((p) => p.kind === data.kind && p.name === name)
+    similar.value = [...new Map([...sameName, ...nearby].map((p) => [p.id, p])).values()].slice(0, 5)
+  } catch (e) {
+    if (token === sequence && !creating.value) error.value = (e as Error).message
+  } finally {
+    if (token === sequence) loading.value = false
+  }
+}
+
+watch(
+  [show, creating, search, () => data.kind, () => data.name, point, privatePlace],
+  (_, old, onCleanup) => {
+    const token = ++sequence
+    results.value = []
+    similar.value = []
+    loading.value = show.value
+    if (!show.value) {
+      locateSequence++
+      return
+    }
+    const timer = window.setTimeout(() => load(token), old[0] && old[1] === creating.value ? 220 : 0)
+    onCleanup(() => clearTimeout(timer))
+  },
+)
+onBeforeUnmount(() => {
+  sequence++
+  locateSequence++
+})
+
+function open() {
+  show.value = true
+  creating.value = false
+  search.value = ''
+  error.value = ''
+}
+function choose(p: Place) {
+  emit('update:modelValue', p)
+  show.value = false
+}
+function openCreate(initialName = '', suggestedParent?: Place | null) {
+  if (!app.requireLogin() || busy.value) return
+  const current = suggestedParent ?? props.modelValue
+  parent.value = current?.kind === 'place' ? current.path?.at(-2) || null : current || null
+  search.value = initialName
+  Object.assign(data, {
+    kind: choices.value[0],
+    name: initialName,
+    scope: props.privateOnly ? 'private' : 'public',
+    description: '',
+    aliases: '',
+    lat: '',
+    lon: '',
+  })
+  error.value = ''
+  mapping.value = false
+  locating.value = false
+  lastPayload = ''
+  creating.value = true
+  show.value = true
+}
+function close() {
+  show.value = false
+}
+defineExpose({ open, openCreate, close })
+
+function pick([lat, lon]: [number, number]) {
+  data.lat = lat.toFixed(6)
+  data.lon = lon.toFixed(6)
+  error.value = ''
+}
+function locate() {
+  if (!navigator.geolocation || !window.isSecureContext) {
+    error.value = '此设备无法定位，可直接标记或填写坐标'
+    return
+  }
+  locating.value = true
+  const token = ++locateSequence
+  navigator.geolocation.getCurrentPosition(
+    (position) => {
+      if (token !== locateSequence) return
+      locating.value = false
+      pick([position.coords.latitude, position.coords.longitude])
+    },
+    () => {
+      if (token !== locateSequence) return
+      locating.value = false
+      error.value = '未取得位置，可直接标记或填写坐标'
+    },
+    { timeout: 8000 },
+  )
+}
+async function create() {
+  if (busy.value || !data.name.trim() || !app.requireLogin()) return
+  if ((data.lat.trim() || data.lon.trim()) && !point.value) {
+    error.value = '请同时填写有效的纬度和经度，或清除坐标'
+    mapping.value = true
+    return
+  }
+  const payload = JSON.stringify({
+    name: data.name.trim(),
+    kind: data.kind,
+    scope: privatePlace.value ? 'private' : 'public',
+    description: data.description.trim(),
+    aliases: data.aliases
+      .split(/[,，、]/)
+      .map((x) => x.trim())
+      .filter(Boolean),
+    parent_id: data.kind === 'city' ? null : (parent.value?.id ?? null),
+    lat: point.value?.[0],
+    lon: point.value?.[1],
+  })
+  if (payload !== lastPayload) {
+    lastPayload = payload
+    requestId = requestKey()
+  }
+  busy.value = true
+  error.value = ''
+  try {
+    const place = await api<Place>('/places', {
+      method: 'POST',
+      body: payload,
+      headers: { 'Idempotency-Key': requestId },
+    })
+    if (show.value) choose(place)
+    app.toast('已添加' + place.name, 'success')
+  } catch (e) {
+    error.value = (e as Error).message
+  } finally {
+    busy.value = false
+  }
+}
+</script>
+
+<template>
+  <div v-if="!modalOnly" class="row pick-line">
+    <button type="button" class="pick-button" @click="open">
+      <MapPin :size="18" />
+      <span class="grow" :class="{ muted: !modelValue }">{{
+        modelValue?.name || placeholder || '选择地点或添加新位置'
+      }}</span>
+      <LockKeyhole v-if="modelValue?.scope === 'private'" :size="15" /><ChevronRight :size="16" />
+    </button>
+    <button
+      v-if="modelValue"
+      type="button"
+      aria-label="清除地点"
+      class="icon-btn"
+      @click="emit('update:modelValue', null)"
+    >
+      <X :size="17" />
+    </button>
+  </div>
+  <Modal v-model="show" :title="title">
+    <div v-if="!creating" class="stack">
+      <div class="row">
+        <Search :size="18" />
+        <input
+          v-model="search"
+          type="search"
+          :placeholder="parentOnly ? '查找上级地区' : '搜索城市、区域或地点'"
+          autofocus
+        />
+      </div>
+      <slot name="quick" />
+      <div class="options" :aria-busy="loading">
+        <button v-for="p in results" :key="p.id" type="button" class="result" @click="choose(p)">
+          <span
+            >{{ p.name
+            }}<small>{{
+              p.path
+                ?.slice(0, -1)
+                .map((i) => i.name)
+                .join(' · ')
+            }}</small></span
+          >
+          <span class="pill">{{ p.scope === 'private' ? '私人' : label[p.kind] }}</span>
+        </button>
+        <p v-if="loading" class="muted">正在查找…</p>
+        <p v-else-if="!results.length" class="muted">
+          {{ search.trim() ? '没有找到这个名称，可以直接补录。' : '还没有收录，可以直接添加。' }}
+        </p>
+      </div>
+      <button type="button" class="btn primary" @click="openCreate(search.trim())">
+        <Plus :size="18" />{{
+          privateOnly ? '添加私人地点' : parentOnly ? '添加城市或区域' : '添加地点、区域或城市'
+        }}
+      </button>
+    </div>
+    <form v-else class="stack" @submit.prevent="create">
+      <div v-if="choices.length > 1" class="type-options">
+        <button
+          v-for="kind in choices"
+          :key="kind"
+          type="button"
+          :aria-pressed="data.kind === kind"
+          @click="data.kind = kind"
+        >
+          {{ label[kind] }}
+        </button>
+      </div>
+      <label class="field"
+        >{{ label[data.kind] }}名称<input
+          v-model="data.name"
+          type="text"
+          maxlength="100"
+          placeholder="输入名称"
+          autofocus
+          required
+      /></label>
+      <div v-if="similar.length" class="similar small">
+        <p>有同名或相邻地点，点击即可选用</p>
+        <button v-for="p in similar" :key="p.id" class="chip" type="button" @click="choose(p)">
+          {{ p.path?.map((x) => x.name).join(' / ') || p.name }}
+        </button>
+      </div>
+      <div v-if="data.kind !== 'city'" class="field">
+        <span>所属城市或区域（选填）</span>
+        <PlacePicker v-model="parent" parent-only public-only placeholder="选择或新建上级地区" />
+      </div>
+      <label class="field"
+        >地址或描述（选填）<input
+          v-model="data.description"
+          type="text"
+          maxlength="1000"
+          placeholder="补充位置或辨认方式"
+      /></label>
+      <input v-model="data.aliases" aria-label="别名" type="text" placeholder="别名（可选，用逗号分隔）" />
+      <button class="between map-toggle" type="button" :aria-expanded="mapping" @click="mapping = !mapping">
+        <span class="row"><MapPinned :size="18" />{{ point ? '已标记坐标' : '地图标点（选填）' }}</span
+        ><ChevronRight :size="17" />
+      </button>
+      <div v-if="mapping" class="field">
+        <div class="between">
+          <button class="chip" type="button" :disabled="locating" @click="locate">
+            <LocateFixed :size="15" />{{ locating ? '定位中…' : '用当前位置' }}
+          </button>
+          <button
+            v-if="data.lat || data.lon"
+            class="chip"
+            type="button"
+            @click="
+              () => {
+                data.lat = ''
+                data.lon = ''
+              }
+            "
+          >
+            清除坐标
+          </button>
+        </div>
+        <div class="mini-map"><GeoMap :points="marker" :center="mapCenter" selectable @pick="pick" /></div>
+        <div class="row">
+          <input v-model="data.lat" type="text" inputmode="decimal" aria-label="纬度" placeholder="纬度" />
+          <input v-model="data.lon" type="text" inputmode="decimal" aria-label="经度" placeholder="经度" />
+        </div>
+      </div>
+      <label v-if="!publicOnly && !privateOnly && data.kind === 'place'" class="row"
+        ><input
+          type="checkbox"
+          v-model="data.scope"
+          true-value="private"
+          false-value="public"
+        />只存入我的私人地点簿</label
+      >
+      <div class="row">
+        <button
+          class="btn"
+          type="button"
+          :disabled="busy"
+          @click="
+            () => {
+              creating = false
+              error = ''
+            }
+          "
+        >
+          返回
+        </button>
+        <button type="submit" class="btn primary grow" :disabled="!data.name.trim() || busy || locating">
+          {{ privatePlace ? '保存私人地点' : '确认加入公开目录' }}
+        </button>
+      </div>
+    </form>
+    <p v-if="error" class="error" role="alert">{{ error }}</p>
+  </Modal>
+</template>
+
+<style scoped>
+.pick-line {
+  width: 100%;
+}
+.pick-button,
+.result {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  text-align: left;
+  justify-content: space-between;
+  min-width: 0;
+  width: 100%;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  font-weight: 500;
+}
+.pick-button svg {
+  color: var(--brand);
+}
+.pick-button span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.result {
+  border: none;
+  padding: 10px 8px;
+}
+.result:hover {
+  background: var(--soft);
+}
+.result span:first-child {
+  overflow-wrap: anywhere;
+}
+.result .pill {
+  flex-shrink: 0;
+}
+.result small {
+  display: block;
+  color: var(--muted);
+}
+.options {
+  overflow: auto;
+  max-height: 39dvh;
+}
+.options p {
+  padding: 14px 4px;
+  text-align: center;
+}
+.type-options {
+  display: flex;
+  gap: 4px;
+  background: var(--bg);
+  padding: 4px;
+  border-radius: 13px;
+}
+.type-options button {
+  flex: 1;
+  padding: 7px;
+  border-radius: 10px;
+  color: var(--muted);
+}
+.type-options button[aria-pressed='true'] {
+  background: var(--surface);
+  box-shadow: 0 1px 5px #193e3215;
+  font-weight: 650;
+  color: var(--brand);
+}
+.similar {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.similar p {
+  width: 100%;
+  color: var(--muted);
+}
+.similar button {
+  overflow-wrap: anywhere;
+}
+.map-toggle {
+  color: var(--brand);
+  padding: 3px 0;
+}
+.map-toggle[aria-expanded='true'] > svg {
+  transform: rotate(90deg);
+}
+.mini-map {
+  height: 190px;
+  overflow: hidden;
+  border-radius: 14px;
+}
+.error {
+  margin-top: 12px;
+}
+</style>

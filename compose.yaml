@@ -1,8 +1,56 @@
+name: trace
+x-server: &server
+  image: ${COMPOSE_PROJECT_NAME}-api:local
+  environment:
+    DATABASE_URL: postgresql+psycopg://trace:${TRACE_DB_PASSWORD:-trace-local}@db:5432/trace
+    TRACE_DATA_DIR: /srv/data
+    TRACE_MIGRATED: '1'
+    TRACE_SECURE_COOKIE: ${TRACE_SECURE_COOKIE:-0}
+    TRACE_TILE_URL: ${TRACE_TILE_URL-default}
+    TRACE_SAMPLE: ${TRACE_SAMPLE:-0}
+  volumes:
+    - media:/srv/data
 services:
+  db:
+    image: registry-1.docker.io/postgis/postgis:16-3.5
+    environment:
+      POSTGRES_USER: trace
+      POSTGRES_PASSWORD: ${TRACE_DB_PASSWORD:-trace-local}
+      POSTGRES_DB: trace
+    volumes:
+      - database:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U trace -d trace"]
+      interval: 3s
+      timeout: 5s
+      retries: 30
+  migrate:
+    <<: *server
+    pull_policy: never
+    command: ["python", "-m", "app.migrate"]
+    depends_on:
+      db:
+        condition: service_healthy
+  server:
+    <<: *server
+    build:
+      context: .
+      dockerfile: docker/server.Dockerfile
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/api/v1/health', timeout=2)"]
+      interval: 6s
+      timeout: 4s
+      retries: 10
+      start_period: 5s
   web:
     build:
       context: .
       dockerfile: docker/web.Dockerfile
+      args:
+        NPM_REGISTRY: ${TRACE_NPM_REGISTRY:-https://registry.npmjs.org}
     ports:
       - "127.0.0.1:${TRACE_PORT:-18080}:80"
     depends_on:
@@ -10,17 +58,9 @@ services:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/api/v1/health"]
-      interval: 10s
-      timeout: 3s
-      retries: 5
-      start_period: 5s
-  server:
-    build:
-      context: .
-      dockerfile: docker/server.Dockerfile
-    healthcheck:
-      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/api/v1/health', timeout=2)"]
-      interval: 10s
-      timeout: 3s
-      retries: 5
-      start_period: 5s
+      interval: 6s
+      timeout: 4s
+      retries: 10
+volumes:
+  media:
+  database:

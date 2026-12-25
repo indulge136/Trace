@@ -1,0 +1,569 @@
+"""Personal records, recipient projections, calendar views and independent drafts."""
+
+from datetime import date as day_type
+from typing import Literal
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+from fastapi import APIRouter, Request, Response
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, ValidationError
+from sqlalchemy import JSON, ForeignKey, UniqueConstraint, delete, select
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.core import (
+    DB,
+    Actor,
+    Base,
+    Entity,
+    MediaAsset,
+    Notification,
+    Place,
+    Record,
+    User,
+    Viewer,
+    ancestor_ids,
+    blocked,
+    check_version,
+    descendant_ids,
+    fail,
+    get_place,
+    is_friend,
+    notify,
+    now,
+    page,
+    place_dict,
+    public_user,
+    receipt,
+    utc,
+)
+from app.media import bind_media
+from app.modules.mates import canonical_topics, resolve_topics
+
+router = APIRouter(tags=["足迹与亲友"])
+
+
+class Recipient(Entity, Base):
+    __tablename__ = "record_recipients"
+    __table_args__ = (UniqueConstraint("record_id", "user_id"),)
+    record_id: Mapped[str] = mapped_column(ForeignKey("records.id"))
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+    reaction: Mapped[str | None]
+
+
+class Draft(Entity, Base):
+    __tablename__ = "record_drafts"
+    owner_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+    source_record_id: Mapped[str | None] = mapped_column(ForeignKey("records.id"))
+    base_version: Mapped[int | None]
+    payload: Mapped[dict] = mapped_column(JSON, default=dict)
+    media_ids: Mapped[list] = mapped_column(JSON, default=list)
+
+
+class Experience(BaseModel):
+    cost_minor: int | None = Field(None, ge=0, le=10**10)
+    currency: str = Field("CNY", pattern="^[A-Z]{3}$")
+    wait_min: int | None = Field(None, ge=0, le=10080)
+    highlights: str = Field("", max_length=500)
+    tips: str = Field("", max_length=500)
+
+
+class Audience(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    visibility: Literal["private", "selected", "public"] = "private"
+    display_location_id: str | None = None
+    recipient_ids: list[str] = Field(default_factory=list, max_length=500)
+
+
+class Input(Audience):
+    kind: Literal["note", "review"] = "note"
+    location_id: str | None = None
+    body: str = Field("", max_length=3000)
+    media_ids: list[str] = Field(default_factory=list, max_length=9)
+    timezone: str = "Asia/Shanghai"
+    occurred_at: AwareDatetime = Field(default_factory=now)
+    topics: list[dict[str, str] | str] = Field(default_factory=list, max_length=20)
+    experience: Experience = Field(default_factory=Experience)
+
+
+class DraftInput(BaseModel):
+    source_record_id: str | None = None
+    base_version: int | None = None
+    payload: dict
+    media_ids: list[str] = Field(default_factory=list, max_length=9)
+
+
+class Reaction(BaseModel):
+    kind: Literal["seen", "like", "laugh"]
+
+
+class StopInput(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    name: str = Field(min_length=1, max_length=100)
+    lat: float = Field(ge=-90, le=90)
+    lon: float = Field(ge=-180, le=180)
+    arrived_at: AwareDatetime
+    departed_at: AwareDatetime
+    timezone: str
+    body: str = Field("", max_length=3000)
+    location_id: str | None = None
+
+
+def audience(db, r):
+    return {x.user_id: x for x in db.scalars(select(Recipient).filter_by(record_id=r.id))}
+
+
+def can_read(db, r, viewer, public=False):
+    if not r or r.status != "active" or db.get(User, r.author_id).status != "active":
+        return False
+    if viewer and blocked(db, viewer.id, r.author_id):
+        return False
+    if r.visibility == "public":
+        return True
+    if public or not viewer:
+        return False
+    if viewer.id == r.author_id:
+        return True
+    return (
+        r.visibility == "selected" and viewer.id in audience(db, r) and is_friend(db, viewer.id, r.author_id)
+    )
+
+
+def record_dict(db, r, viewer, public=False):
+    if not can_read(db, r, viewer, public):
+        return None
+    mine = not public and viewer and viewer.id == r.author_id
+    full_time = mine or r.visibility == "selected"
+    local = utc(r.occurred_at).astimezone(ZoneInfo(r.timezone))
+    location_id = r.location_id if mine else r.display_location_id
+    place = db.get(Place, location_id) if location_id else None
+    if place and (place.status != "active" or (not mine and place.scope != "public")):
+        place = None
+    location = place_dict(place)
+    if location and not mine and place.kind != "place":
+        location = {k: location[k] for k in ("id", "name", "kind", "scope")}
+    data = dict(
+        id=r.id,
+        author=public_user(db.get(User, r.author_id)),
+        kind=r.kind,
+        body=r.body,
+        place=location,
+        media_ids=r.media_ids,
+        topics=canonical_topics(db, r.topics) if r.visibility == "public" else r.topics,
+        experience=r.experience,
+        occurred_at=local.isoformat() if full_time else local.date().isoformat(),
+        created_at=utc(r.created_at).isoformat() if mine else utc(r.created_at).date().isoformat(),
+        visibility=r.visibility,
+        display_location_id=r.display_location_id if mine else (place.id if place else None),
+        version=r.version,
+    )
+    if mine:
+        recipients = audience(db, r)
+        data.update(
+            location_id=r.location_id,
+            timezone=r.timezone,
+            recipient_ids=list(recipients),
+            recipients=[
+                dict(**public_user(db.get(User, id)), reaction=x.reaction) for id, x in recipients.items()
+            ],
+        )
+    elif r.visibility == "selected":
+        data.update(my_reaction=audience(db, r)[viewer.id].reaction, timezone=r.timezone)
+    return data
+
+
+def remove_access(db, r, recipient):
+    db.execute(
+        delete(Notification).where(
+            Notification.kind.in_(["record", "reaction"]),
+            Notification.target_id == r.id,
+            (Notification.recipient_id == recipient.user_id) | (Notification.actor_id == recipient.user_id),
+        )
+    )
+    db.delete(recipient)
+
+
+def revoke_pair(db, a_id, b_id):
+    rows = db.execute(
+        select(Record, Recipient)
+        .join(Recipient, Recipient.record_id == Record.id)
+        .where(Record.author_id.in_([a_id, b_id]), Recipient.user_id.in_([a_id, b_id]))
+        .with_for_update()
+    ).all()
+    for r, item in rows:
+        remove_access(db, r, item)
+        if not audience(db, r):
+            r.visibility = "private"
+            r.display_location_id = None
+        r.version += 1
+
+
+def owned(db, id, actor):
+    r = db.get(Record, id, with_for_update=True)
+    if not r or r.author_id != actor.id or r.status != "active":
+        fail(404, "记录不可用")
+    return r
+
+
+def parse_input(values):
+    try:
+        return Input.model_validate(values)
+    except ValidationError as exc:
+        fail(422, "请检查记录内容、时间和可见范围：" + str(exc.errors()[0]["loc"][0]))
+
+
+def topic_items(db, items, public):
+    items = [{"name": t} if isinstance(t, str) else t for t in items]
+    if public:
+        return resolve_topics(db, items)
+    names = [x.get("name", "").strip()[:60] for x in items]
+    return [{"name": v} for v in dict.fromkeys(names) if v]
+
+
+def write(db, actor, inp: Input, r=None, *, draft_id=None):
+    if not inp.body.strip() and not inp.media_ids:
+        fail(422, "写点文字或选一张照片吧")
+    if inp.occurred_at > now():
+        fail(422, "记录时间不能晚于现在")
+    try:
+        ZoneInfo(inp.timezone)
+    except (ZoneInfoNotFoundError, ValueError):
+        fail(422, "请选择正确的时区")
+    if inp.kind == "review" and not inp.location_id:
+        fail(422, "请为探店体验选择地点或区域")
+    if inp.location_id:
+        inp.location_id = get_place(db, inp.location_id, actor).id
+    if inp.visibility == "private":
+        inp.display_location_id = None
+    if inp.display_location_id:
+        shown = get_place(db, inp.display_location_id)
+        if shown.id not in ancestor_ids(db, inp.location_id):
+            fail(422, "展示位置需为所选地点或其上级区域")
+        inp.display_location_id = shown.id
+    requested = set(inp.recipient_ids)
+    if (inp.visibility == "selected") != bool(requested):
+        fail(422, "请确认分享对象和可见范围")
+    if requested:
+        db.scalars(
+            select(User).where(User.id.in_(requested | {actor.id})).order_by(User.id).with_for_update()
+        ).all()
+        if any(not is_friend(db, actor.id, k) or blocked(db, actor.id, k) for k in requested):
+            fail(422, "部分好友关系已失效，请重新选择")
+    if not r:
+        r = Record(author_id=actor.id)
+        db.add(r)
+    r.body = inp.body.strip()
+    r.kind = inp.kind
+    r.occurred_at = utc(inp.occurred_at)
+    r.timezone = inp.timezone
+    r.location_id = inp.location_id
+    r.display_location_id = inp.display_location_id
+    r.media_ids = inp.media_ids
+    r.visibility = inp.visibility
+    r.experience = inp.experience.model_dump(exclude_none=True) if r.kind == "review" else {}
+    r.topics = topic_items(db, inp.topics, r.visibility == "public")
+    db.flush()
+    bind_media(db, actor, r.media_ids, "record", r.id, draft_id=draft_id)
+    old = audience(db, r)
+    for key in old.keys() - requested:
+        remove_access(db, r, old[key])
+    for key in requested - old.keys():
+        db.add(Recipient(record_id=r.id, user_id=key))
+        notify(db, key, actor.id, "record", r.id, "分享了一条足迹")
+    db.flush()
+    return r
+
+
+def edit_input(db, r, patch):
+    values = {k: getattr(r, k) for k in Input.model_fields if k != "recipient_ids"}
+    values["occurred_at"] = utc(r.occurred_at)
+    values["recipient_ids"] = list(audience(db, r))
+    if "location_id" in patch and patch["location_id"] != r.location_id:
+        values["display_location_id"] = None
+    if patch.get("visibility") in ("public", "private"):
+        values["recipient_ids"] = []
+    return parse_input({**values, **patch})
+
+
+@router.post("/records", status_code=201)
+def create(inp: Input, db: DB, actor: Actor, request: Request):
+    ticket = receipt(db, actor, request, inp.model_dump(mode="json", exclude_unset=True))
+    if ticket and ticket.resource_id:
+        return record_dict(db, owned(db, ticket.resource_id, actor), actor)
+    r = write(db, actor, inp)
+    if ticket:
+        ticket.resource_id = r.id
+    return record_dict(db, r, actor)
+
+
+def query_rows(
+    db,
+    viewer,
+    scope,
+    author_id=None,
+    date=None,
+    node_id=None,
+    q="",
+    visibility=None,
+    topic_ids=None,
+    day=False,
+):
+    stmt = select(Record).filter_by(status="active")
+    if scope in ("mine", "inbox") and not viewer:
+        fail(401, "请先登录")
+    if scope == "mine":
+        stmt = stmt.where(Record.author_id == viewer.id)
+    elif scope == "inbox":
+        stmt = stmt.join(Recipient, Recipient.record_id == Record.id).where(
+            Recipient.user_id == viewer.id, Record.visibility == "selected"
+        )
+    else:
+        stmt = stmt.where(Record.visibility == "public")
+    if author_id:
+        stmt = stmt.where(Record.author_id == author_id)
+    if node_id:
+        column = Record.location_id if scope == "mine" else Record.display_location_id
+        stmt = stmt.where(column.in_(descendant_ids(db, node_id)))
+    if visibility and scope == "mine":
+        stmt = stmt.where(Record.visibility == visibility)
+    results = []
+    for r in db.scalars(stmt.order_by(Record.occurred_at.desc(), Record.id)):
+        if date:
+            tz = r.timezone if day or scope != "inbox" else viewer.timezone
+            if utc(r.occurred_at).astimezone(ZoneInfo(tz)).date() != date:
+                continue
+        item = record_dict(db, r, viewer, public=scope == "public")
+        if not item:
+            continue
+        if topic_ids and not any(t.get("id") in topic_ids for t in item["topics"]):
+            continue
+        fields = [r.body, (item["place"] or {}).get("name", ""), *(t["name"] for t in item["topics"])]
+        if q and not any(q.casefold() in field.casefold() for field in fields):
+            continue
+        results.append(item)
+    return results
+
+
+@router.get("/records")
+def records(
+    db: DB,
+    viewer: Viewer,
+    scope: Literal["mine", "inbox", "public"] = "public",
+    author_id: str | None = None,
+    date: day_type | None = None,
+    node_id: str | None = None,
+    q: str = "",
+    visibility: str | None = None,
+    topic_ids: str = "",
+    limit: int = 20,
+    cursor: str | None = None,
+):
+    rows = query_rows(
+        db,
+        viewer,
+        scope,
+        author_id,
+        date,
+        node_id,
+        q,
+        visibility,
+        topic_ids.split(",") if topic_ids else None,
+    )
+    return page(rows, cursor, limit)
+
+
+@router.get("/records/day")
+def daily(
+    db: DB,
+    actor: Actor,
+    date: day_type,
+    scope: Literal["mine", "inbox"] = "mine",
+    author_id: str | None = None,
+):
+    if scope == "inbox" and not author_id:
+        fail(422, "请选择要看的好友")
+    rows = list(reversed(query_rows(db, actor, scope, author_id, date, day=True)))
+    segments = []
+    last = None
+    for item in rows:
+        p = item["place"]
+        if not p or p["kind"] != "place" or p["lat"] is None:
+            continue
+        city = next((i for i in ancestor_ids(db, p["id"]) if db.get(Place, i).kind == "city"), p["parent_id"])
+        if not segments or not city or city != last:
+            segments.append([])
+            last = city
+        segments[-1].append(item["id"])
+    return {"items": rows, "segments": segments}
+
+
+@router.post("/records/stops", status_code=201)
+def save_stop(inp: StopInput, db: DB, actor: Actor, request: Request):
+    """Create a confirmed private stop and its optional address in one transaction."""
+    ticket = receipt(db, actor, request, inp.model_dump(mode="json"))
+    if ticket and ticket.resource_id:
+        return record_dict(db, owned(db, ticket.resource_id, actor), actor)
+    if inp.departed_at < inp.arrived_at or inp.departed_at > now():
+        fail(422, "请确认停留时间")
+    location_id = inp.location_id
+    if not location_id:
+        place = Place(
+            name=inp.name, kind="place", scope="private", owner_id=actor.id, lat=inp.lat, lon=inp.lon
+        )
+        db.add(place)
+        db.flush()
+        location_id = place.id
+    duration = int((inp.departed_at - inp.arrived_at).total_seconds() // 60)
+    record = write(
+        db,
+        actor,
+        Input(
+            location_id=location_id,
+            timezone=inp.timezone,
+            occurred_at=inp.arrived_at,
+            body=inp.body or f"在{inp.name}停留了 {duration} 分钟",
+        ),
+    )
+    if ticket:
+        ticket.resource_id = record.id
+    return record_dict(db, record, actor)
+
+
+@router.get("/records/{id}")
+def detail(id: str, db: DB, viewer: Viewer):
+    item = record_dict(db, db.get(Record, id), viewer)
+    if not item:
+        fail(404, "这条记录暂时无法查看")
+    return item
+
+
+@router.patch("/records/{id}")
+def edit(id: str, inp: dict, request: Request, db: DB, actor: Actor):
+    r = owned(db, id, actor)
+    check_version(r, request)
+    return record_dict(db, write(db, actor, edit_input(db, r, inp), r), actor)
+
+
+@router.put("/records/{id}/audience")
+def set_audience(id: str, inp: Audience, request: Request, db: DB, actor: Actor):
+    return edit(id, inp.model_dump(exclude_unset=True), request, db, actor)
+
+
+@router.delete("/records/{id}", status_code=204)
+def remove(id: str, db: DB, actor: Actor):
+    r = owned(db, id, actor)
+    for item in audience(db, r).values():
+        remove_access(db, r, item)
+    r.status = "deleted"
+    bind_media(db, actor, [], "record", r.id)
+    return Response(status_code=204)
+
+
+def react(db, actor, id, kind):
+    r = db.get(Record, id, with_for_update=True)
+    if not can_read(db, r, actor) or actor.id not in (members := audience(db, r)):
+        fail(404, "无法回应这条记录")
+    existing = members[actor.id]
+    if existing.reaction != kind:
+        db.execute(delete(Notification).filter_by(kind="reaction", target_id=id, actor_id=actor.id))
+        existing.reaction = kind
+        if kind:
+            notify(db, r.author_id, actor.id, "reaction", id, "回应了你的足迹")
+    return {"kind": kind}
+
+
+@router.put("/records/{id}/reaction")
+def give_reaction(id: str, inp: Reaction, db: DB, actor: Actor):
+    return react(db, actor, id, inp.kind)
+
+
+@router.delete("/records/{id}/reaction")
+def cancel_reaction(id: str, db: DB, actor: Actor):
+    return react(db, actor, id, None)
+
+
+def draft_row(db, id, actor):
+    draft = db.get(Draft, id, with_for_update=True)
+    if not draft or draft.owner_id != actor.id:
+        fail(404, "草稿不存在")
+    return draft
+
+
+def save_draft(db, actor, inp, d):
+    if inp.source_record_id:
+        src = owned(db, inp.source_record_id, actor)
+        if inp.base_version is None:
+            fail(422, "需要草稿基准版本")
+    else:
+        src = None
+    d.source_record_id = inp.source_record_id
+    d.base_version = inp.base_version
+    d.payload = inp.payload
+    d.media_ids = inp.media_ids
+    db.flush()
+    fresh = [k for k in d.media_ids if not src or k not in src.media_ids]
+    for key in fresh:
+        asset = db.get(MediaAsset, key)
+        if not asset or (asset.kind == "draft" and asset.target_id != d.id):
+            fail(422, "草稿附件不可用")
+    bind_media(db, actor, fresh, "draft", d.id)
+    return d
+
+
+@router.post("/record-drafts", status_code=201)
+def new_draft(inp: DraftInput, db: DB, actor: Actor, request: Request):
+    ticket = receipt(db, actor, request, inp.model_dump())
+    if ticket and ticket.resource_id:
+        return draft_row(db, ticket.resource_id, actor)
+    d = Draft(owner_id=actor.id)
+    db.add(d)
+    d = save_draft(db, actor, inp, d)
+    if ticket:
+        ticket.resource_id = d.id
+    return d
+
+
+@router.get("/record-drafts")
+def drafts(db: DB, actor: Actor, cursor: str | None = None, limit: int = 20):
+    return page(
+        list(db.scalars(select(Draft).filter_by(owner_id=actor.id).order_by(Draft.updated_at.desc()))),
+        cursor,
+        limit,
+    )
+
+
+@router.get("/record-drafts/{id}")
+def read_draft(id: str, db: DB, actor: Actor):
+    return draft_row(db, id, actor)
+
+
+@router.patch("/record-drafts/{id}")
+def modify_draft(id: str, inp: DraftInput, request: Request, db: DB, actor: Actor):
+    d = draft_row(db, id, actor)
+    check_version(d, request)
+    return save_draft(db, actor, inp, d)
+
+
+@router.delete("/record-drafts/{id}", status_code=204)
+def discard(id: str, db: DB, actor: Actor):
+    d = draft_row(db, id, actor)
+    bind_media(db, actor, [], "draft", d.id)
+    db.delete(d)
+    return Response(status_code=204)
+
+
+@router.post("/record-drafts/{id}/publish")
+def publish_draft(id: str, request: Request, db: DB, actor: Actor):
+    ticket = receipt(db, actor, request, {"id": id})
+    if ticket and ticket.resource_id:
+        return record_dict(db, owned(db, ticket.resource_id, actor), actor)
+    d = draft_row(db, id, actor)
+    check_version(d, request)
+    src = owned(db, d.source_record_id, actor) if d.source_record_id else None
+    if src and src.version != d.base_version:
+        fail(412, "原记录已修改，草稿已保留，请查看最新版")
+    if src:
+        src.version += 1
+    item = write(db, actor, parse_input({**d.payload, "media_ids": d.media_ids}), src, draft_id=d.id)
+    if ticket:
+        ticket.resource_id = item.id
+    db.delete(d)
+    return record_dict(db, item, actor)

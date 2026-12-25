@@ -14,3 +14,5 @@ packages/*
 **/.venv
 **/__pycache__
 **/.pytest_cache
+**/data
+**/.ruff_cache

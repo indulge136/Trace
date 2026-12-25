@@ -1,7 +1,152 @@
 <script setup lang="ts">
-import StatusPage from './pages/StatusPage.vue'
+import { computed, ref, onMounted, onBeforeUnmount } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import {
+  Compass,
+  Users,
+  SquarePen,
+  Heart,
+  UserRound,
+  Bell,
+  LogIn,
+  Route,
+  Plus,
+  ShieldCheck,
+  ChevronLeft,
+  CheckCircle2,
+  CircleAlert,
+  Bookmark,
+} from 'lucide-vue-next'
+import { useApp } from './store'
+import Avatar from './components/Avatar.vue'
+import Modal from './components/Modal.vue'
+const app = useApp()
+const view = useRoute(),
+  router = useRouter()
+const items = [
+  { path: '/home/discover', name: '发现', icon: Compass },
+  { path: '/home/friends', name: '亲友', icon: Heart },
+  { path: '/mates', name: '找搭子', icon: Users },
+  { path: '/record', name: '记足迹', icon: SquarePen },
+  { path: '/inbox', name: '消息', icon: Bell },
+  { path: '/me', name: '我的', icon: UserRound },
+]
+const homeActive = computed(() => view.path.startsWith('/home/'))
+const bottom = computed(() => [
+  homeActive.value && view.path === '/home/friends' ? items[1] : items[0],
+  items[2],
+  items[3],
+  items[4],
+  items[5],
+])
+const selected = (path: string) => view.path === path || view.path.startsWith(path + '/')
+const pageKey = computed(
+  () => (app.me?.id || 'guest') + ':' + view.path + (view.path === '/record' ? view.fullPath : ''),
+)
+let timer = 0
+const refreshing = ref(false)
+async function refresh() {
+  if (refreshing.value || document.hidden || (!app.me && !document.cookie.includes('trace_logged_in=1')))
+    return
+  refreshing.value = true
+  try {
+    await app.refresh()
+  } finally {
+    refreshing.value = false
+  }
+}
+function back() {
+  history.state?.back ? router.back() : router.replace('/')
+}
+onMounted(() => {
+  window.addEventListener('focus', refresh)
+  timer = window.setInterval(refresh, 25000)
+})
+onBeforeUnmount(() => {
+  window.removeEventListener('focus', refresh)
+  clearInterval(timer)
+})
 </script>
-
 <template>
-  <StatusPage />
+  <div class="app-frame">
+    <aside class="side-nav">
+      <RouterLink class="brand" to="/"
+        ><span class="logo"><Route /></span>Trace</RouterLink
+      >
+      <nav aria-label="主导航">
+        <RouterLink
+          v-for="nav in items.filter((n) => n.path !== '/record')"
+          :key="nav.path"
+          :to="nav.path"
+          class="nav-item"
+          :class="{ selected: selected(nav.path) }"
+        >
+          <component :is="nav.icon" :size="22" />{{ nav.name }}
+          <b v-if="nav.name === '消息' && app.unread" class="count">{{ app.unread }}</b>
+        </RouterLink>
+        <RouterLink class="write" to="/record"><Plus :size="22" />记足迹</RouterLink>
+      </nav>
+      <div class="nav-bottom">
+        <span v-if="app.config.sample" class="sample-label small muted">展示环境 · 含虚构样例</span>
+        <template v-if="app.me">
+          <RouterLink v-if="app.me.role === 'admin'" class="minor" to="/admin"
+            ><ShieldCheck :size="17" />管理中心</RouterLink
+          >
+          <RouterLink class="minor" to="/me/favorites"><Bookmark :size="17" />我的收藏</RouterLink>
+          <RouterLink class="account" to="/me"
+            ><Avatar :user="app.me" /><span
+              ><b>{{ app.me.display_name }}</b
+              ><small>@{{ app.me.handle }}</small></span
+            ></RouterLink
+          >
+        </template>
+        <template v-else>
+          <RouterLink class="btn login-link" to="/login"><LogIn :size="17" />登录 / 注册</RouterLink>
+        </template>
+      </div>
+    </aside>
+    <header class="mobile-head">
+      <RouterLink v-if="homeActive" class="brand" to="/"
+        ><span class="logo"><Route /></span>Trace</RouterLink
+      >
+      <button v-else class="icon-btn" aria-label="返回" @click="back"><ChevronLeft /></button>
+      <div v-if="homeActive" class="mobile-switch">
+        <RouterLink to="/home/discover">发现</RouterLink><RouterLink to="/home/friends">亲友</RouterLink>
+      </div>
+      <span v-else class="mobile-label">Trace</span>
+      <RouterLink v-if="app.me" to="/me" aria-label="我的"><Avatar :user="app.me" :size="32" /></RouterLink>
+      <RouterLink v-else to="/login" class="mobile-sign">登录</RouterLink>
+    </header>
+    <main class="app-main">
+      <RouterView v-slot="{ Component }"><component :is="Component" :key="pageKey" /></RouterView>
+    </main>
+    <nav class="bottom-nav" aria-label="移动导航">
+      <RouterLink
+        v-for="nav in bottom"
+        :key="nav.path"
+        :to="nav.path"
+        :class="{ selected: selected(nav.path), newpost: nav.path === '/record' }"
+      >
+        <span
+          ><component
+            :is="nav.path === '/record' ? Plus : nav.icon"
+            :size="nav.path === '/record' ? 26 : 21"
+          /><b v-if="nav.name === '消息' && app.unread" class="count">{{ app.unread }}</b></span
+        >
+        {{ nav.path.startsWith('/home/') ? '首页' : nav.name }}
+      </RouterLink>
+    </nav>
+    <div v-if="app.message" role="status" class="notice" :class="{ warning: app.warning }">
+      <component :is="app.warning ? CircleAlert : CheckCircle2" :size="18" />{{ app.message }}
+    </div>
+    <Modal :model-value="!!app.promptText" title="请确认" @update:model-value="app.decide(false)">
+      {{ app.promptText }}
+      <template #footer
+        ><div class="row" style="justify-content: flex-end">
+          <button class="btn" @click="app.decide(false)">取消</button
+          ><button class="btn primary" @click="app.decide(true)">确定</button>
+        </div></template
+      >
+    </Modal>
+  </div>
 </template>

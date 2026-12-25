@@ -19,7 +19,7 @@ onMounted(refresh)
 </script>
 
 <template>
-  <main>
+  <section>
     <header>
       <svg viewBox="0 0 32 32" width="32" height="32" fill="none" aria-hidden="true">
         <rect width="32" height="32" rx="9" fill="#2259dc" />
@@ -33,13 +33,11 @@ onMounted(refresh)
       <button :disabled="state === 'pending'" @click="refresh">重新检测</button>
       <a href="/api/docs">查看接口文档 ↗</a>
     </footer>
-  </main>
+  </section>
 </template>
 
-<style>
-body { margin: 0; background: #f4f7fb; color: #15213b; font-family: system-ui, sans-serif; }
-#app { min-height: 100dvh; display: grid; place-items: center; }
-main { width: min(440px, 90vw); box-sizing: border-box; padding: clamp(20px, 5vw, 36px);
+<style scoped>
+section { margin: 40px auto; width: min(440px, 90vw); box-sizing: border-box; padding: clamp(20px, 5vw, 36px);
   background: white; border: 1px solid #dfe6ef; border-radius: 20px; box-shadow: 0 14px 40px #15213b09; }
 header, footer, h1 { display: flex; align-items: center; gap: 12px; }
 header { font-size: 22px; font-weight: 700; }

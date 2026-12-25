@@ -1,72 +1,38 @@
 # Trace 工程架构
 
-## 目录与职责
+## 产品入口与模块
 
-采用单仓库管理两个独立构建的应用。沿用参考项目的四个包名，前端使用 pnpm，后端使用 uv，根目录的 Compose 文件负责编排。
+网页共用账号、地点、主题、媒体和通知。各项业务可从空账号开始，浏览、提问、写足迹、发搭子帖均有直接入口。跳转时可带入已公开的地点或原帖 ID，发布人可以改掉这些条件。
 
-```text
-Trace/
-├── packages/
-│   ├── web/                       Vue 应用
-│   │   ├── src/
-│   │   │   ├── api/               HTTP 请求与接口类型
-│   │   │   ├── pages/             页面，当前为服务状态页
-│   │   │   ├── App.vue            根组件
-│   │   │   └── main.ts            应用入口
-│   │   ├── index.html
-│   │   ├── package.json
-│   │   ├── tsconfig.json
-│   │   └── vite.config.ts         构建与开发代理
-│   ├── server/                    FastAPI 应用
-│   │   ├── app/
-│   │   │   ├── main.py            应用组装和路由注册
-│   │   │   └── modules/           按业务模块组织，当前只有 health.py
-│   │   ├── scripts/               导出 OpenAPI
-│   │   ├── tests/                 接口与契约测试
-│   │   ├── pyproject.toml
-│   │   └── uv.lock
-│   ├── contracts/                 自动生成的接口契约，随源码提交
-│   │   ├── openapi.json
-│   │   └── schema.d.ts
-│   └── integration/               经统一入口访问前后端的联调测试
-│       └── smoke.test.mjs
-├── docker/
-│   ├── web.Dockerfile             构建 Vue，使用 Nginx 提供静态文件
-│   ├── server.Dockerfile          构建 Python 运行环境，启动 Uvicorn
-│   └── nginx.conf                 页面路由与 API 反向代理
-├── doc/                           项目文档
-│   ├── index.md
-│   ├── product-development/
-│   ├── integration/
-│   └── operations/
-├── compose.yaml                   Docker Compose 入口
-├── package.json                   前端构建、契约生成与联调命令
-├── pnpm-workspace.yaml
-└── pnpm-lock.yaml
-```
-
-## 请求路径
-
-```text
-浏览器 → 127.0.0.1:18080 → web (Nginx)
-                          ├── /          → Vue 静态文件
-                          └── /api/*     → server:8000 (FastAPI)
-```
-
-前端统一请求相对路径。容器内由 Nginx 转发，本地开发由 Vite 转发。仅 web 映射宿主机端口。接口从 `/api/v1` 开始版本管理，FastAPI 的请求与响应模型生成 OpenAPI，再生成 TypeScript 声明。详见[联调指南](../integration/development.md)。
-
-## 选型与扩展时机
-
-| 范围 | 当前实现 | 何时扩展 |
+| 功能 | Web 路由 | 服务端目录（相对 `packages/server/app/`） |
 | --- | --- | --- |
-| 前端 | Vue 3、TypeScript、Vite、原生 fetch | 多页面接入 Vue Router。出现跨页面共享状态时引入 Pinia。表单和表格密集的管理端可选 Element Plus |
-| 后端 | Python 3.12、FastAPI、Pydantic 2、Uvicorn | 多环境配置引入 pydantic-settings。先保持单个服务，按业务模块拆分代码 |
-| 数据持久化 | 健康检查无持久化需求 | 首个需要存储的业务模块优先考虑 PostgreSQL、SQLAlchemy 2、Alembic 和 psycopg 3，并为数据库配置独立数据卷 |
-| 缓存与任务 | 无额外服务 | 明确缓存热点或跨进程共享需求后评估 Redis。需要持久化重试和独立扩容的任务再引入任务队列 |
-| 测试 | pytest、HTTPX、Node.js 联调测试 | 有交互逻辑后用 Vitest 覆盖组件，用 Playwright 覆盖关键用户流程 |
+| 发现、检索、地点、私人地点簿、问答 | `/home/discover`、`/search`、`/places/:id`、`/me/places`、`/questions/new`、`/me/questions` | `modules/places/` |
+| 日常与体验、草稿、受众、个人/亲友时间线、行程 | `/record`、`/records/:id`、`/me/drafts`、`/me/records`、`/home/friends`、`/day/:userId`、`/me/journey` | `modules/records.py`、`media.py` |
+| 搭子检索、发布、管理、讨论 | `/mates`、`/mates/new`、`/me/mates` | `modules/mates/` |
+| 账号、分组、消息、收藏、治理和导出 | `/me`、`/me/friends`、`/inbox`、`/me/settings`、`/me/favorites`、`/admin` | `modules/social/` |
 
-## 新增业务模块
+## 请求与数据
 
-以订单为例，前端在 `pages/orders/` 放页面，在 `api/orders.ts` 封装请求。模块内部组件就近放置，跨页面复用后提取到 `src/components/`。
+- `packages/web/src/main.ts` 注册 Vue Router 与 Pinia。组件位于 `pages/` 与 `components/`。`api/client.ts` 通过同源 `/api/v1` 发起 fetch 请求。Vite 开发代理和 Nginx 保留浏览器的 Host。路由变化或登录主体变更时按用户和路径重建页面。
+- `app/main.py` 组装 FastAPI、校验来源、限频并记录请求编号、路由模板、状态和耗时。`core.py` 提供 SQLAlchemy 会话、授权与游标。PostgreSQL 的写入使用事务、行锁和唯一约束。轻量开发模式使用 SQLite WAL 和显式写事务。版本更新用 `If-Match` 检测冲突，带幂等键的内容创建和回执在同一事务内提交。
+- Compose 使用 PostgreSQL 16 与 PostGIS 3.5。`migrations/versions/` 提供初始结构和 PostGIS、pg_trgm 索引。地点树允许城市、嵌套区域、独立地点和本人私有点。地理坐标为 WGS84，按范围查询使用递归层级和经纬度，半径查询在 PostgreSQL 中先通过 GiST 筛选，再计算球面距离。
+- 浏览器默认通过 Leaflet 请求 OpenStreetMap 瓦片。底图关闭或请求失败时仍保留坐标点位、文字目录、手动选址和列表。地点名称与内容来自站内目录，允许补录和纠错。位置权限仅在点击定位或开启行程后请求。
+- 搭子页支持自填主题、别名、正文、方式、地理范围、人数和可组合的时间条件。先校验条件再排序，每个周期时段单独保留星期、起始分钟、时长、时区和有效期。一次性时间按 UTC 做区间交集。开启个性化后可使用近期公开足迹的主题。`/mates/interpret` 用本地规则给出可修改的候选条件，用户确认后应用。
+- 地点问答允许多个答案及多项有帮助标记。贡献反馈为答主当前收到的感谢数。站内消息随业务写入，客户端轮询会话和未读变化。临时媒体由 API 进程按小时清理。外部大模型、宿主账号、现金结算、系统推送均为后续可独立接入的服务。
 
-后端从 `app/modules/orders/` 开始，按职责增加 `router.py`（HTTP）、`schemas.py`（输入输出）、`service.py`（业务规则）和 `repository.py`（数据访问）。共享配置放在 `app/core/`，数据库连接放在 `app/db/`，迁移脚本放在 `packages/server/migrations/`。这些目录随实际需求创建。
+## 共享和数据生命周期
+
+1. 注册用 Argon2 哈希口令。服务端为每次登录生成独立随机令牌，库内保存哈希，浏览器以 HttpOnly Cookie 持有令牌。普通 Cookie `trace_logged_in` 只决定是否初始化会话。会话有效期 30 天，用户可查看设备会话并主动退出。
+2. 新足迹默认仅自己。选组时展开成好友 ID 快照，额外加入或移除某人后提交。服务端验证关系，收件人需同时满足当前好友关系、未屏蔽和单条授权。取消好友与屏蔽会撤掉旧授权。联系人同意仅开启私聊。
+3. 实际地点和展示地点独立。公开地图、检索、收藏和搭子来源按当前权限读取展示字段。区域级分享隐藏实际点，公开时间按日期返回。日路线仅连当前有权查看的具体点，按城市分段。单人日视图按记录时区，亲友综合页按查看者时区。
+4. 上传支持 JPEG、PNG、WebP，每张最多 12 MiB、3200 万像素，每条最多 9 张。Pillow 校正方向、移除 EXIF，生成长边最多 2400 像素的展示图与 600 像素的缩略图。两种图均从鉴权 API 返回。移除的图片解除绑定，临时资产满两天清理。草稿图片与已发布图片分别管理。导出内容包括本人足迹与其处理后的照片，下载窗口为 10 分钟。
+5. 「本次行程」只在前台运行。每分钟请求一个定位，过滤精度超过 100 米的读数，半径 100 米内持续 15 分钟生成候选。确认后才创建私密记录，可选已知地点或命名私人点。暂停后重新计时，结束、离开、撤权或满 12 小时清空未保存候选。浏览器后台持续采样需要额外的宿主能力。
+6. 注销撤销登录、清理关系、取消授权和隐藏账号内容。数据库保留已失效的用户号、业务行及关联图片，备份由部署者管理。管理员可以处理举报、限制账号和管理地点、主题、模板。
+
+## 样例来源
+
+展示版的 `packages/web/src/assets/wuhan.json` 是独立的武汉示例区简化地理数据集。在在线瓦片下方绘制道路、轨道、水系、绿地和行政区标注。数据通过 Overpass API 获取，选取范围约为北纬 30.474 至 30.682、东经 114.17 至 114.432。经坐标取整和折线简化，按图层存为纬度、经度数组，作为示意底图使用。该数据集以 ODbL 1.0 发布。© [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) · [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/)
+
+`app/samples.py` 仅在开启 `TRACE_SAMPLE=1` 且库中没有用户或地点时导入。地点、帖子和问答为虚构示例。图片缓存于 `app/sample_media/`，根据 [Unsplash License](https://unsplash.com/license) 用于示例内容。原图链接如下。
+
+[cafe.jpg](https://images.unsplash.com/photo-1509042239860-f550ce710b93) · [noodles.jpg](https://images.unsplash.com/photo-1569718212165-3a8278d5f624) · [book.jpg](https://images.unsplash.com/photo-1507842217343-583bb7270b66) · [pizza.jpg](https://images.unsplash.com/photo-1513104890138-7c749659a591) · [cat.jpg](https://images.unsplash.com/photo-1514888286974-6c03e2ca1dba) · [bread.jpg](https://images.unsplash.com/photo-1509440159596-0249088772ff) · [bike.jpg](https://images.unsplash.com/photo-1485965120184-e220f721d03e) · [game.jpg](https://images.unsplash.com/photo-1610890716171-6b1bb98ffd09) · [river.jpg](https://images.unsplash.com/photo-1500530855697-b586d89ba3ee)

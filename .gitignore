@@ -2,6 +2,9 @@ node_modules/
 .pnpm-store/
 dist/
 .venv/
+packages/server/data/
+playwright-report/
+test-results/
 __pycache__/
 *.py[cod]
 .pytest_cache/

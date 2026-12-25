@@ -7,9 +7,15 @@
     "dev": "vite"
   },
   "dependencies": {
-    "vue": "^3.5.18"
+    "leaflet": "^1.9.4",
+    "lucide-vue-next": "^0.544.0",
+    "pinia": "^3.0.3",
+    "vue": "^3.5.18",
+    "vue-router": "^4.5.1"
   },
   "devDependencies": {
+    "@types/leaflet": "^1.9.20",
+    "@types/node": "^22.20.8",
     "@vitejs/plugin-vue": "^6.0.1",
     "typescript": "~5.9.2",
     "vite": "^7.1.0",

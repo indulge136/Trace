@@ -1,21 +1,74 @@
 # Docker 运行指南
 
-在仓库根目录执行，需先启动支持 Linux 容器的 Docker 和 Compose v2 或以上版本。首次构建需要访问镜像仓库、npm 和 PyPI。宿主机无需安装 Node.js 或 Python。
+在仓库根目录运行。首次构建需要可访问的 Docker Hub、npm 和 PyPI。使用支持 Linux 容器的 Docker 和 Compose v2 或以上版本。
 
 ```sh
+docker compose config --quiet
 docker compose up -d --build --wait
-docker compose ps
+docker compose ps -a
 ```
 
-打开[服务状态页](http://127.0.0.1:18080/)，页面应显示“前后端已连通”。[健康检查](http://127.0.0.1:18080/api/v1/health) 应返回 `{"status":"ok"}`。可在 [Swagger UI](http://127.0.0.1:18080/api/docs) 调试接口，或直接查看 [OpenAPI JSON](http://127.0.0.1:18080/api/openapi.json)。
+`db` 就绪后 `migrate` 执行 `python -m app.migrate`，成功退出码为 0。`server` 启动后由 `web` 在回环地址提供网页和 API。源码或镜像变更后重复启动命令即可升级。检查 [首页](http://127.0.0.1:18080/)、[服务状态](http://127.0.0.1:18080/status)、[健康检查](http://127.0.0.1:18080/api/v1/health) 与 [OpenAPI](http://127.0.0.1:18080/api/openapi.json)。Swagger UI 从外部 CDN 加载资源。
 
-默认仅监听本机。改端口时可在根目录创建 `.env`，写入 `TRACE_PORT=18081`，再执行启动命令。使用新端口访问网页。修改源码后重新执行启动命令来构建镜像。
+## 配置
 
-| 操作 | 命令 |
+可将根目录的 `.env.example` 复制为 `.env`。Compose 环境变量优先于这个文件。个人版项目名为 `trace`。另一个终端可按 [README](../../README.md) 启动 `trace-preview`。这两个项目分别保存数据库和媒体。浏览器跨端口共享同主机 Cookie，建议个人版使用 `127.0.0.1`，展示版使用 `localhost`。
+
+| 变量 | 默认值和语义 |
 | --- | --- |
-| 校验配置 | `docker compose config --quiet` |
-| 查看服务日志 | `docker compose logs --tail=100 web server` |
-| 暂停服务并保留容器 | `docker compose stop` |
-| 删除本项目容器及网络 | `docker compose down` |
+| `TRACE_PORT` | `18080`，只绑定 127.0.0.1 |
+| `TRACE_DB_PASSWORD` | 本机初始值 `trace-local`。新环境可在第一次启动前设置随机字母数字密码。已经初始化的 PostgreSQL 需要同时在库中轮换密码 |
+| `TRACE_SAMPLE` | `0`。设为 `1` 后仅为空库写入样例。重启保留已有内容 |
+| `TRACE_SECURE_COOKIE` | 本地 HTTP 为 `0`，在 HTTPS 下设为 `1`。每次登录的会话凭证使用系统随机数独立生成 |
+| `TRACE_TILE_URL` | `default` 使用 OpenStreetMap。留空显示点位示意，也可以填写兼容 WGS84 的 XYZ URL 模板，需包含 `{z}`、`{x}`、`{y}`，按供应商要求调整署名 |
+| `TRACE_NPM_REGISTRY` | 构建前端时的 npm 源，默认 `https://registry.npmjs.org` |
+| `DATABASE_URL`、`TRACE_DATA_DIR` | Compose 为 API 配置内部 PostgreSQL 和 `/srv/data` 媒体卷。单独启动 Python 时可自定义，默认在 `packages/server/data` 下保存 SQLite 和图片 |
 
-若 server 未通过健康检查，先看 server 日志。若页面可访问但接口返回 502，查看 web 日志并检查 server 状态。Swagger UI 默认从外部 CDN 加载资源，离线时可直接访问 OpenAPI JSON。
+## 日常操作
+
+```sh
+docker compose logs --tail=100 migrate server web
+docker compose stop
+docker compose up -d --wait
+```
+
+只移除容器和网络时使用 `docker compose down`。保留数据库与媒体需要保留两个命名卷。出现 502 先查看 `server` 和 `migrate` 日志。升级数据库前先备份。管理权限需指定已注册账号，例如 `docker compose exec server python -m app.modules.social.promote your_handle`。
+
+## 一致性备份与恢复
+
+以下在 PowerShell 中执行，根目录为当前工作目录。示例把备份放到仓库的同级目录，使用新的时间戳，暂停写入直到两份数据都复制完成。备份含用户照片和会话数据，请存放在仅授权人员可访问的位置。
+
+```powershell
+$archive = Join-Path (Split-Path -Parent $PWD.Path) ('trace-backup-' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
+New-Item -ItemType Directory -Path $archive
+New-Item -ItemType Directory -Path (Join-Path $archive 'data')
+docker compose stop web server
+try {
+    docker compose exec -T db pg_dump -U trace -d trace -Fc -f /tmp/trace.dump
+    if ($LASTEXITCODE) { throw '数据库备份失败' }
+    docker compose cp db:/tmp/trace.dump "$archive/trace.dump"
+    if ($LASTEXITCODE) { throw '数据库复制失败' }
+    docker compose cp server:/srv/data/. "$archive/data"
+    if ($LASTEXITCODE) { throw '图片复制失败' }
+} finally {
+    docker compose up -d --wait
+}
+```
+
+恢复到独立的全新项目。保留上一步的 `$archive` 或设成已有备份的完整路径。选择未用过的项目名和端口。先用备份对应版本验证，再用目标版本执行相同的升级命令。
+
+```powershell
+$restoreProject = 'trace-restore-' + (Get-Date -Format 'yyyyMMddHHmmss')
+$env:TRACE_PORT='18082'
+$env:TRACE_SAMPLE='0'
+docker compose -p $restoreProject build server
+docker compose -p $restoreProject up -d --wait db
+docker compose -p $restoreProject cp "$archive/trace.dump" db:/tmp/trace.dump
+docker compose -p $restoreProject exec -T db pg_restore --exit-on-error --no-owner -U trace -d trace /tmp/trace.dump
+if ($LASTEXITCODE) { throw '恢复失败，先检查数据库日志' }
+docker compose -p $restoreProject run --rm --no-deps -v "${archive}/data:/backup:ro" server python -c "import shutil; shutil.copytree('/backup','/srv/data',dirs_exist_ok=True,copy_function=shutil.copyfile)"
+if ($LASTEXITCODE) { throw '恢复媒体失败' }
+docker compose -p $restoreProject up -d --build --wait
+```
+
+使用独立浏览器会话打开恢复站点，核对账号、好友、足迹与照片、他人可见范围、问答和搭子讨论。使用 `docker compose -p $restoreProject exec db psql -U trace -d trace -c 'SELECT * FROM alembic_version'` 查看迁移版本。验证后关闭该 PowerShell 窗口，切回日常运行环境。
