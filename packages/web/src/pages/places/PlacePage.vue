@@ -10,11 +10,11 @@ import {
   MessageCircleQuestion,
   PencilLine,
   Search,
-  UsersRound,
 } from 'lucide-vue-next'
 import { api, post } from '@/api/client'
 import { useApp } from '@/store'
-import type { Place } from '@/types'
+import type { FeedRecord, Page, Place } from '@/types'
+import MateSuggestion from '@/components/MateSuggestion.vue'
 import PlacePicker from '@/components/PlacePicker.vue'
 import { placeKind, type PlaceDetails, update } from './shared'
 import FavoriteButton from '@/components/FavoriteButton.vue'
@@ -26,6 +26,7 @@ const route = useRoute()
 const router = useRouter()
 const app = useApp()
 const place = ref<PlaceDetails>()
+const publicRecords = ref<FeedRecord[]>([])
 const parentPlace = ref<Place | null>(null)
 const subscribed = ref(false)
 const error = ref('')
@@ -38,7 +39,6 @@ const search = ref('')
 const tabs = [
   { key: 'records', label: '公开足迹', placeholder: '搜索这里的足迹和体验' },
   { key: 'questions', label: '问答', placeholder: '搜索这里的问题与回答' },
-  { key: 'mates', label: '找搭子', placeholder: '搜索这里的招募帖' },
 ]
 const current = computed(() => tabs.find((t) => t.key === route.query.tab) ?? tabs[0])
 const uid = computed(() => String(route.params.id))
@@ -68,6 +68,7 @@ async function load() {
   modal.value = false
   correction.value = ''
   place.value = undefined
+  publicRecords.value = []
   try {
     const data = await api<PlaceDetails>('/places/' + uid.value)
     if (generation !== n) return
@@ -75,6 +76,14 @@ async function load() {
     parentPlace.value = data.path?.at(-2) || null
     name.value = data.name
     description.value = data.description
+    // The default view already loads these records in PublicResults.
+    if (data.scope === 'public' && (current.value.key !== 'records' || keyword.value)) {
+      api<Page<FeedRecord>>('/search?scope=records&node_id=' + data.id)
+        .then(({ items }) => {
+          if (generation === n) publicRecords.value = items
+        })
+        .catch(() => {})
+    }
     if (app.me && data.scope === 'public') {
       const response = await api('/subscriptions?node_id=' + data.id)
       if (generation === n) subscribed.value = !!response.items.length
@@ -183,9 +192,6 @@ onUnmounted(() => {
               :to="{ path: '/questions/new', query: { node_id: place.id, q: keyword || undefined } }"
               ><MessageCircleQuestion :size="17" />提个问题</RouterLink
             >
-            <RouterLink class="btn" :to="{ path: '/mates', query: { node_id: place.id } }"
-              ><UsersRound :size="17" />找搭子</RouterLink
-            >
             <RouterLink class="btn" :to="{ path: '/home/discover', query: { node_id: place.id } }"
               ><Map :size="17" />看地图</RouterLink
             >
@@ -211,6 +217,7 @@ onUnmounted(() => {
             移除
           </button>
         </div>
+        <MateSuggestion v-if="!isPrivate" :place="place" :records="publicRecords" />
       </div>
       <template v-if="!isPrivate">
         <div v-if="place.children.length" class="row wrap">
@@ -247,7 +254,13 @@ onUnmounted(() => {
           <button class="icon-btn" title="搜索" aria-label="搜索"><Search :size="20" /></button>
         </form>
         <div v-if="search.trim() !== keyword" class="empty" role="status">正在查找…</div>
-        <PublicResults v-show="search.trim() === keyword" :scope="current.key" :q="keyword" :node="place.id">
+        <PublicResults
+          v-show="search.trim() === keyword"
+          :scope="current.key"
+          :q="keyword"
+          :node="place.id"
+          @records="publicRecords = $event"
+        >
           <template #empty>
             <p>{{ keyword ? '没有找到与「' + keyword + '」相关的内容' : '这里还没有' + current.label }}</p>
             <RouterLink
@@ -255,12 +268,6 @@ onUnmounted(() => {
               class="btn primary"
               :to="{ path: '/questions/new', query: { node_id: place.id, q: keyword || undefined } }"
               >问问去过的人</RouterLink
-            >
-            <RouterLink
-              v-else-if="current.key === 'mates'"
-              class="btn primary"
-              :to="{ path: '/mates/new', query: { node_id: place.id } }"
-              >发个需求</RouterLink
             >
             <RouterLink v-else class="btn primary" :to="{ path: '/record', query: { node_id: place.id } }"
               >记录这里的体验</RouterLink

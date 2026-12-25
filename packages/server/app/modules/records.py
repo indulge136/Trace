@@ -22,6 +22,7 @@ from app.core import (
     Viewer,
     ancestor_ids,
     blocked,
+    blocked_ids,
     check_version,
     descendant_ids,
     fail,
@@ -36,7 +37,9 @@ from app.core import (
     utc,
 )
 from app.media import bind_media
-from app.modules.mates import canonical_topics, resolve_topics
+from app.modules.mates import Topic, canonical_topics, resolve_topics
+from app.modules.record_engagement import engagement_map, revoke_engagement
+from app.modules.social.relationships import friend_list
 
 router = APIRouter(tags=["足迹与亲友"])
 
@@ -111,10 +114,10 @@ def audience(db, r):
     return {x.user_id: x for x in db.scalars(select(Recipient).filter_by(record_id=r.id))}
 
 
-def can_read(db, r, viewer, public=False):
+def can_read(db, r, viewer, public=False, *, hidden=None, recipients=None, friends=None):
     if not r or r.status != "active" or db.get(User, r.author_id).status != "active":
         return False
-    if viewer and blocked(db, viewer.id, r.author_id):
+    if viewer and (r.author_id in hidden if hidden is not None else blocked(db, viewer.id, r.author_id)):
         return False
     if r.visibility == "public":
         return True
@@ -122,13 +125,17 @@ def can_read(db, r, viewer, public=False):
         return False
     if viewer.id == r.author_id:
         return True
-    return (
-        r.visibility == "selected" and viewer.id in audience(db, r) and is_friend(db, viewer.id, r.author_id)
+    if r.visibility != "selected":
+        return False
+    if recipients is None:
+        recipients = audience(db, r)
+    return viewer.id in recipients and (
+        r.author_id in friends if friends is not None else is_friend(db, viewer.id, r.author_id)
     )
 
 
-def record_dict(db, r, viewer, public=False):
-    if not can_read(db, r, viewer, public):
+def record_dict(db, r, viewer, public=False, *, engagement=None, hidden=None, recipients=None, friends=None):
+    if not can_read(db, r, viewer, public, hidden=hidden, recipients=recipients, friends=friends):
         return None
     mine = not public and viewer and viewer.id == r.author_id
     full_time = mine or r.visibility == "selected"
@@ -155,8 +162,10 @@ def record_dict(db, r, viewer, public=False):
         display_location_id=r.display_location_id if mine else (place.id if place else None),
         version=r.version,
     )
-    if mine:
+    data.update(engagement if engagement is not None else engagement_map(db, [r.id], viewer)[r.id])
+    if recipients is None and (mine or r.visibility == "selected"):
         recipients = audience(db, r)
+    if mine:
         data.update(
             location_id=r.location_id,
             timezone=r.timezone,
@@ -166,11 +175,65 @@ def record_dict(db, r, viewer, public=False):
             ],
         )
     elif r.visibility == "selected":
-        data.update(my_reaction=audience(db, r)[viewer.id].reaction, timezone=r.timezone)
+        data.update(my_reaction=recipients[viewer.id].reaction, timezone=r.timezone)
     return data
 
 
+def public_cards(db, rows, viewer):
+    return _record_cards(db, rows, viewer, "public")
+
+
+def _record_cards(db, rows, viewer, scope):
+    """Share data across a single list request, keeping the detail view's access checks."""
+    hidden = blocked_ids(db, viewer)
+    rows = [
+        r
+        for r in rows
+        if r.status == "active"
+        and r.author_id not in hidden
+        and (scope != "public" or r.visibility == "public")
+    ]
+    if not rows:
+        return
+    ids = [r.id for r in rows]
+    recipients = {}
+    if scope != "public":
+        stmt = select(Recipient).where(Recipient.record_id.in_(ids))
+        if scope == "inbox":
+            stmt = stmt.where(Recipient.user_id == viewer.id)
+        for recipient in db.scalars(stmt):
+            recipients.setdefault(recipient.record_id, {})[recipient.user_id] = recipient
+
+    # Keep references until projection finishes; SQLAlchemy's identity map uses weak references.
+    friends = None
+    if scope == "inbox":
+        users = friend_list(db, viewer.id)
+        friends = {user.id for user in users}
+    else:
+        user_ids = {r.author_id for r in rows} | {uid for group in recipients.values() for uid in group}
+        users = db.scalars(select(User).where(User.id.in_(user_ids))).all()
+    locations = {r.location_id if scope == "mine" else r.display_location_id for r in rows} - {None}
+    _places = db.scalars(select(Place).where(Place.id.in_(locations))).all() if locations else []
+    topics = {item["id"] for r in rows if r.visibility == "public" for item in r.topics if item.get("id")}
+    _topics = db.scalars(select(Topic).where(Topic.id.in_(topics))).all() if topics else []
+    stats = engagement_map(db, ids, viewer, hidden=hidden)
+    for row in rows:
+        card = record_dict(
+            db,
+            row,
+            viewer,
+            public=scope == "public",
+            engagement=stats[row.id],
+            hidden=hidden,
+            recipients=recipients.get(row.id, {}),
+            friends=friends,
+        )
+        if card:
+            yield row, card
+
+
 def remove_access(db, r, recipient):
+    revoke_engagement(db, r.id, recipient.user_id)
     db.execute(
         delete(Notification).where(
             Notification.kind.in_(["record", "reaction"]),
@@ -325,14 +388,12 @@ def query_rows(
     if visibility and scope == "mine":
         stmt = stmt.where(Record.visibility == visibility)
     results = []
-    for r in db.scalars(stmt.order_by(Record.occurred_at.desc(), Record.id)):
+    rows = db.scalars(stmt.order_by(Record.occurred_at.desc(), Record.id))
+    for r, item in _record_cards(db, rows, viewer, scope):
         if date:
             tz = r.timezone if day or scope != "inbox" else viewer.timezone
             if utc(r.occurred_at).astimezone(ZoneInfo(tz)).date() != date:
                 continue
-        item = record_dict(db, r, viewer, public=scope == "public")
-        if not item:
-            continue
         if topic_ids and not any(t.get("id") in topic_ids for t in item["topics"]):
             continue
         fields = [r.body, (item["place"] or {}).get("name", ""), *(t["name"] for t in item["topics"])]

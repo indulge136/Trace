@@ -1,4 +1,5 @@
 import json
+import os
 import re
 from datetime import timedelta
 from tempfile import SpooledTemporaryFile
@@ -146,6 +147,20 @@ def login(payload: Credentials, db: DB, request: Request, response: Response):
     return me_dict(db, actor)
 
 
+@router.post("/auth/demo")
+def enter_demo(db: DB, request: Request, response: Response):
+    if os.getenv("TRACE_SAMPLE") != "1":
+        fail(404, "展示账号暂不可用")
+    from app.samples import DEMO_ID, demo_available
+
+    actor = db.get(User, DEMO_ID, with_for_update=True)
+    if actor is None or not demo_available(db):
+        fail(404, "展示账号暂不可用")
+    logout_session(db, request, response)
+    login_session(db, actor, response)
+    return me_dict(db, actor)
+
+
 @router.post("/auth/logout", status_code=204)
 def logout(db: DB, request: Request, response: Response):
     logout_session(db, request, response)
@@ -272,6 +287,8 @@ def update_password(payload: PasswordChange, db: DB, actor: Actor, response: Res
 
 @router.delete("/me", status_code=204)
 def delete_account(payload: PasswordState, db: DB, actor: Actor, response: Response):
+    from app.modules.record_engagement import RecordComment, RecordLike
+
     verify_password(actor, payload.current_password)
     uid = actor.id
     related = {u.id for u in friend_list(db, uid)}
@@ -294,6 +311,8 @@ def delete_account(payload: PasswordState, db: DB, actor: Actor, response: Respo
         (SessionToken, SessionToken.user_id),
         (ExportJob, ExportJob.user_id),
         (Favorite, Favorite.user_id),
+        (RecordLike, RecordLike.user_id),
+        (RecordComment, RecordComment.author_id),
         (Subscription, Subscription.user_id),
         (Group, Group.owner_id),
         (Invite, Invite.inviter_id),

@@ -4,7 +4,6 @@ import { useRoute, useRouter } from 'vue-router'
 import {
   ArrowUpRight,
   ChevronDown,
-  ChevronUp,
   Compass,
   LocateFixed,
   MapPin,
@@ -17,22 +16,15 @@ import {
 } from 'lucide-vue-next'
 import { api, mediaUrl, post } from '@/api/client'
 import { useApp } from '@/store'
-import type { Place, Topic } from '@/types'
-import GeoMap from '@/components/GeoMap.vue'
+import type { DiscoveryPost, Place, Topic } from '@/types'
+import GeoMap, { type Viewport } from '@/components/GeoMap.vue'
 import Modal from '@/components/Modal.vue'
 import PlacePicker from '@/components/PlacePicker.vue'
 import TopicInput from '@/components/TopicInput.vue'
-import DiscoverResult from './DiscoverResult.vue'
-import type { Page, PlaceCard } from './shared'
+import RecordCard from '@/components/RecordCard.vue'
+import type { Page } from './shared'
 
-interface Bounds {
-  north: number
-  south: number
-  west: number
-  east: number
-}
-interface Discovery extends Page<PlaceCard> {
-  total: number
+interface Discovery extends Page<DiscoveryPost> {
   range: Place | null
 }
 const app = useApp()
@@ -58,77 +50,100 @@ const filterKind = ref('all')
 const kind = ref('all')
 const range = ref(3000)
 const radius = ref(3000)
-const rows = ref<PlaceCard[]>([])
-const total = ref(0)
+const rows = ref<DiscoveryPost[]>([])
 const cursor = ref<string | null>(null)
 const busy = ref(false)
 const locating = ref(false)
 const error = ref('')
-const center = ref<[number, number]>()
-const pendingBounds = ref<Bounds>()
-const bounds = ref<Bounds>()
+const nearbyView = ref<Viewport>()
+const center = computed(() => nearbyView.value?.center)
+const pendingView = ref<Viewport>()
+const frame = ref(0)
+const mapView = ref<Viewport>()
 const lastNode = ref('')
 const inView = ref(false)
 const positionLabel = computed(() => {
-  if (bounds.value) return '地图范围'
   if (center.value) return '附近 ' + radius.value / 1000 + ' km'
   if (area.value) return area.value.name
-  const names = new Set(rows.value.map((row) => row.path?.[0]?.name).filter(Boolean))
+  const names = new Set(rows.value.map((row) => row.place?.path?.[0]?.name).filter(Boolean))
   return names.size === 1 && !cursor.value ? [...names][0] : '全部地点'
 })
-const points = computed(() =>
-  rows.value
-    .filter((item) => item.lat != null && item.lon != null)
-    .map((item) => ({
-      id: item.id,
-      name: item.name,
-      lat: item.lat,
-      lon: item.lon,
-      photo: item.cover?.media_ids?.[0] ? mediaUrl(item.cover.media_ids[0], true) : undefined,
-      count: sort.value === 'unanswered' ? item.waiting_count : item.record_count,
-      kind: sort.value === 'unanswered' || (!item.cover && item.waiting_count) ? 'question' : item.kind,
-    })),
+const points = computed(() => {
+  const pinned = rows.value.flatMap((item) => {
+    const p = item.place
+    if (p?.kind !== 'place' || p.lat == null || p.lon == null) return []
+    return [
+      {
+        id: item.id,
+        name: p.name,
+        placeId: p.id,
+        lat: p.lat,
+        lon: p.lon,
+        author: item.author,
+        body: item.body,
+        kind: item.kind,
+        photo: item.media_ids[0] ? mediaUrl(item.media_ids[0], true) : undefined,
+      },
+    ]
+  })
+  const site = area.value
+  if (!pinned.length && site?.kind === 'place' && site.lat != null && site.lon != null) {
+    return [{ id: site.id, name: site.name, lat: site.lat, lon: site.lon }]
+  }
+  return pinned
+})
+const hasFilters = computed(
+  () => (kind.value !== 'all' && sort.value !== 'unanswered') || selectedTopics.value.length > 0,
 )
-const hasFilters = computed(() => kind.value !== 'all' || selectedTopics.value.length > 0)
 let generation = 0
-let positioned = false
 let restoreTop = 0
+let restoreCount = 0
 
-async function load(more = false) {
+async function load(more = false, preserve = false) {
   const request = ++generation
   busy.value = true
   error.value = ''
-  pendingBounds.value = undefined
-  const nearby = center.value && !bounds.value
+  const origin = center.value
+  const params = {
+    node_id: (!origin && nodeId.value) || undefined,
+    sort: origin && sort.value === 'hot' ? 'distance' : sort.value,
+    center: origin ? { lat: origin[0], lon: origin[1] } : undefined,
+    radius_m: origin ? radius.value : undefined,
+    kind: sort.value === 'unanswered' ? 'all' : kind.value,
+    topic_ids: selectedTopics.value.map((t) => t.id).filter(Boolean),
+  }
+  const count = preserve ? rows.value.length : restoreCount
+  const incoming = more ? [...rows.value] : []
+  let next = more ? cursor.value : null
   try {
-    const result = await post<Discovery>('/discovery/search', {
-      node_id: (!nearby && !bounds.value && nodeId.value) || undefined,
-      sort: nearby && sort.value === 'hot' ? 'distance' : sort.value,
-      bounds: bounds.value,
-      center: nearby ? { lat: center.value![0], lon: center.value![1] } : undefined,
-      radius_m: nearby ? radius.value : undefined,
-      kind: kind.value,
-      topic_ids: selectedTopics.value.map((t) => t.id).filter(Boolean),
-      cursor: more ? cursor.value : null,
-    })
-    if (request !== generation) return
-    rows.value = more ? [...rows.value, ...result.items] : result.items
-    total.value = result.total
-    cursor.value = result.next_cursor
+    let result: Discovery
+    do {
+      result = await post<Discovery>('/discovery/feed', { ...params, limit: 40, cursor: next })
+      if (request !== generation) return
+      incoming.push(...result.items)
+      next = result.next_cursor
+    } while (next && incoming.length < count)
+    rows.value = Array.from(new Map(incoming.map((row) => [row.id, row])).values())
+    cursor.value = next
     area.value = result.range
-    if (!rows.value.some((r) => r.id === active.value)) active.value = rows.value[0]?.id || ''
     if (!more) {
+      if (!preserve) {
+        frame.value++
+        if (!restoreCount) active.value = ''
+      }
+      if (!points.value.some((p) => p.id === active.value)) active.value = points.value[0]?.id || ''
       await nextTick()
       if (list.value) list.value.scrollTop = restoreTop
       restoreTop = 0
+      restoreCount = 0
     }
   } catch (e) {
     if (request === generation) {
       error.value = (e as Error).message
       if (!more) {
         rows.value = []
-        total.value = 0
         cursor.value = null
+        area.value = null
       }
     }
   } finally {
@@ -142,8 +157,9 @@ function changeSort(id: string) {
 
 function chooseRange(placeId = '') {
   picker.value?.close()
-  bounds.value = undefined
-  center.value = undefined
+  pendingView.value = undefined
+  nearbyView.value = undefined
+  mapView.value = undefined
   if (nodeId.value === placeId) {
     load()
     return
@@ -198,8 +214,9 @@ function nearby() {
   navigator.geolocation.getCurrentPosition(
     (position) => {
       locating.value = false
-      bounds.value = undefined
-      center.value = [position.coords.latitude, position.coords.longitude]
+      pendingView.value = undefined
+      nearbyView.value = { center: [position.coords.latitude, position.coords.longitude], zoom: 14 }
+      mapView.value = nearbyView.value
       load()
     },
     () => {
@@ -210,16 +227,20 @@ function nearby() {
   )
 }
 
-function searchBounds() {
-  if (!pendingBounds.value) return
-  bounds.value = pendingBounds.value
-  center.value = undefined
+function searchHere() {
+  if (!pendingView.value || busy.value) return
+  nearbyView.value = pendingView.value
+  mapView.value = pendingView.value
+  pendingView.value = undefined
   load()
 }
 
 function selectFromMap(id: string) {
   active.value = id
-  positioned = false
+  if (id === area.value?.id) {
+    router.push('/places/' + id)
+    return
+  }
   if (expanded.value) expanded.value = false
   nextTick(() => {
     const item = list.value?.querySelector<HTMLElement>('[data-spot="' + id + '"]')
@@ -227,19 +248,25 @@ function selectFromMap(id: string) {
   })
 }
 
-function setBounds(value: Bounds) {
-  if (positioned && !busy.value) pendingBounds.value = value
+function moved(view: Viewport) {
+  pendingView.value = view
+  mapView.value = view
 }
-
+function highlight(id: string) {
+  if (!pendingView.value && points.value.some((point) => point.id === id)) active.value = id
+}
 let startY = 0
 function finishSwipe(e: TouchEvent) {
   const delta = startY - e.changedTouches[0].clientY
-  if (Math.abs(delta) > 26) expanded.value = delta > 0
+  if (Math.abs(delta) > 26) {
+    if (e.cancelable) e.preventDefault()
+    expanded.value = delta > 0
+  }
 }
 function refresh() {
   if (inView.value && !busy.value) {
     restoreTop = list.value?.scrollTop || 0
-    load()
+    load(false, true)
   }
 }
 watch([nodeId, sort, () => app.me?.id], ([, , actor], old) => {
@@ -257,11 +284,19 @@ onMounted(() => {
     restoreTop = state.scroll
     kind.value = state.kind
     selectedTopics.value = state.topics
+    radius.value = state.radius ?? 3000
+    expanded.value = !!state.expanded
+    nearbyView.value = state.nearby
+    pendingView.value = state.pending
+    mapView.value = state.pending ?? state.nearby
+    restoreCount = state.count ?? 0
   }
   load()
   window.addEventListener('focus', refresh)
 })
-function remember() {
+function remember(event: MouseEvent) {
+  const id = (event.target as Element).closest<HTMLElement>('[data-spot]')?.dataset.spot
+  if (id) highlight(id)
   history.replaceState(
     {
       ...history.state,
@@ -271,6 +306,11 @@ function remember() {
         scroll: list.value?.scrollTop ?? 0,
         topics: selectedTopics.value.map((t) => ({ name: t.name, id: t.id })),
         kind: kind.value,
+        expanded: expanded.value,
+        radius: radius.value,
+        pending: pendingView.value && { ...pendingView.value, center: [...pendingView.value.center] },
+        nearby: nearbyView.value && { ...nearbyView.value, center: [...nearbyView.value.center] },
+        count: rows.value.length,
       },
     },
     '',
@@ -311,25 +351,29 @@ onBeforeUnmount(() => {
           <SlidersHorizontal :size="16" />筛选
         </button>
       </div>
-      <div v-if="hasFilters || center || bounds || nodeId" class="row wrap current-filters">
-        <button v-if="center || bounds || nodeId" class="chip active" @click="chooseRange()">
+      <div v-if="hasFilters || center || nodeId" class="row wrap current-filters">
+        <button v-if="center || nodeId" class="chip active" @click="chooseRange()">
           {{ positionLabel }} <X :size="13" />
         </button>
         <button v-if="hasFilters" class="chip active" @click="applyFilter(true)">
-          {{ kind === 'review' ? '体验' : kind === 'note' ? '日常' : '' }}
+          {{ sort === 'unanswered' ? '' : kind === 'review' ? '探店' : kind === 'note' ? '足迹' : '' }}
           {{ selectedTopics.map((t) => t.name).join(' · ') }} <X :size="13" />
         </button>
       </div>
     </header>
-    <div class="map-panel" @pointerdown.capture="positioned = true" @wheel.capture="positioned = true">
+    <div class="map-panel">
       <GeoMap
         :points="points"
         :active="active"
-        :center="center"
+        :frame="frame"
+        :center="mapView?.center"
+        :zoom="mapView?.zoom"
+        :origin="center"
+        :moving="!!pendingView"
         @select="selectFromMap"
-        @bounds="setBounds"
+        @viewport="moved"
       />
-      <button v-if="pendingBounds" class="map-query" @click="searchBounds">
+      <button v-if="pendingView" class="map-query" :disabled="busy" @click="searchHere">
         <RefreshCw :size="15" />搜索此区域
       </button>
       <div class="map-tools">
@@ -339,24 +383,29 @@ onBeforeUnmount(() => {
         <button aria-label="补录地点" title="补录地点" @click="addPlace"><Plus :size="23" /></button>
       </div>
     </div>
-    <div class="sheet" :class="{ compact: !expanded }">
+    <div class="sheet">
       <button
         class="drag"
         :aria-expanded="expanded"
+        :aria-label="expanded ? '收起帖子' : '展开帖子'"
         @touchstart="startY = $event.touches[0].clientY"
         @touchend="finishSwipe"
         @click="expanded = !expanded"
       >
-        <span class="handle"></span
-        ><span>{{ sort === 'unanswered' ? '待回答的地点' : '地点列表' }} · {{ total }}</span>
-        <ChevronDown v-if="expanded" :size="17" /><ChevronUp v-else :size="17" />
+        <span class="handle"></span>
       </button>
       <div class="spot-list" ref="list" :aria-busy="busy">
-        <div v-if="area" class="range-detail row between">
-          <span class="muted small">{{ total }} 个地点</span
-          ><RouterLink :to="'/places/' + area.id">查看{{ area.name }}<ArrowUpRight :size="16" /></RouterLink>
+        <div v-if="area || sort === 'unanswered'" class="range-detail row between">
+          <RouterLink v-if="area" :to="'/places/' + area.id"
+            ><MapPin :size="15" />{{ area.name }}<ArrowUpRight :size="15"
+          /></RouterLink>
+          <RouterLink
+            v-if="sort === 'unanswered'"
+            :to="{ path: '/questions/new', query: { node_id: area?.id } }"
+            ><MessageCircleQuestion :size="16" />提个问题</RouterLink
+          >
         </div>
-        <div v-if="busy && !rows.length" class="skeleton" aria-label="正在加载地点">
+        <div v-if="busy && !rows.length" class="skeleton" aria-label="正在加载内容">
           <span></span><span></span>
         </div>
         <div v-if="error" class="empty">
@@ -365,31 +414,27 @@ onBeforeUnmount(() => {
         </div>
         <div v-else-if="!busy && !rows.length" class="empty first-place">
           <Compass :size="36" />
-          <h2>{{ sort === 'unanswered' ? '这里还没有待答的问题' : '这里还没有可展示的地点' }}</h2>
-          <p v-if="bounds || center || nodeId">换个浏览范围，或补充你熟悉的地点。</p>
-          <p v-else>搜索目的地，或者在地图上添加你熟悉的地点。</p>
+          <h2>{{ sort === 'unanswered' ? '这里还没有待答的问题' : '这里还没有公开的帖子' }}</h2>
+          <p v-if="center || nodeId">可以换个范围，或分享一条新足迹。</p>
+          <p v-else>搜索感兴趣的目的地，或分享一条新足迹。</p>
           <button v-if="hasFilters" class="btn" @click="applyFilter(true)">清除筛选</button>
-          <button v-else-if="bounds || center || nodeId" class="btn" @click="chooseRange()">浏览全部</button>
-          <button class="btn primary" @click="addPlace"><Plus :size="16" />添加地点</button>
+          <button v-else-if="center || nodeId" class="btn" @click="chooseRange()">浏览全部</button>
+          <RouterLink class="btn primary" to="/record"><Plus :size="16" />记录足迹</RouterLink>
         </div>
-        <DiscoverResult
+        <RecordCard
           v-for="row in rows"
           :key="row.id"
-          :item="row"
+          :record="row"
+          compact
           :selected="row.id === active"
-          :waiting="sort === 'unanswered'"
           :data-spot="row.id"
-          @activate="
-            () => {
-              active = row.id
-              positioned = false
-            }
-          "
+          @mouseenter="highlight(row.id)"
+          @focusin="highlight(row.id)"
         />
         <button v-if="cursor && !error" class="btn more" :disabled="busy" @click="load(true)">
-          {{ busy ? '加载中…' : '查看更多地点' }}
+          {{ busy ? '加载中…' : '加载更多' }}
         </button>
-        <div v-else-if="rows.length && !busy" class="list-footer">
+        <div v-else-if="rows.length && !busy && sort !== 'unanswered'" class="list-footer">
           <button class="btn" @click="addPlace"><Plus :size="16" />补录地点</button>
           <RouterLink :to="{ path: '/questions/new', query: { node_id: area?.id } }" class="btn"
             ><MessageCircleQuestion :size="16" />提个问题</RouterLink
@@ -415,13 +460,13 @@ onBeforeUnmount(() => {
         </div>
       </template>
     </PlacePicker>
-    <Modal v-model="filtering" title="筛选地点">
+    <Modal v-model="filtering" title="筛选内容">
       <div class="stack">
-        <label class="field"
+        <label v-if="sort !== 'unanswered'" class="field"
           >内容类型<select v-model="filterKind">
             <option value="all">所有记录</option>
-            <option value="review">体验</option>
-            <option value="note">日常</option>
+            <option value="review">探店</option>
+            <option value="note">足迹</option>
           </select></label
         >
         <div class="field">内容主题<TopicInput v-model="filters" placeholder="从已收录主题中选择" /></div>
@@ -634,12 +679,23 @@ onBeforeUnmount(() => {
   position: relative;
   overflow: auto;
   min-height: 0;
-  padding: 16px 18px 24px;
+  padding: 14px 16px 24px;
   overscroll-behavior: contain;
   scrollbar-width: thin;
 }
+.spot-list .record-card {
+  margin-bottom: 12px;
+}
+.range-detail a {
+  min-height: 34px;
+  overflow-wrap: anywhere;
+}
+.range-detail a:last-child {
+  flex: none;
+  max-width: 100%;
+}
 .range-detail {
-  margin-bottom: 14px;
+  margin-bottom: 8px;
   font-size: 14px;
 }
 .list-footer {
@@ -666,7 +722,7 @@ onBeforeUnmount(() => {
 }
 .skeleton span {
   display: block;
-  height: 235px;
+  height: 144px;
   border-radius: 18px;
   background: var(--bg);
   margin-bottom: 18px;
@@ -675,7 +731,7 @@ onBeforeUnmount(() => {
   .discover {
     height: calc(100dvh - 56px - 68px - env(safe-area-inset-bottom));
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr) minmax(0, 40%);
+    grid-template-rows: auto minmax(0, 1fr) minmax(0, 46%);
   }
   .discover-controls {
     padding: 10px 16px 0;
@@ -713,9 +769,9 @@ onBeforeUnmount(() => {
   }
   .drag {
     display: flex;
-    justify-content: space-between;
+    min-height: 24px;
+    justify-content: center;
     align-items: center;
-    padding: 10px 18px 0;
     position: relative;
     font-size: 13px;
     touch-action: none;
@@ -726,18 +782,63 @@ onBeforeUnmount(() => {
     border-radius: 4px;
     background: var(--line);
     position: absolute;
-    top: 8px;
-    left: calc(50% - 19px);
+    top: 9px;
+    background: #c0d0ca;
+    transition: width 0.2s;
   }
   .spot-list {
-    padding: 4px 14px 20px;
+    padding: 2px 12px 20px;
   }
   .discover.is-expanded .sheet {
     grid-row: 2/4;
+    animation: rise 0.19s ease-out;
     border-radius: 0;
   }
   .first-place {
     padding: 12px;
+  }
+}
+.map-query {
+  animation: reveal 0.15s ease-out;
+}
+@keyframes reveal {
+  from {
+    opacity: 0;
+    top: 3px;
+  }
+}
+@keyframes rise {
+  from {
+    transform: translateY(26px);
+    opacity: 0.7;
+  }
+}
+@media (max-width: 899px) {
+  .is-expanded .handle {
+    width: 56px;
+  }
+  .spot-list .record-card {
+    margin-bottom: 10px;
+  }
+  .current-filters {
+    padding-bottom: 6px;
+    flex-wrap: nowrap;
+    overflow: auto;
+  }
+  .current-filters .chip {
+    min-height: 28px;
+    white-space: nowrap;
+  }
+}
+@media (max-width: 899px) and (max-height: 680px) {
+  .discover {
+    grid-template-rows: auto minmax(165px, 1fr) minmax(0, 42%);
+  }
+  .discover-controls {
+    padding-top: 2px;
+  }
+  .discover-switches {
+    height: 40px;
   }
 }
 </style>

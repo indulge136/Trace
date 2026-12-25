@@ -1,11 +1,26 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
+import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import { chromium } from 'playwright'
 
 const origin = process.env.TRACE_E2E_ORIGIN
+const options = { skip: origin ? false : '需要 TRACE_E2E_ORIGIN 指向隔离库', timeout: 120_000 }
 const click = (scope, name) => scope.getByRole('button', { name, exact: true }).click()
 const dialog = (page, name) => page.getByRole('dialog', { name, exact: true })
+
+async function start(t) {
+  const site = new URL(origin)
+  assert.ok(['127.0.0.1', 'localhost', '[::1]'].includes(site.hostname))
+  const config = await fetch(new URL('/api/v1/config', site), { redirect: 'error' })
+  assert.equal((await config.json()).testing, true)
+  const browser = await chromium.launch({
+    headless: true,
+    ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : { channel: 'msedge' }),
+  })
+  t.after(() => browser.close())
+  return { browser, site }
+}
 
 async function register(browser, site, handle, viewport, errors) {
   const context = await browser.newContext({ baseURL: site, locale: 'zh-CN', viewport })
@@ -22,21 +37,10 @@ async function register(browser, site, handle, viewport, errors) {
 }
 
 test(
-  '手机和桌面可补录独立地点、逐级新建地区、提问并从回答关键词回访',
-  {
-    skip: origin ? false : '需要 TRACE_E2E_ORIGIN 指向隔离库',
-    timeout: 120_000,
-  },
+  '手机和桌面可补录独立地点、从地图返回地点页提问、按回答关键词回访、逐级新建地区和保存私人地点',
+  options,
   async (t) => {
-    const site = new URL(origin)
-    assert.ok(['127.0.0.1', 'localhost', '[::1]'].includes(site.hostname))
-    const config = await fetch(new URL('/api/v1/config', site), { redirect: 'error' })
-    assert.equal((await config.json()).testing, true)
-    const browser = await chromium.launch({
-      headless: true,
-      ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : { channel: 'msedge' }),
-    })
-    t.after(() => browser.close())
+    const { browser, site } = await start(t)
     const errors = []
     const suffix = randomUUID().slice(0, 8)
     const mobile = await register(browser, site.origin, 'ask_' + suffix, { width: 390, height: 844 }, errors)
@@ -65,8 +69,8 @@ test(
     assert.equal(saved.lat, 29.7814)
     await mobile.getByRole('link', { name: '看地图' }).click()
     await mobile.getByText('点位示意').waitFor()
-    await mobile.getByRole('button', { name: point, exact: true }).first().waitFor()
-    await mobile.getByRole('link', { name: '查看地点' }).click()
+    await mobile.locator('.trace-pin').waitFor()
+    await mobile.locator('.range-detail').getByRole('link', { name: point, exact: true }).click()
     await mobile.getByRole('link', { name: '提个问题' }).click()
     await mobile.getByPlaceholder('写下你想了解的具体情况…').fill(ask)
     await click(mobile, '公开提问')
@@ -133,3 +137,112 @@ test(
     assert.deepEqual(errors, [])
   },
 )
+
+test('发现按帖子展示和排序，支持地图预览、整卡跳转、互动及拖动后就近搜索', options, async (t) => {
+  const { browser, site } = await start(t)
+  const suffix = randomUUID().slice(0, 8)
+  const errors = []
+  const mobile = await register(browser, site.origin, 'read_' + suffix, { width: 375, height: 812 }, errors)
+  const author = await browser.newContext({ baseURL: site.origin })
+  async function create(path, data) {
+    const response = await author.request.post('/api/v1/' + path, { data })
+    assert.ok(response.ok(), path + ' ' + (await response.text()))
+    return response.json()
+  }
+  const writer = await create('auth/register', {
+    handle: 'write_' + suffix,
+    display_name: '时雨',
+    password: randomUUID(),
+  })
+  const city = await create('places', { kind: 'city', name: '星河市' + suffix })
+  const point = (name, lon, parent_id) =>
+    create('places', { kind: 'place', name, parent_id, lat: 31.72, lon })
+  const garden = await point('猫咪公园' + suffix, 116.12, city.id)
+  const shop = await point('旧书咖啡店' + suffix, 116.126, city.id)
+  const outside = await point('隔壁步道' + suffix, 116.128)
+  const photo = await readFile(new URL('../server/app/sample_media/cat.jpg', import.meta.url))
+  const media = await author.request.post('/api/v1/media', {
+    multipart: { file: { name: 'cat.jpg', mimeType: 'image/jpeg', buffer: photo } },
+  })
+  assert.ok(media.ok())
+  const publish = (place, body, extra) =>
+    create('records', {
+      body,
+      visibility: 'public',
+      location_id: place.id,
+      display_location_id: place.id,
+      ...extra,
+    })
+  const note = await publish(garden, '小猫躺平了', {
+    media_ids: [(await media.json()).id],
+    occurred_at: new Date(Date.now() - 86_400_000).toISOString(),
+  })
+  const review = await publish(shop, '二楼有整面书墙', { kind: 'review' })
+  const neighbor = await publish(outside, '沿江走走' + suffix)
+
+  const discover = '/home/discover?node_id=' + city.id
+  await mobile.goto(discover)
+  const cards = mobile.locator('.discover .record-card')
+  const cat = cards.filter({ hasText: note.body })
+  await cat.waitFor()
+  assert.equal(await cards.count(), 2)
+  assert.equal(await cards.first().locator('.summary').textContent(), review.body)
+  assert.equal(await cards.first().locator('.post-kind').textContent(), '探店')
+  assert.equal(await cat.locator('.post-kind').textContent(), '足迹')
+  assert.equal(await cat.locator('.author').getAttribute('href'), '/users/' + writer.id)
+  assert.equal(await cards.locator('a[href^="/mates"]').count(), 0)
+  assert.equal(await mobile.getByText(/地点列表|查看地点/).count(), 0)
+  const image = await cat.locator('.summary img').boundingBox()
+  const copy = await cat.locator('.summary p').boundingBox()
+  assert.ok(image.width <= 100 && image.x >= copy.x + copy.width)
+  assert.ok(await mobile.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+
+  await mobile.locator('.trace-pin[title*="猫咪公园"]').click()
+  const preview = mobile.locator('.pin-preview')
+  await preview.getByText(note.body, { exact: false }).waitFor()
+  assert.match(await preview.textContent(), /时雨/)
+  assert.match(await preview.textContent(), /猫咪公园/)
+  await cat.locator('.location').click()
+  await mobile.getByRole('heading', { name: garden.name, exact: true }).waitFor()
+  await click(mobile, '返回')
+  // Hit the card padding, outside the text, image and action buttons.
+  await cat.click({ position: { x: 5, y: 36 } })
+  await mobile.waitForURL('**/records/' + note.id)
+  await mobile.getByText(note.body, { exact: true }).waitFor()
+  assert.equal(await mobile.getByRole('button', { name: '返回', exact: true }).count(), 1)
+  assert.equal(await mobile.getByText('在这里问').count(), 0)
+  await click(mobile, '返回')
+
+  await click(cat, '点赞')
+  await click(cat, '收藏')
+  await cat.locator('button[aria-label="取消收藏"]:enabled').waitFor()
+  await click(cat, '评论')
+  await mobile.waitForURL('**/records/' + note.id + '#comments')
+  await mobile.getByLabel('评论内容').fill('猫猫今天也在摸鱼')
+  await click(mobile, '发送')
+  await mobile.getByText('猫猫今天也在摸鱼', { exact: true }).waitFor()
+  const stats = await (await author.request.get('/api/v1/records/' + note.id)).json()
+  assert.deepEqual([stats.like_count, stats.favorite_count, stats.comment_count], [1, 1, 1])
+  await click(mobile, '返回')
+  await cat.waitFor()
+  assert.equal(await cards.first().locator('.summary').textContent(), note.body)
+  assert.equal(await cat.locator('button[aria-pressed="true"]').count(), 2)
+  assert.equal(await cat.getByRole('button', { name: '评论' }).textContent(), '1')
+
+  // Drag west so the centre moves east, then search outside the original city filter.
+  const map = await mobile.locator('.map-body').boundingBox()
+  const y = map.y + map.height * 0.78
+  await mobile.mouse.move(map.x + map.width - 30, y)
+  await mobile.mouse.down()
+  await mobile.mouse.move(map.x + map.width - 105, y, { steps: 12 })
+  await mobile.mouse.up()
+  const pending = mobile.waitForRequest('**/api/v1/discovery/feed')
+  await click(mobile, '搜索此区域')
+  const query = (await pending).postDataJSON()
+  assert.ok(!query.node_id && !query.bounds && query.radius_m > 0)
+  assert.equal(query.sort, 'distance')
+  assert.ok(Math.abs(query.center.lat - garden.lat) < 0.005)
+  assert.ok(query.center.lon > (garden.lon + shop.lon) / 2)
+  await cards.filter({ hasText: neighbor.body }).waitFor()
+  assert.deepEqual(errors, [])
+})

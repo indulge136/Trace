@@ -13,13 +13,14 @@ import {
 import { useRoute, useRouter } from 'vue-router'
 import { api, post } from '@/api/client'
 import { useApp } from '@/store'
-import type { Place, Topic } from '@/types'
+import type { FeedRecord, Place, Topic } from '@/types'
 import Modal from '@/components/Modal.vue'
 import PlacePicker from '@/components/PlacePicker.vue'
 import TopicInput from '@/components/TopicInput.vue'
 import AvailabilityPicker from './AvailabilityPicker.vue'
 import MateCard from './MateCard.vue'
 import IntentButton from './IntentButton.vue'
+import { suggestedInterest } from './interest'
 import { modeLabel, queryRanges, readWindowsParam, windowLabel } from './mates'
 import type { Availability, ListPage, MatePost, ParsedIntent, SearchMode } from './mates'
 
@@ -72,7 +73,6 @@ const error = ref('')
 const results = ref<MatePost[]>([])
 const next = ref<string | null>(null)
 const topics = ref<Topic[]>([])
-const source = ref('')
 let revision = 0
 
 const selected = computed(() => {
@@ -86,7 +86,6 @@ const selected = computed(() => {
         f.nearby = null
         f.parents = false
         f.anywhere = false
-        source.value = ''
       },
     })
   for (const [key, prefix] of [
@@ -107,13 +106,14 @@ const selected = computed(() => {
 function creation() {
   if (!app.requireLogin()) return
   const f = applied.value
+  const names = f.topics.map((topic) => topic.name)
+  if (!names.length && q.value && q.value === history.state?.suggestedTopic) names.push(q.value)
   router.push({
     path: '/mates/new',
     query: {
       node_id: f.place?.id,
-      source_record_id: source.value || undefined,
       mode: mode.value === 'all' ? undefined : mode.value,
-      topics: f.topics.map((t) => t.name),
+      topics: names,
       preferences: [...f.preferences, ...f.required].map((t) => t.name),
       windows: f.times.length ? JSON.stringify(f.times) : undefined,
     },
@@ -130,7 +130,6 @@ function pickTopic(topic: Topic) {
 function clear() {
   applied.value = defaults()
   q.value = ''
-  source.value = ''
   mode.value = 'all'
   sort.value = 'recommended'
   applyRoute()
@@ -188,7 +187,6 @@ function saveFilters() {
   const f = editing.value
   mode.value = draftMode.value
   if (interpreted.value) q.value = ''
-  if (f.place?.id !== applied.value.place?.id) source.value = ''
   if (!f.place) f.parents = false
   if (!f.place && !f.nearby) f.anywhere = false
   if (!f.times.length) {
@@ -207,7 +205,6 @@ function applyRoute() {
     f.nearby = null
     f.parents = false
     f.anywhere = false
-    source.value = ''
   }
   if (sort.value === 'distance' && !applied.value.nearby) sort.value = 'recommended'
   const f = applied.value
@@ -218,7 +215,6 @@ function applyRoute() {
         q: q.value.trim() || undefined,
         sort: sort.value,
         node_id: f.place?.id,
-        source_record_id: source.value || undefined,
         topics: f.topics.map((t) => t.name),
         preferences: f.preferences.map((t) => t.name),
         required: f.required.map((t) => t.name),
@@ -249,6 +245,18 @@ async function restore() {
   if (mine.value) {
     if (!app.requireLogin()) return
     scope.value = p.scope === 'replied' ? 'replied' : 'created'
+  } else if (p.source_record_id) {
+    // Migrate links shared before suggestions switched from venues to topics.
+    const record = await api<FeedRecord>('/records/' + encodeURIComponent(String(p.source_record_id))).catch(
+      () => null,
+    )
+    if (token !== revision) return
+    const topic = record?.visibility === 'public' ? suggestedInterest(record) : ''
+    return router.replace({
+      path: '/mates',
+      query: { q: topic || undefined },
+      state: { suggestedTopic: topic },
+    })
   } else {
     mode.value =
       p.mode === 'online' || p.mode === 'offline' || p.mode === 'all' ? p.mode : p.node_id ? 'offline' : 'all'
@@ -278,7 +286,6 @@ async function restore() {
       f.minimum = Number(p.minimum || 0)
       f.flexible = p.flexible === '1'
       applied.value = f
-      source.value = mode.value === 'online' ? '' : String(p.source_record_id || '')
     } catch (e) {
       if (token === revision) {
         error.value = (e as Error).message

@@ -1,22 +1,16 @@
 <script setup lang="ts">
 import { computed, ref, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import {
-  MapPin,
-  PenLine,
-  Trash2,
-  CalendarDays,
-  Footprints,
-  UsersRound,
-  MessageCircleQuestion,
-  ChevronLeft,
-} from 'lucide-vue-next'
+import { MapPin, PenLine, Trash2, CalendarDays, Footprints, ChevronLeft } from 'lucide-vue-next'
 import type { FeedRecord } from '@/types'
 import { api, mediaUrl, post } from '@/api/client'
 import { useApp } from '@/store'
 import { permissions, reactions, recordTime } from './shared'
 import Avatar from '@/components/Avatar.vue'
-import FavoriteButton from '@/components/FavoriteButton.vue'
+import RecordActions from '@/components/RecordActions.vue'
+import PostKind from '@/components/PostKind.vue'
+import MateSuggestion from '@/components/MateSuggestion.vue'
+import Comments from './Comments.vue'
 import ReportButton from '@/components/ReportButton.vue'
 import Modal from '@/components/Modal.vue'
 const app = useApp(),
@@ -28,7 +22,10 @@ const item = ref<FeedRecord>(),
   loading = ref(false),
   photo = ref('')
 const mine = computed(() => !!item.value && item.value.author.id === app.me?.id)
-const display = computed(() => item.value?.display_location_id)
+const comments = ref<InstanceType<typeof Comments>>()
+function back() {
+  history.state?.back ? router.back() : router.replace('/')
+}
 let generation = 0
 async function load() {
   const token = ++generation
@@ -82,7 +79,7 @@ onMounted(() => {
   load()
   window.addEventListener('focus', load)
   timer = window.setInterval(() => {
-    if (!document.hidden && !mine.value) load()
+    if (!document.hidden && !loading.value) load()
   }, 20000)
 })
 onBeforeUnmount(() => {
@@ -92,8 +89,8 @@ onBeforeUnmount(() => {
 </script>
 <template>
   <section class="page entry">
-    <header class="page-title">
-      <button class="btn sm" @click="router.back()"><ChevronLeft :size="17" />返回</button
+    <header class="page-title" :class="{ own: mine }">
+      <button class="btn sm desktop-back" @click="back"><ChevronLeft :size="17" />返回</button
       ><RouterLink v-if="mine" to="/record" class="btn sm"><Footprints :size="17" />再记一条</RouterLink>
     </header>
     <div v-if="error" class="empty card">{{ error }}<RouterLink to="/" class="btn">回到首页</RouterLink></div>
@@ -106,11 +103,7 @@ onBeforeUnmount(() => {
           ></RouterLink
         >
         <div class="row">
-          <FavoriteButton v-if="item.visibility === 'public'" kind="record" :id="item.id" /><ReportButton
-            v-if="!mine"
-            kind="record"
-            :id="item.id"
-          />
+          <PostKind :kind="item.kind" /><ReportButton v-if="!mine" kind="record" :id="item.id" />
         </div>
       </header>
       <div v-if="item.media_ids.length" class="gallery" :class="{ single: item.media_ids.length === 1 }">
@@ -128,21 +121,13 @@ onBeforeUnmount(() => {
         <p v-if="item.experience.highlights">亮点 · {{ item.experience.highlights }}</p>
         <p v-if="item.experience.tips">提醒 · {{ item.experience.tips }}</p>
       </div>
-      <div class="row wrap">
+      <div v-if="item.place || item.topics.length" class="row wrap">
         <RouterLink v-if="item.place" class="chip active" :to="'/places/' + item.place.id"
           ><MapPin :size="15" />{{ item.place.name }}</RouterLink
         ><span class="pill" v-for="t in item.topics" :key="t.name">#{{ t.name }}</span>
       </div>
-      <div v-if="item.visibility === 'public'" class="row wrap">
-        <RouterLink v-if="display" :to="{ path: '/questions/new', query: { node_id: display } }" class="btn"
-          ><MessageCircleQuestion :size="16" />在这里问</RouterLink
-        >
-        <RouterLink
-          :to="{ path: '/mates', query: { node_id: display || undefined, source_record_id: item.id } }"
-          class="btn primary"
-          ><UsersRound :size="17" />找搭子</RouterLink
-        >
-      </div>
+      <RecordActions :record="item" detail @comment="comments?.focus()" />
+      <MateSuggestion v-if="item.visibility === 'public'" :record="item" />
       <section v-if="mine && item.recipients?.length" class="stack">
         <h3>仅分享给</h3>
         <div class="row wrap">
@@ -174,6 +159,14 @@ onBeforeUnmount(() => {
         </button>
       </footer>
     </article>
+    <Comments
+      v-if="item"
+      ref="comments"
+      :key="item.id"
+      :record="item"
+      @count="item.comment_count = $event"
+      @unavailable="load"
+    />
     <Modal :model-value="!!photo" title="照片" @update:model-value="photo = ''"
       ><img v-if="photo" :src="mediaUrl(photo)" alt="足迹原图"
     /></Modal>
@@ -231,5 +224,27 @@ onBeforeUnmount(() => {
 .experience p {
   margin-top: 6px;
   color: var(--muted);
+}
+@media (max-width: 899px) {
+  .desktop-back,
+  .page-title:not(.own) {
+    display: none;
+  }
+  .page-title.own {
+    justify-content: flex-end;
+    margin-bottom: 10px;
+  }
+  .entry .between {
+    gap: 6px;
+  }
+  .entry .between .row {
+    gap: 6px;
+  }
+  .entry .between .row:last-child {
+    flex: none;
+  }
+  .entry small {
+    font-size: 12px;
+  }
 }
 </style>

@@ -1,16 +1,7 @@
 import { api } from '@/api/client'
-import type { FeedRecord, Place, Topic, User } from '@/types'
+import type { Place, Topic, User } from '@/types'
 
 export type { Page } from '@/types'
-
-export interface PlaceCard extends Place {
-  distance_m: number | null
-  waiting_count: number
-  record_count: number
-  recent_author_count: number
-  cover: FeedRecord | null
-  question: { id: string; body: string; created_at: string } | null
-}
 
 export interface PlaceDetails extends Place {
   children: Place[]

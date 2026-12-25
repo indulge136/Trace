@@ -19,6 +19,8 @@ export const notificationKinds: Record<string, string> = {
   friend: '好友申请',
   contact: '联系申请',
   record: '亲友分享',
+  record_like: '帖子获赞',
+  record_comment: '帖子评论',
   reaction: '足迹回应',
   question: '地点问答',
   answer: '回答反馈',
@@ -29,6 +31,7 @@ export const notificationKinds: Record<string, string> = {
 export const targetLabels: Record<string, string> = {
   place: '地点',
   record: '足迹',
+  record_comment: '帖子评论',
   question: '问题',
   answer: '回答',
   mate: '搭子帖',

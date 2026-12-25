@@ -1,19 +1,47 @@
 """Opt-in example content. User names, venues and experiences are fictitious."""
 
-from datetime import timedelta
+import os
+import re
+import secrets
+from datetime import UTC, datetime, time, timedelta
 from pathlib import Path
+from random import Random
+from uuid import NAMESPACE_URL, uuid5
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
-from app.core import Place, Record, User, now
-from app.media import bind_media, save_image
+from app.core import Favorite, Friendship, MediaAsset, Place, Record, User, now, uid, utc
+from app.media import bind_media, path_for, save_image
 from app.modules.mates import MatePost, MateReply, resolve_topics
 from app.modules.places import Answer, Question
+from app.modules.record_engagement import RecordComment, RecordLike
+from app.modules.records import Recipient
+from app.modules.social.accounts import password_hash
+from app.modules.social.models import Conversation, Group, GroupMember, Message
+from app.modules.social.relationships import pair_key
+from app.sample_community import CHATS, GROUPS, INQUIRIES, INVITATIONS, JOURNALS, PROFILES
+from app.sample_sites import SITES
 
 MEDIA = Path(__file__).parent / "sample_media"
-# The map uses WGS84. Only the nine leaf nodes have markers.
+DEMO_ID = str(uuid5(NAMESPACE_URL, "https://github.com/indulge136/Trace#sample-account"))
+DEMO_HANDLE = "trace_demo"
+
+
+def demo_available(db: Session) -> bool:
+    if os.getenv("TRACE_SAMPLE") != "1":
+        return False
+    user = db.get(User, DEMO_ID)
+    return bool(
+        user
+        and re.fullmatch(rf"{DEMO_HANDLE}(?:_[0-9]+)?", user.handle)
+        and user.status == "active"
+        and user.role == "user"
+    )
+
+
+# The original nine examples also identify installations eligible for the one-time expansion.
 SPOTS = [
     (
         "cafe",
@@ -126,12 +154,7 @@ SPOTS = [
 ]
 
 
-def populate(db: Session) -> None:
-    """Fill an empty sample instance once. Existing installations are left intact."""
-    if db.get_bind().dialect.name == "postgresql":
-        db.execute(text("SELECT pg_advisory_xact_lock(78632011)"))
-    if db.scalar(select(User.id).limit(1)) or db.scalar(select(Place.id).limit(1)):
-        return
+def _seed_original(db: Session) -> None:
     instant = now()
     people = []
     for handle, name in [
@@ -142,7 +165,6 @@ def populate(db: Session) -> None:
         ("song", "松松"),
         ("mo", "莫北"),
     ]:
-        # A disabled hash has no valid login credential. A visitor registers a distinct account.
         people.append(
             User(
                 handle="example_" + handle,
@@ -314,4 +336,298 @@ def populate(db: Session) -> None:
         db.flush()
         if key == "bike":
             db.add(MateReply(post_id=post.id, author_id=people[5].id, body="我住得近，可以带打气筒。"))
+    db.flush()
+
+
+# All new photos are pre-encoded 600px square WebPs. Give every use its own attachment,
+# so changing a post's audience or deleting an avatar never affects another post.
+def _photo(db: Session, number: int, owner_id: str, kind: str, target_id: str) -> str:
+    asset = MediaAsset(
+        id=uid(), storage_key=uid(), owner_id=owner_id, kind=kind,
+        target_id=target_id, width=600, height=600,
+    )
+    data = (MEDIA / f"photo-{number:03}.webp").read_bytes()
+    path_for(asset).parent.mkdir(parents=True, exist_ok=True)
+    path_for(asset).write_bytes(data)
+    path_for(asset, True).write_bytes(data)
+    db.add(asset)
+    return asset.id
+
+
+def _accounts(db: Session, original: dict[str, User]) -> dict[str, User]:
+    taken = set(db.scalars(select(User.handle)))
+    people = {}
+    for profile in PROFILES:
+        handle = profile.handle
+        user = original.get(handle)
+        if user is None:
+            # Never attach demo sessions or records to a visitor's chosen handle.
+            suffix = 1
+            while handle in taken:
+                suffix += 1
+                handle = f"{profile.handle}_{suffix}"
+            taken.add(handle)
+            user = User(id=DEMO_ID if profile.handle == DEMO_HANDLE else uid(), handle=handle)
+            db.add(user)
+        people[profile.handle] = user
+        user.display_name = profile.name
+        user.password_hash = password_hash(secrets.token_urlsafe(28))
+        user.bio = profile.bio
+        user.interests = list(profile.interests)
+        user.settings = {**(user.settings or {}), "discoverable": True, "show_interests": True}
+    db.flush()
+    for profile in PROFILES:
+        user = people[profile.handle]
+        user.avatar_id = _photo(db, profile.avatar, user.id, "avatar", user.id)
+    return people
+
+
+def _map(db: Session, places: dict[str, Place]) -> None:
+    district = db.get(Place, next(iter(places.values())).parent_id)
+    districts = {
+        p.name: p for p in db.scalars(select(Place).filter_by(
+            parent_id=district.parent_id, kind="area", status="active", scope="public",
+        ))
+    }
+    for name in sorted({site.district for site in SITES} - districts.keys()):
+        area = Place(kind="area", name=name, parent_id=district.parent_id)
+        districts[name] = area
+        db.add(area)
+    db.flush()
+    for site in SITES:
+        place = Place(
+            name=site.name, kind="place", parent_id=districts[site.district].id,
+            lat=site.lat, lon=site.lon, description=f"武汉市 · {site.district}（示例地点）",
+        )
+        db.add(place)
+        places[site.name] = place
+    db.flush()
+
+
+# Distinct busy points are spread across the map. The feed still ranks by live interactions.
+FEATURED = {
+    "兰陵路邮电巷": 32,
+    "巷里赣味馆": 30,
+    "东湖听涛长廊": 29,
+    "黎黄陂路小院": 27,
+    "光谷万象天地": 26,
+    "万松园烧肉屋": 25,
+    "锅边边小馆": 24,
+    "月湖东岸": 23,
+    "中南路写字楼": 22,
+    "纸间旧书店": 21,
+    "青苔花房咖啡": 20,
+    "街道口地下舞台": 19,
+    "六点半桌游室": 18,
+    "欧记大排档": 17,
+}
+
+ORIGINAL_COMMENTS = {
+    "cafe": "燕麦拿铁加一点肉桂也很香。",
+    "noodles": "虾是剥好的吗？",
+    "book": "上次也找到一张车票，是九十年代的。",
+    "pizza": "两个人可以拼两种口味吗？",
+    "cat": "一人一猫，两位都很守时。",
+    "bread": "我一般先切片再分装，第二天烤一下就好。",
+    "bike": "驿站那边还有修车工具，记得用完放回去。",
+    "game": "店员讲规则真的很有耐心。",
+    "river": "照片拍出了油画的感觉。",
+}
+
+
+def _public_posts(db, people, places, topics, original, instant, rng):
+    authors = list(people.values())
+    feedback = []
+    featured_authors = {post.author_id for name, post in original.items() if name in FEATURED}
+    for key, _, name, *_ in SPOTS:
+        feedback.append((original[name], (ORIGINAL_COMMENTS[key],), FEATURED.get(name)))
+    for index, site in enumerate(SITES):
+        place = places[site.name]
+        likes = FEATURED.get(site.name)
+        second = authors[index % len(authors)]
+        eligible = [user for user in authors if user != second and not (likes and user.id in featured_authors)]
+        interested = [user for user in eligible if site.topic in user.interests]
+        first = rng.choice(interested or eligible)
+        if likes:
+            featured_authors.add(first.id)
+        minutes = (33 - likes) * 23 if likes else rng.randint(60, 60 * 24 * 12)
+        occurred = instant - timedelta(minutes=minutes)
+        for author, body, photo, cost in [
+            (first, site.body, site.photo, site.cost),
+            (second, site.followup, site.second_photo, None),
+        ]:
+            experience = {}
+            if cost is not None:
+                experience = {"currency": "CNY", "cost_minor": cost * 100, "wait_min": rng.randint(0, 20)}
+            record = Record(
+                id=uid(), author_id=author.id, body=body, kind="review" if experience else "note",
+                location_id=place.id, display_location_id=place.id, visibility="public",
+                topics=[topics[site.topic]], experience=experience, occurred_at=occurred, created_at=occurred,
+            )
+            if photo:
+                record.media_ids = [_photo(db, photo, author.id, "record", record.id)]
+            db.add(record)
+            if author == first:
+                feedback.append((record, site.comments, likes))
+            else:
+                feedback.append((record, (), None))
+            occurred -= timedelta(hours=rng.randint(3, 96))
+    db.flush()
+
+    for post, comments, likes in feedback:
+        audience = [u for u in authors if u.id != post.author_id and u.id != DEMO_ID]
+        rng.shuffle(audience)
+        count = likes or rng.randint(2, 15 if post.media_ids else 7)
+        created = utc(post.created_at)
+        reacted = created + (instant - created) / 2
+        for user in audience[:count]:
+            db.add(RecordLike(user_id=user.id, record_id=post.id, created_at=reacted))
+        for user in audience[:count // 2]:
+            db.add(Favorite(user_id=user.id, kind="record", target_id=post.id, created_at=reacted))
+        for rank, comment in enumerate(comments):
+            db.add(RecordComment(
+                author_id=audience[rank].id, record_id=post.id, body=comment,
+                created_at=created + (instant - created) * ((rank + 1) / (len(comments) + 1)),
+            ))
+
+
+def journal_schedule(instant):
+    """Keep the entire route together on the most recent day with all its stops in the past."""
+    local = instant.astimezone(ZoneInfo("Asia/Shanghai"))
+    route_day = local.date()
+    if local.strftime("%H:%M") < max(entries[-1].at for entries in JOURNALS.values()):
+        route_day -= timedelta(days=1)
+    for handle, entries in JOURNALS.items():
+        for index, entry in enumerate(entries):
+            day = route_day - timedelta(days=1) if index == 0 else route_day
+            occurred = datetime.combine(day, time.fromisoformat(entry.at), local.tzinfo)
+            yield handle, index, entry, occurred.astimezone(UTC)
+
+
+def _friends(db, people, places, instant):
+    demo = people[DEMO_HANDLE]
+    for name, handles in GROUPS.items():
+        group = Group(owner_id=demo.id, name=name)
+        db.add(group)
+        db.flush()
+        for handle in handles:
+            friend = people[handle]
+            low, high = sorted((demo.id, friend.id))
+            db.add(Friendship(user_low=low, user_high=high))
+            db.add(GroupMember(group_id=group.id, user_id=friend.id))
+    db.flush()
+
+    for handle, index, entry, occurred in journal_schedule(instant):
+        author = people[handle]
+        place = places[entry.place]
+        recipients = [demo] if author != demo else [people[key] for key in GROUPS.get(entry.audience, ())]
+        record = Record(
+            id=uid(), author_id=author.id, body=entry.text, location_id=place.id,
+            display_location_id=place.id, visibility="selected" if recipients else "private",
+            occurred_at=occurred, created_at=occurred,
+        )
+        record.media_ids = [_photo(db, entry.image, author.id, "record", record.id)]
+        db.add(record)
+        db.flush()
+        for user in recipients:
+            reaction = "seen" if user != demo else None
+            db.add(Recipient(record_id=record.id, user_id=user.id, reaction=reaction, created_at=occurred))
+        if entry.comment:
+            when = occurred + (instant - occurred) / 3
+            db.add(RecordLike(record_id=record.id, user_id=recipients[0].id, created_at=when))
+            db.add(RecordComment(
+                record_id=record.id, author_id=recipients[0].id, visibility="selected",
+                body=entry.comment, created_at=when,
+            ))
+        if author != demo and index == 0:
+            db.add(Favorite(user_id=demo.id, kind="record", target_id=record.id, created_at=occurred))
+
+    for index, (handle, texts) in enumerate(CHATS.items()):
+        friend = people[handle]
+        low, high = sorted((demo.id, friend.id))
+        start = instant - timedelta(hours=index + 1)
+        chat = Conversation(user_low=low, user_high=high, pair_key=pair_key(low, high), created_at=start)
+        db.add(chat)
+        db.flush()
+        for offset, body in enumerate(texts):
+            sender = demo if offset == 1 else friend
+            sent = start + timedelta(minutes=5 * offset)
+            db.add(Message(
+                conversation_id=chat.id, sender_id=sender.id, body=body,
+                created_at=sent, read_at=sent + timedelta(minutes=1),
+            ))
+
+
+def _discussions(db, people, places, topics, instant, rng):
+    others = [user for user in people.values() if user.id != DEMO_ID]
+    for index, invitation in enumerate(INVITATIONS):
+        author = people[invitation.author]
+        created = instant - timedelta(hours=index + 1)
+        post = MatePost(
+            author_id=author.id, title=invitation.title, body=invitation.body,
+            mode=invitation.mode, created_at=created, topics=[topics[name] for name in invitation.topics],
+        )
+        db.add(post)
+        db.flush()
+        replies = rng.sample([user for user in others if user != author], len(invitation.replies))
+        for offset, body in enumerate(invitation.replies):
+            db.add(MateReply(
+                post_id=post.id, author_id=replies[offset].id, body=body,
+                created_at=created + timedelta(minutes=5 * (offset + 1)),
+            ))
+    by_place = {site.name: topics[site.topic] for site in SITES}
+    for index, inquiry in enumerate(INQUIRIES):
+        asker, author = rng.sample(others, 2)
+        created = instant - timedelta(hours=2 * index + 1)
+        question = Question(
+            asker_id=asker.id, node_id=places[inquiry.place].id, body=inquiry.body,
+            topics=[by_place[inquiry.place]], created_at=created,
+        )
+        db.add(question)
+        if inquiry.answer:
+            db.flush()
+            observed = created + timedelta(minutes=20)
+            db.add(Answer(
+                author_id=author.id, question_id=question.id, body=inquiry.answer,
+                created_at=observed, source="亲自体验",
+                observed_date=observed.astimezone(ZoneInfo("Asia/Shanghai")).date(),
+            ))
+
+
+def populate(db: Session) -> None:
+    """Populate a new instance or upgrade a recognized original sample exactly once."""
+    if db.get_bind().dialect.name == "postgresql":
+        db.execute(text("SELECT pg_advisory_xact_lock(78632011)"))
+    if db.get(User, DEMO_ID):
+        return
+    if not db.scalar(select(User.id).limit(1)) and not db.scalar(select(Place.id).limit(1)):
+        _seed_original(db)
+
+    # Match the original inaccessible accounts and their authored examples together.
+    # A normal installation, including one with overlapping names, is never a seed target.
+    handles = [profile.handle for profile in PROFILES if profile.handle.startswith("example_")]
+    users = db.scalars(select(User).where(User.handle.in_(handles)).filter_by(
+        bio="武汉生活 · 示例用户", password_hash="!", status="active", role="user",
+    ))
+    original = {user.handle: user for user in users}
+    if len(original) != len(handles):
+        return
+    rows = db.execute(
+        select(Record, Place).join(Place, Record.location_id == Place.id)
+        .where(Record.author_id.in_([u.id for u in original.values()]))
+    ).all()
+    places = {place.name: place for _, place in rows}
+    posts = {place.name: post for post, place in rows}
+    if any(name not in posts or posts[name].body != body for _, _, name, _, _, _, body, *_ in SPOTS):
+        return
+
+    people = _accounts(db, original)
+    _map(db, places)
+    names = {site.topic for site in SITES} | {name for plan in INVITATIONS for name in plan.topics}
+    topics = {name: resolve_topics(db, [name])[0] for name in sorted(names)}
+    instant = now()
+    rng = Random(4521)
+    _public_posts(db, people, places, topics, posts, instant, rng)
+    _friends(db, people, places, instant)
+    _discussions(db, people, places, topics, instant, rng)
     db.flush()

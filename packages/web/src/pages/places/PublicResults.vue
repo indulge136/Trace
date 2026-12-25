@@ -13,6 +13,7 @@ import QuestionCard from './QuestionCard.vue'
 import { type Page, type Question, parentNames, placeKind } from './shared'
 
 const props = defineProps<{ scope: string; q: string; node?: string; refreshKey?: number }>()
+const emit = defineEmits<{ records: [items: FeedRecord[]] }>()
 const app = useApp()
 const results = ref<(Place | Question | FeedRecord | MatePost | Topic | User)[]>([])
 const cursor = ref<string | null>(null)
@@ -54,6 +55,8 @@ async function load(more = false) {
     if (current !== seq) return
     results.value = more ? results.value.concat(data.items) : data.items
     cursor.value = data.next_cursor
+    if (!more && props.scope === 'records' && props.node && !props.q && !filterCount.value)
+      emit('records', data.items as FeedRecord[])
   } catch (e) {
     if (current === seq) error.value = (e as Error).message
   } finally {

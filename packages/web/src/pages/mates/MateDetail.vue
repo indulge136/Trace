@@ -171,9 +171,6 @@ onBeforeUnmount(() => {
   <section class="page stack detail-page">
     <header class="page-title between">
       <button type="button" class="btn sm" @click="back"><ArrowLeft :size="17" />返回</button>
-      <button type="button" class="icon-btn" :disabled="loading" aria-label="刷新讨论" @click="load()">
-        <RefreshCw :size="17" />
-      </button>
     </header>
     <div v-if="issue" class="card stack">
       <p role="alert" class="error">{{ issue }}</p>
@@ -218,6 +215,9 @@ onBeforeUnmount(() => {
         <h2>
           公开回应 <span>{{ entry.responder_count }}</span>
         </h2>
+        <button type="button" class="icon-btn" :disabled="loading" aria-label="刷新讨论" @click="load()">
+          <RefreshCw :size="17" />
+        </button>
       </div>
       <p v-if="!threads.length" class="card empty">
         {{
@@ -304,6 +304,11 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+@media (max-width: 899px) {
+  .page-title {
+    display: none;
+  }
+}
 .detail-page {
   max-width: 750px;
   align-content: start;

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { ArrowRight, Eye, EyeOff, MapPinned } from 'lucide-vue-next'
+import { ArrowRight, Eye, EyeOff, MapPinned, UserRound } from 'lucide-vue-next'
 import { useRoute, useRouter } from 'vue-router'
 import { post } from '@/api/client'
 import { useApp } from '@/store'
@@ -20,14 +20,18 @@ watch(registering, () => {
   password.value = ''
   visible.value = false
 })
-function submit() {
+function submit(demo = false) {
   run(async () => {
-    const action = registering.value ? 'register' : 'login'
-    await post('/auth/' + action, {
-      handle: handle.value.trim(),
-      display_name: name.value.trim(),
-      password: password.value,
-    })
+    if (demo) {
+      await post('/auth/demo')
+    } else {
+      const action = registering.value ? 'register' : 'login'
+      await post('/auth/' + action, {
+        handle: handle.value.trim(),
+        display_name: name.value.trim(),
+        password: password.value,
+      })
+    }
     await app.refresh()
     const dest = String(route.query.redirect || '')
     const safe = /^\/(?![\/\\])/.test(dest) && !/^\/(login|register)/.test(dest)
@@ -44,7 +48,13 @@ function submit() {
       <p class="soc-muted">
         {{ registering ? '好友可以通过用户号找到你。' : '继续记录足迹，查看亲友近况。' }}
       </p>
-      <form class="soc-stack auth-form" @submit.prevent="submit">
+      <div v-if="app.config.demo_enabled && !registering" class="quick-demo">
+        <button class="btn" type="button" :disabled="busy" @click="submit(true)">
+          <UserRound :size="17" />一键登录展示账号
+        </button>
+        <small class="muted">共用账号，已准备好亲友动态和个人足迹。</small>
+      </div>
+      <form class="soc-stack auth-form" @submit.prevent="submit()">
         <label class="soc-label"
           >用户号
           <input
@@ -140,6 +150,17 @@ function submit() {
   height: 48px;
   font-size: 16px;
   margin-top: 4px;
+}
+.quick-demo {
+  display: grid;
+  gap: 6px;
+  margin-top: 18px;
+  text-align: center;
+}
+.quick-demo .btn {
+  background: var(--soft);
+  color: var(--brand);
+  border: 1px solid #c4e2d8;
 }
 .passfield {
   position: relative;

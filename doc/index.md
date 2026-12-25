@@ -3,6 +3,7 @@
 | 主题 | 入口 |
 | --- | --- |
 | 功能、权限、存储、地图及样例来源 | [架构设计](./product-development/architecture.md) |
+| 武汉展示版照片与来源 | [图片清单](./product-development/sample-credits.md) |
 | Docker 启停、配置、备份与恢复 | [运行指南](./operations/docker.md) |
 | 本地开发、契约、端到端测试和验证范围 | [联调指南](./integration/development.md) |
 

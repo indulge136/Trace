@@ -17,7 +17,7 @@ const friends = ref<User[]>([]),
 const mine = view.path === '/me/records' || view.params.userId === app.me?.id
 const scope = mine ? 'mine' : 'inbox'
 const today = localInput(new Date(), mine ? undefined : app.me?.timezone).slice(0, 10)
-const date = ref(String(view.query.date ?? (view.params.userId || !mine ? today : '')))
+const date = ref(String(view.query.date ?? ''))
 const author = ref(String(view.params.userId || view.query.author_id || ''))
 const search = ref(''),
   group = ref(''),
@@ -141,12 +141,7 @@ onBeforeUnmount(() => {
             :key="p.id"
             class="face"
             :class="{ current: author === p.id }"
-            @click="
-              () => {
-                author = p.id
-                date = date || today
-              }
-            "
+            @click="author = p.id"
           >
             <Avatar :user="p" :size="40" />{{ p.display_name }}
           </button>
@@ -164,7 +159,7 @@ onBeforeUnmount(() => {
             <option v-for="g in groups" :value="g.id" :key="g.id">{{ g.name }}</option>
           </select>
         </div>
-        <div class="row">
+        <div class="row keyword">
           <Search :size="18" /><input
             type="search"
             placeholder="搜索文字、地点和主题"
@@ -207,7 +202,7 @@ onBeforeUnmount(() => {
             }
           "
         >
-          <CalendarDays :size="15" /> {{ r.occurred_at.slice(0, 10) }} · 查看这一天
+          <CalendarDays :size="15" /> {{ r.occurred_at.slice(0, 16).replace('T', ' ') }} · 查看这一天
         </button>
         <RecordCard :record="r" />
       </div>
@@ -276,5 +271,31 @@ onBeforeUnmount(() => {
 }
 .timeline-item {
   min-width: 0;
+}
+.keyword input {
+  flex: 1;
+}
+.keyword .btn {
+  flex: none;
+  white-space: nowrap;
+}
+@media (max-width: 899px) {
+  .timeline .page-title {
+    margin-bottom: 14px;
+  }
+  .timeline .card.stack {
+    gap: 10px;
+    padding: 12px;
+  }
+  .faces {
+    gap: 12px;
+    padding-bottom: 0;
+  }
+  .face {
+    padding-block: 5px;
+  }
+  .day-link {
+    margin: 4px 0 7px;
+  }
 }
 </style>

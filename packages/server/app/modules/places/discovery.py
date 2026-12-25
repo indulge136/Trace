@@ -18,6 +18,7 @@ from app.core import (
     get_place,
     now,
     page,
+    place_dict,
     public_user,
     utc,
 )
@@ -30,15 +31,14 @@ router = APIRouter(tags=["发现与搜索"])
 
 
 def visible_records(db: DB, viewer: User | None, node_ids: set[str] | None = None):
-    from app.modules.records import record_dict
+    from app.modules.records import public_cards
 
     stmt = select(Record).where(Record.visibility == "public", Record.status == "active")
     if node_ids is not None:
         stmt = stmt.where(Record.display_location_id.in_(node_ids))
-    for record in db.scalars(stmt.order_by(Record.occurred_at.desc(), Record.id.desc())):
-        card = record_dict(db, record, viewer, public=True)
-        if card:
-            yield record, card
+    yield from public_cards(
+        db, db.scalars(stmt.order_by(Record.occurred_at.desc(), Record.id.desc())), viewer
+    )
 
 
 def matches(item: dict, needle: str, topics: set[str]) -> bool:
@@ -145,6 +145,77 @@ def selected_nodes(db: DB, options: Discovery):
         yield place, distance
 
 
+def heat(card: dict, age: timedelta) -> float:
+    """Rank visible interactions with a gradual decay and a small recency prior."""
+    points = card["like_count"] + 2 * card["favorite_count"] + 3 * card["comment_count"]
+    weeks = max(0, age.total_seconds()) / timedelta(weeks=1).total_seconds()
+    return (1 + points) / (1 + weeks) ** 1.4
+
+
+@router.post("/discovery/feed")
+def feed(body: Discovery, db: DB, viewer: Viewer):
+    """A post is the unit of discovery, even when several share one point."""
+    from app.modules.mates import canonical_topics
+
+    waiting = body.sort in ("pending", "unanswered")
+    scoped = body.node_id or body.bounds or body.center or body.kind in ("place", "area", "city")
+    nodes = {node.id: node for node, _ in selected_nodes(db, body)} if scoped or waiting else {}
+    ids = set(nodes) if scoped or waiting else None
+    needle = norm(body.q)
+    topics = set(body.topic_ids)
+    rows = []
+    instant = now()
+    if waiting:
+        questions, answers = visible_questions(db, viewer, ids)
+        for q in questions:
+            if state_of(q) != "open" or answers[q.id]:
+                continue
+            card = {
+                "kind": "question",
+                "id": q.id,
+                "author": public_user(db.get(User, q.asker_id)),
+                "place": place_dict(nodes[q.node_id]),
+                "body": q.body,
+                "media_ids": q.media_ids,
+                "topics": canonical_topics(db, q.topics),
+                "created_at": utc(q.created_at),
+            }
+            rows.append((card, utc(q.created_at)))
+    else:
+        for record, card in visible_records(db, viewer, ids):
+            if body.kind in ("review", "note") and record.kind != body.kind:
+                continue
+            rows.append((card, utc(record.occurred_at)))
+
+    ranked = []
+    for card, published in rows:
+        place = card["place"]
+        query = "" if place and needle in norm(place["name"]) else needle
+        if not matches(card, query, topics):
+            continue
+        distance = None
+        if body.center and place and place["kind"] == "place" and place.get("lat") is not None:
+            distance = distance_m(body.center.lat, body.center.lon, place["lat"], place["lon"])
+        if body.center and distance is None:
+            continue
+        card["distance_m"] = round(distance) if distance is not None else None
+        score = heat(card, instant - published) if card["kind"] != "question" else 0
+        nearby = body.sort == "distance" or (body.center and card["kind"] == "question")
+        priority = (distance if distance is not None else inf) if nearby else 0
+        if body.sort == "latest":
+            score = 0
+        ranked.append(((priority, -score, -published.timestamp(), card["id"]), card))
+    ranked.sort(key=lambda row: row[0])
+    result = page(
+        [card for _, card in ranked],
+        body.cursor,
+        body.limit,
+        filters=body.model_dump(exclude={"cursor", "limit"}),
+    )
+    result["range"] = detail(db, get_place(db, body.node_id)) if body.node_id else None
+    return result
+
+
 @router.post("/discovery/search")
 def discover(body: Discovery, db: DB, viewer: Viewer):
     from app.modules.mates import canonical_topics
@@ -154,7 +225,8 @@ def discover(body: Discovery, db: DB, viewer: Viewer):
     topics = set(body.topic_ids)
     needle = norm(body.q)
     name_hits = {p.id for p, _ in nodes if rank_place(p, needle) is not None}
-    cutoff = now() - timedelta(days=30)
+    instant = now()
+    cutoff = instant - timedelta(days=30)
     reviews, pending = defaultdict(list), defaultdict(list)
     authors = defaultdict(set)
     times = {}
@@ -175,7 +247,7 @@ def discover(body: Discovery, db: DB, viewer: Viewer):
             review_times.setdefault(node_id, utc(record.occurred_at).timestamp())
             if recent:
                 authors[node_id].add(record.author_id)
-        score = (recent and record.kind == "review", bool(card["media_ids"]), record.kind == "review")
+        score = heat(card, instant - utc(record.occurred_at))
         if node_id not in scores or score > scores[node_id]:
             scores[node_id] = score
             representative[node_id] = card
@@ -228,7 +300,7 @@ def discover(body: Discovery, db: DB, viewer: Viewer):
             return (item["distance_m"] if item["distance_m"] is not None else inf, -latest, ident)
         if body.sort == "latest":
             return (-latest, ident)
-        return (-item["recent_author_count"], -review_times.get(ident, latest), ident)
+        return (-scores.get(ident, 0), -review_times.get(ident, latest), ident)
 
     items.sort(key=order)
     result = page(items, body.cursor, body.limit, filters=body.model_dump(exclude={"cursor", "limit"}))

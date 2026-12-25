@@ -4,14 +4,20 @@ import * as L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { Minus, Plus, Maximize, MapPin } from 'lucide-vue-next'
 import { useApp } from '@/store'
+import type { DiscoveryPost, User } from '@/types'
+import Avatar from './Avatar.vue'
+import PostKind from './PostKind.vue'
+export type Viewport = { center: [number, number]; zoom: number }
 type Pin = {
   id: string
   name: string
   lat?: number | null
   lon?: number | null
   photo?: string
-  kind?: string
-  count?: number
+  placeId?: string
+  kind?: DiscoveryPost['kind']
+  author?: User
+  body?: string
 }
 type Located = Pin & { lat: number; lon: number }
 const props = defineProps<{
@@ -20,12 +26,16 @@ const props = defineProps<{
   route?: boolean
   selectable?: boolean
   center?: [number, number]
+  origin?: [number, number]
+  moving?: boolean
+  zoom?: number
+  frame?: number
   segments?: string[][]
 }>()
 const emit = defineEmits<{
   select: [id: string]
   pick: [point: [number, number]]
-  bounds: [bounds: { west: number; east: number; north: number; south: number }]
+  viewport: [value: Viewport]
 }>()
 const root = ref<HTMLElement>()
 const app = useApp()
@@ -33,6 +43,10 @@ const controller = new AbortController()
 const localMap = ref(false)
 const mapReady = ref(false)
 const grouped = ref<Located[]>([])
+const cluster = ref<Located[]>([])
+const bubble = ref<{ left: string; top: string; width: string }>()
+const showPin = ref(true)
+const selected = computed(() => located.value.find((p) => p.id === props.active && !!p.author))
 const located = computed(() =>
   props.points.filter(
     (p): p is Located =>
@@ -45,23 +59,66 @@ const located = computed(() =>
 const coords = (p: Located): L.LatLngTuple => [p.lat, p.lon]
 let map: L.Map | undefined, pins: L.LayerGroup, observer: ResizeObserver | undefined
 let picked: L.CircleMarker | undefined
-function fit() {
+let fitting = false
+function positionBubble() {
+  const pin = selected.value
+  if (!map || !pin) {
+    bubble.value = undefined
+    return
+  }
+  const point = map.latLngToContainerPoint(coords(pin))
+  const size = map.getSize()
+  if (point.x < 0 || point.y < 0 || point.x > size.x || point.y > size.y) {
+    bubble.value = undefined
+    return
+  }
+  const width = Math.min(255, size.x - 124)
+  const left = Math.max(62, Math.min(size.x - width - 62, point.x - width / 2))
+  const minTop = props.moving ? 62 : 5
+  const top = point.y >= minTop + 158 ? point.y - 158 : Math.min(point.y + 6, size.y - 117)
+  bubble.value = { left: left + 'px', top: Math.max(minTop, top) + 'px', width: width + 'px' }
+}
+function viewChanged() {
+  if (!map || fitting || props.frame == null) return
+  showPin.value = false
+  grouped.value = []
+  const center = map.getCenter().wrap()
+  emit('viewport', { center: [center.lat, center.lng], zoom: map.getZoom() })
+}
+function fit(allPins = false) {
   if (!map) return
   const all = located.value.map(coords)
-  if (props.center) map.setView(props.center, props.selectable ? 16 : 14, { animate: false })
+  fitting = true
+  if (props.center && (!allPins || !all.length))
+    map.setView(props.center, props.zoom ?? (props.selectable ? 16 : 14), { animate: false })
   else if (all.length)
     map.fitBounds(L.latLngBounds(all), {
       maxZoom: 15,
-      paddingTopLeft: [58, 90],
-      paddingBottomRight: [58, 36],
+      paddingTopLeft: [56, 68],
+      paddingBottomRight: [56, 29],
       animate: false,
     })
   else map.setView([30.581, 114.298], 12, { animate: false })
+  fitting = false
+  positionBubble()
+  if (allPins) viewChanged()
 }
 function draw() {
   if (!map) return
   pins.clearLayers()
   grouped.value = []
+  cluster.value = []
+  positionBubble()
+  if (props.origin) {
+    L.circleMarker(props.origin, {
+      color: '#fff',
+      weight: 3,
+      radius: 7,
+      fillColor: '#2985e6',
+      fillOpacity: 1,
+      interactive: false,
+    }).addTo(pins)
+  }
   if (props.route) {
     for (const segment of props.segments || [located.value.map((p) => p.id)]) {
       const line = segment
@@ -77,11 +134,10 @@ function draw() {
     }
   }
   const groups: Located[][] = []
+  const clusterDistance = props.route ? 32 : map.getSize().x < 600 ? 46 : 60
   for (const item of located.value) {
     const pixel = map.latLngToLayerPoint(coords(item))
-    const near = groups.find(
-      (g) => map!.latLngToLayerPoint(coords(g[0])).distanceTo(pixel) < (props.route ? 32 : 63),
-    )
+    const near = groups.find((g) => map!.latLngToLayerPoint(coords(g[0])).distanceTo(pixel) < clusterDistance)
     if (near) near.push(item)
     else groups.push([item])
   }
@@ -89,7 +145,9 @@ function draw() {
     const active = group.find((p) => p.id === props.active)
     const first = active || group[0]
     const wrap = document.createElement('div')
-    wrap.className = 'pin-face' + (active ? ' focused' : '') + (first.kind === 'question' ? ' asking' : '')
+    wrap.className = 'pin-face' + (active ? ' focused' : '')
+    if (first.author && first.kind) wrap.classList.add(first.kind)
+    if (active) cluster.value = group
     if (first.photo) {
       const img = new Image()
       img.alt = ''
@@ -108,8 +166,6 @@ function draw() {
       badge.textContent = String(group.length)
       wrap.append(badge)
     }
-    const popup = document.createElement('span')
-    popup.textContent = first.name
     const marker = L.marker(coords(first), {
       title: first.name,
       alt: first.name,
@@ -117,15 +173,21 @@ function draw() {
       zIndexOffset: active ? 200 : 0,
       icon: L.divIcon({ className: 'trace-pin', html: wrap, iconSize: [50, 50], iconAnchor: [25, 54] }),
     }).addTo(pins)
-    marker.bindTooltip(popup, {
-      direction: 'top',
-      offset: [0, -58],
-      permanent: !!active,
-      className: 'place-tag',
-    })
+    if (!first.author) {
+      const popup = document.createElement('span')
+      popup.textContent = first.name
+      marker.bindTooltip(popup, {
+        direction: 'top',
+        offset: [0, -58],
+        permanent: !!active,
+        className: 'place-tag',
+      })
+    }
     marker.on('click', () => {
-      if (group.length === 1) emit('select', first.id)
-      else if (map && map.getZoom() < 17 && group.some((p) => p.lat !== first.lat || p.lon !== first.lon))
+      if (group.length === 1 || first.author) {
+        if (active && first.author && group.length > 1 && showPin.value) grouped.value = group
+        else select(first.id)
+      } else if (map && map.getZoom() < 17 && group.some((p) => p.lat !== first.lat || p.lon !== first.lon))
         map.fitBounds(L.latLngBounds(group.map(coords)), { maxZoom: 17, padding: [58, 58] })
       else grouped.value = group
     })
@@ -133,6 +195,7 @@ function draw() {
 }
 function select(id: string) {
   grouped.value = []
+  showPin.value = true
   emit('select', id)
 }
 function zoom(by: number) {
@@ -183,13 +246,10 @@ onMounted(() => {
       )
   }
   map.on('zoomend', draw)
-  map.on('moveend', () => {
-    if (!map) return
-    const b = map.getBounds()
-    if (b.getWest() >= -180 && b.getEast() <= 180)
-      emit('bounds', { west: b.getWest(), east: b.getEast(), north: b.getNorth(), south: b.getSouth() })
-  })
+  map.on('move zoom resize', positionBubble)
+  map.on('moveend', viewChanged)
   map.on('click', ({ latlng }) => {
+    showPin.value = !!grouped.value.length
     grouped.value = []
     if (!props.selectable || !map) return
     picked?.remove()
@@ -202,24 +262,35 @@ onMounted(() => {
     }).addTo(map)
     emit('pick', [latlng.lat, latlng.wrap().lng])
   })
-  observer = new ResizeObserver(() => map?.invalidateSize({ pan: false }))
+  observer = new ResizeObserver(() => {
+    fitting = true
+    map?.invalidateSize({ pan: false })
+    fitting = false
+    positionBubble()
+  })
   observer.observe(root.value!)
   draw()
 })
-watch(
-  () => [props.center, props.points],
-  () => {
+watch([() => props.points, () => props.frame, () => props.origin], ([, frame], [, old]) => {
+  if (frame == null || frame !== old) {
+    showPin.value = !props.moving
     fit()
-    draw()
+  }
+  draw()
+})
+watch(
+  () => props.center,
+  () => {
+    if (props.frame == null) fit()
   },
-  { deep: true },
 )
 watch(
   () => props.active,
   (id) => {
+    if (!props.moving) showPin.value = true
     draw()
     const target = located.value.find((p) => p.id === id)
-    if (target && map) map.panInside(coords(target), { padding: [60, 100] })
+    if (target && map && props.frame == null) map.panInside(coords(target), { padding: [60, 100] })
   },
 )
 onBeforeUnmount(() => {
@@ -232,8 +303,34 @@ onBeforeUnmount(() => {
 <template>
   <div class="geo-canvas">
     <div ref="root" class="map-body" :class="{ local: localMap }" aria-label="地点地图" />
+    <div v-if="moving" class="aim" aria-hidden="true" />
+    <div
+      v-if="showPin && selected && selected.author && bubble && !grouped.length"
+      :key="selected.id"
+      class="pin-preview"
+      :style="bubble"
+    >
+      <div class="pin-title">
+        <PostKind :kind="selected.kind ?? 'note'" />
+        <RouterLink :to="'/places/' + selected.placeId" :title="selected.name"
+          ><b>{{ selected.name }}</b></RouterLink
+        >
+      </div>
+      <RouterLink
+        class="post-link"
+        :to="(selected.kind === 'question' ? '/questions/' : '/records/') + selected.id"
+      >
+        <p>{{ selected.body || '查看照片' }}</p>
+      </RouterLink>
+      <RouterLink class="pin-author" :to="'/users/' + selected.author.id">
+        <Avatar :user="selected.author" :size="18" /><span>{{ selected.author.display_name }}</span>
+      </RouterLink>
+      <button v-if="cluster.length > 1" class="cluster" type="button" @click="grouped = cluster">
+        共 {{ cluster.length }} 条 ›
+      </button>
+    </div>
     <div class="geo-controls">
-      <button type="button" title="适配全部地点" @click="fit"><Maximize :size="17" /></button
+      <button type="button" title="适配全部地点" @click="fit(true)"><Maximize :size="17" /></button
       ><button type="button" title="放大" @click="zoom(1)"><Plus :size="19" /></button
       ><button type="button" title="缩小" @click="zoom(-1)"><Minus :size="19" /></button>
     </div>
@@ -241,7 +338,12 @@ onBeforeUnmount(() => {
       ><MapPin :size="13" />{{ localMap ? '示意底图' : '点位示意' }}</span
     >
     <div v-if="grouped.length" class="group-list">
-      <button v-for="p in grouped" :key="p.id" type="button" @click="select(p.id)">{{ p.name }}</button>
+      <button v-for="p in grouped" :key="p.id" type="button" @click="select(p.id)">
+        <span class="pin-title"
+          ><PostKind v-if="p.author" :kind="p.kind ?? 'note'" /><b>{{ p.name }}</b></span
+        >
+        <span class="blurb" v-if="p.author">{{ p.author.display_name }} · {{ p.body || '照片' }}</span>
+      </button>
     </div>
   </div>
 </template>
@@ -252,7 +354,7 @@ onBeforeUnmount(() => {
   overflow: hidden;
   width: 100%;
   height: 100%;
-  min-height: 180px;
+  min-height: 0;
   background: #edf1e8;
 }
 .map-body {
@@ -338,11 +440,13 @@ onBeforeUnmount(() => {
   flex-direction: column;
   max-height: 75%;
   overflow: auto;
-  min-width: 165px;
+  width: min(270px, 72%);
+  max-width: calc(100% - 92px);
 }
 .group-list button {
   padding: 10px 14px;
   text-align: left;
+  flex-shrink: 0;
 }
 :deep(.leaflet-tile-pane) {
   filter: saturate(0.72) brightness(1.02);
@@ -385,24 +489,40 @@ onBeforeUnmount(() => {
   border-top-color: #fff;
   border-bottom-width: 0;
 }
-:deep(.pin-face.asking) {
-  background: var(--accent);
+:deep(.pin-face.review) {
+  --pin: #d67c42;
+}
+:deep(.pin-face.note) {
+  --pin: #0a967c;
+}
+:deep(.pin-face.question) {
+  --pin: #816cc1;
+}
+:deep(.pin-face:is(.review, .note, .question)) {
+  border-color: var(--pin);
+  background: var(--pin);
+}
+:deep(.pin-face:is(.review, .note, .question):after) {
+  border-top-color: var(--pin);
 }
 :deep(.pin-face.focused),
 :deep(.pin-face:hover) {
   transform: translateY(-5px) scale(1.16);
-  border-color: var(--brand);
-  background: var(--brand);
+  border-color: var(--pin, var(--brand));
+  background: var(--pin, var(--brand));
+  box-shadow:
+    0 0 0 3px white,
+    0 5px 18px #13372d4d;
 }
 :deep(.pin-face.focused:after),
 :deep(.pin-face:hover:after) {
-  border-top-color: var(--brand);
+  border-top-color: var(--pin, var(--brand));
 }
 :deep(.pin-face b) {
   position: absolute;
   top: -8px;
   right: -8px;
-  background: var(--brand);
+  background: var(--pin, var(--brand));
   border: 2px solid white;
   border-radius: 20px;
   font-size: 12px;
@@ -419,9 +539,6 @@ onBeforeUnmount(() => {
   border: 0;
   border-radius: 9px;
   box-shadow: 0 3px 12px #0e453528;
-  max-width: 216px;
-  white-space: normal;
-  overflow-wrap: anywhere;
   font-weight: 600;
 }
 :deep(.leaflet-tooltip-top:before) {
@@ -439,6 +556,12 @@ onBeforeUnmount(() => {
   text-overflow: ellipsis;
 }
 @media (max-width: 899px) {
+  :deep(.pin-face:not(.focused)) {
+    transform: translateY(4px) scale(0.83);
+  }
+  :deep(.pin-face.focused) {
+    transform: translateY(-2px) scale(1.04);
+  }
   .geo-controls {
     right: 12px;
     top: 12px;
@@ -446,6 +569,115 @@ onBeforeUnmount(() => {
   .geo-controls button {
     width: 36px;
     height: 35px;
+  }
+}
+.pin-preview {
+  position: absolute;
+  z-index: 2;
+  background: #fff;
+  box-shadow:
+    0 6px 22px #1838302b,
+    0 1px 5px #13372920;
+  border-radius: 15px;
+  animation: appear 0.17s ease-out;
+  display: grid;
+  gap: 4px;
+  padding: 9px 11px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.pin-title,
+.pin-author {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.pin-title a,
+.pin-author {
+  position: relative;
+  z-index: 1;
+  width: fit-content;
+  max-width: 100%;
+  min-width: 0;
+}
+.pin-title a:hover,
+.pin-author:hover {
+  color: var(--brand);
+}
+.post-link:after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+.pin-preview .pin-title b {
+  display: block;
+}
+.pin-title b,
+.pin-preview p,
+.pin-author span,
+.blurb {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  line-height: 1.5;
+}
+.pin-title b {
+  font-size: 14px;
+}
+.pin-preview p {
+  font-size: 13px;
+}
+.pin-author,
+.blurb {
+  font-size: 12px;
+  color: var(--muted);
+}
+.blurb {
+  display: block;
+  margin-top: 4px;
+}
+.group-list button + button {
+  border-top: 1px solid var(--line);
+}
+.pin-preview:has(.cluster) .pin-author {
+  padding-right: 62px;
+}
+.cluster {
+  position: absolute;
+  z-index: 2;
+  bottom: 2px;
+  right: 4px;
+  color: var(--brand);
+  font-size: 12px;
+  padding: 5px 7px;
+  font-weight: 600;
+}
+.aim {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  background: #fff8;
+  border: 2px solid #186c56;
+  pointer-events: none;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 0 0 2px #fff;
+}
+.aim:before {
+  content: '';
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #186c56;
+}
+@keyframes appear {
+  from {
+    opacity: 0.3;
+    transform: translateY(4px) scale(0.98);
   }
 }
 </style>

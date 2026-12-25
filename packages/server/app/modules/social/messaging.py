@@ -66,12 +66,21 @@ def notification_path(db, actor, item):
         chat = db.get(Conversation, target)
         if chat and actor.id in (chat.user_low, chat.user_high):
             return f"/conversations/{target}"
-    if kind in ("record", "reaction"):
-        from app.modules.records import record_dict
+    if kind in ("record", "reaction", "record_like", "record_comment"):
+        from app.modules.record_engagement import RecordComment
+        from app.modules.records import can_read
 
-        row = db.get(Record, target)
-        if row and record_dict(db, row, actor):
-            return f"/records/{target}"
+        comment = db.get(RecordComment, target) if kind == "record_comment" else None
+        row = db.get(Record, comment.record_id if comment else target)
+        if not can_read(db, row, actor):
+            return None
+        if kind == "record_comment":
+            if not comment or comment.status != "active" or comment.visibility != row.visibility:
+                return None
+            return f"/records/{row.id}#comments"
+        if kind == "record_like" and not can_read(db, row, db.get(User, item.actor_id)):
+            return None
+        return f"/records/{row.id}"
     if kind in ("answer", "question"):
         from app.modules.places import Answer, Question, question_dict
 

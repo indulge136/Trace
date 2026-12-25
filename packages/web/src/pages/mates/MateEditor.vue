@@ -109,22 +109,13 @@ async function load() {
       deadline.value = item.expires_at ? localInput(item.expires_at) : ''
     } else {
       const q = route.query
-      mode.value = q.mode === 'online' || q.mode === 'offline' ? q.mode : q.node_id ? 'offline' : 'either'
+      const placeId = q.source_record_id ? null : q.node_id
+      mode.value = q.mode === 'online' || q.mode === 'offline' ? q.mode : placeId ? 'offline' : 'either'
       topics.value = names(q.topics || q.topic)
       preferences.value = names(q.preferences)
       windows.value = readWindowsParam(q.windows)
-      if (mode.value !== 'online') {
-        if (q.node_id) place.value = await api<Place>('/places/' + encodeURIComponent(String(q.node_id)))
-        if (q.source_record_id) {
-          const record = await api<FeedRecord>('/records/' + encodeURIComponent(String(q.source_record_id)))
-          if (record.visibility === 'public') {
-            const location =
-              record.display_location_id === undefined ? record.place?.id : record.display_location_id
-            if (!place.value && location) place.value = await api<Place>('/places/' + location)
-            if ((location || null) === (place.value?.id || null)) source.value = record
-          }
-        }
-      }
+      if (mode.value !== 'online' && placeId)
+        place.value = await api<Place>('/places/' + encodeURIComponent(String(placeId)))
       templates.value = (await api<{ items: MateTemplate[] }>('/mate-templates')).items
     }
     initial.value = snapshot.value
@@ -383,6 +374,11 @@ onMounted(load)
 }
 .end .btn {
   min-width: 128px;
+}
+@media (max-width: 899px) {
+  .page-title .icon-btn {
+    display: none;
+  }
 }
 @media (max-width: 500px) {
   .choices .chip {

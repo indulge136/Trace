@@ -29,7 +29,14 @@ export interface Topic {
   name: string
 }
 export type Audience = 'private' | 'public' | 'selected'
-export interface FeedRecord {
+export interface Engagement {
+  liked: boolean
+  favorited: boolean
+  like_count: number
+  favorite_count: number
+  comment_count: number
+}
+export interface FeedRecord extends Engagement {
   id: string
   author: User
   kind: 'note' | 'review'
@@ -39,6 +46,7 @@ export interface FeedRecord {
   created_at: string
   timezone?: string
   place: Place | null
+  distance_m?: number | null
   topics: Topic[]
   visibility: Audience
   location_id?: string | null
@@ -55,6 +63,17 @@ export interface FeedRecord {
   my_reaction?: string | null
   version: number
 }
+export interface QuestionPreview {
+  id: string
+  kind: 'question'
+  body: string
+  media_ids: string[]
+  author: User
+  place: Place
+  created_at: string
+  distance_m: number | null
+}
+export type DiscoveryPost = FeedRecord | QuestionPreview
 export interface Group {
   id: string
   name: string

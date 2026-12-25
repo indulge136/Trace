@@ -1,6 +1,9 @@
+from concurrent.futures import ThreadPoolExecutor
 from io import BytesIO
 
 from PIL import Image
+
+from app.core import SessionLocal, User
 
 API = "/api/v1"
 
@@ -229,3 +232,172 @@ def test_confirmed_stops_and_stable_cursors(client, make_user):
         ).status_code
         == 403
     )
+
+
+def test_record_engagement_retries_pagination_and_discovery(client, make_user):
+    owner, reader, visitor = [make_user(h) for h in ("writer", "reader", "visitor")]
+    place = create(owner, "/places", name="新城", kind="city")
+    review = create(
+        owner,
+        "/records",
+        kind="review",
+        body="这个辣度刚刚好",
+        visibility="public",
+        location_id=place["id"],
+        display_location_id=place["id"],
+    )
+    note = create(owner, "/records", body="今天没有下雨", visibility="public")
+    url = API + "/records/" + review["id"]
+    saved = API + "/favorites/record/" + review["id"]
+    thread = url + "/comments"
+    assert client.put(url + "/like").status_code == client.put(saved).status_code == 401
+    assert client.post(thread, json={"body": "测试"}).status_code == 401
+    assert reader.post(thread, json={"body": "   "}).status_code == 422
+    message = {"body": "  可以点微辣吗？ "}
+    headers = {"Idempotency-Key": "single-comment"}
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        for path, flag, count in [
+            (url + "/like", "liked", "like_count"),
+            (saved, "favorited", "favorite_count"),
+        ]:
+            results = list(pool.map(reader.put, [path, path]))
+            assert all(res.json()[flag] and res.json()[count] == 1 for res in results)
+        calls = [pool.submit(reader.post, thread, json=message, headers=headers) for _ in range(2)]
+        first, retry = [call.result().json() for call in calls]
+    assert first == retry and first["body"] == "可以点微辣吗？" and first["can_delete"]
+    assert reader.post(thread, json={"body": "改动评论"}, headers=headers).status_code == 409
+    notices = owner.get(API + "/notifications").json()["items"]
+    assert {n["kind"] for n in notices} == {"record_comment", "record_like"} and len(notices) == 2
+    assert any(n["path"] == "/records/" + review["id"] + "#comments" for n in notices)
+    top = create(reader, "/discovery/feed", sort="hot")["items"][0]
+    assert top["id"] == review["id"] and top["favorited"] and top["liked"]
+    assert top["like_count"] == top["favorite_count"] == top["comment_count"] == 1
+    assert not client.get(url).json()["liked"] and not visitor.get(url).json()["favorited"]
+    second = owner.post(thread, json={"body": "当然可以"}).json()
+    page = client.get(thread, params={"limit": 1}).json()
+    assert page["total"] == 2 and page["items"][0]["id"] == second["id"]
+    assert not page["items"][0]["can_delete"]
+    more = client.get(thread, params={"limit": 1, "cursor": page["next_cursor"]}).json()
+    assert more["items"][0]["id"] == first["id"] and more["next_cursor"] is None
+    comment = thread + "/" + first["id"]
+    assert visitor.delete(comment).status_code == 404
+    assert owner.delete(f"{API}/records/{note['id']}/comments/{first['id']}").status_code == 404
+    assert owner.delete(comment).status_code == 204
+    assert reader.post(thread, json=message, headers=headers).status_code == 404
+    assert owner.delete(thread + "/" + second["id"]).status_code == 204
+    for _ in range(2):
+        assert not reader.delete(url + "/like").json()["liked"]
+        assert not reader.delete(saved).json()["favorited"]
+    reset = owner.get(url).json()
+    assert reset["like_count"] == reset["favorite_count"] == reset["comment_count"] == 0
+    assert not owner.get(API + "/notifications").json()["items"]
+
+
+def test_personal_engagement_and_audience_change(client, make_user):
+    owner, reader, other = [make_user(h) for h in ("owner", "reader", "other")]
+    one, two = connect(owner, reader), connect(owner, other)
+    note = create(owner, "/records", visibility="selected", recipient_ids=[one, two], body="家里的小猫")
+    url = API + "/records/" + note["id"]
+    thread = url + "/comments"
+    saved = API + "/favorites/record/" + note["id"]
+    assert client.get(thread).status_code == 404
+    assert reader.put(url + "/like").json()["liked"]
+    assert reader.put(saved).json()["favorited"]
+    comment = reader.post(thread, json={"body": "在家等你"}).json()
+    assert owner.get(thread).json()["items"][0]["body"] == comment["body"]
+    assert reader.get(API + "/records?scope=inbox").json()["items"][0]["comment_count"] == 1
+    hidden = other.get(url).json()
+    assert hidden["like_count"] == hidden["comment_count"] == hidden["favorite_count"] == 0
+    assert other.get(thread).json()["items"] == []
+    issue = {"kind": "record_comment", "target_id": comment["id"], "reason": "私密评论"}
+    assert other.post(API + "/reports", json=issue).status_code == 404
+    assert owner.put(url + "/audience", json={"recipient_ids": [two]}).is_success
+    assert reader.get(thread).status_code == reader.put(saved).status_code == 404
+    assert (
+        reader.put(url + "/like").status_code == reader.post(thread, json={"body": "留言"}).status_code == 404
+    )
+    assert reader.get(API + "/favorites").json()["items"][0]["target"] is None
+    assert reader.delete(saved).status_code == 204
+    assert not owner.get(API + "/notifications?kind=record_comment").json()["items"]
+    assert other.post(thread, json={"body": "只有我们知道"}).is_success
+    assert owner.patch(url, json={"visibility": "private"}).is_success
+    assert owner.post(thread, json={"body": "自己记一下"}).is_success
+    assert owner.put(saved).json()["saved"]
+    assert owner.get(thread).json()["total"] == 1
+    assert other.get(thread).status_code == 404
+    assert owner.patch(url, json={"visibility": "public"}).is_success
+    assert client.get(thread).json()["total"] == client.get(url).json()["comment_count"] == 0
+    assert client.get(url).json()["like_count"] == 0
+
+
+def test_moderation_and_blocks_match_record_totals(client, make_user):
+    owner, reader, mod = [make_user(h) for h in ("owner", "reader", "moderator")]
+    admin_id = mod.get(API + "/me").json()["id"]
+    with SessionLocal.begin() as db:
+        db.get(User, admin_id).role = "admin"
+    note = create(owner, "/records", body="随手拍", visibility="public")
+    url = API + "/records/" + note["id"]
+    thread = url + "/comments"
+    comment = reader.post(thread, json={"body": "我也看到了"}).json()
+    reader_id = comment["author"]["id"]
+    assert reader.put(url + "/like").json()["liked"]
+    assert reader.put(API + "/favorites/record/" + note["id"]).json()["saved"]
+    issue = create(owner, "/reports", kind="record_comment", target_id=comment["id"], reason="检查")
+    decision = "/admin/reports/" + issue["id"] + "/decisions"
+    create(mod, decision, action="hide", reason="核实")
+    assert client.get(thread).json()["total"] == client.get(url).json()["comment_count"] == 0
+    assert not owner.get(API + "/notifications?kind=record_comment").json()["items"]
+    create(mod, decision, action="restore", reason="误报")
+    assert mod.put(API + "/blocks/" + reader_id).is_success
+    assert mod.get(thread).json()["total"] == mod.get(url).json()["comment_count"] == 0
+    assert client.get(thread).json()["total"] == 1
+    assert owner.put(API + "/blocks/" + reader_id).is_success
+    assert reader.get(thread).status_code == 404
+    public = client.get(url).json()
+    assert public["like_count"] == public["favorite_count"] == public["comment_count"] == 0
+    assert not client.get(thread).json()["items"]
+    assert owner.delete(API + "/blocks/" + reader_id).is_success
+    assert reader.delete(thread + "/" + comment["id"]).status_code == 204
+    assert client.get(thread).json()["total"] == 0
+
+
+def test_favorites_recheck_visibility_and_both_photo_variants(make_user):
+    owner, reader = make_user("mountain"), make_user("coast")
+    friend = connect(owner, reader)
+    image = photo(owner)
+    story = create(owner, "/records", body="小猫午睡", visibility="public", media_ids=[image])
+    url = API + "/records/" + story["id"]
+    saved = API + "/favorites/record/" + story["id"]
+    assert reader.put(saved).json()["saved"]
+    assert reader.post(url + "/comments", json={"body": "今天见过它"}).is_success
+
+    def check_access(visible):
+        row = reader.get(API + "/favorites?kind=record").json()["items"][0]
+        if visible:
+            assert row["target"]["favorited"] and row["target"]["media_ids"] == [image]
+        else:
+            assert row["target"] is None and image not in str(row)
+            assert reader.put(saved).status_code == 404
+        for path in (
+            url,
+            url + "/comments",
+            API + "/media/" + image,
+            API + "/media/" + image + "?variant=thumb",
+        ):
+            assert reader.get(path).status_code == (200 if visible else 404)
+
+    check_access(True)
+    assert owner.patch(url, json={"visibility": "private"}).is_success
+    check_access(False)
+    assert owner.patch(url, json={"visibility": "selected", "recipient_ids": [friend]}).is_success
+    check_access(True)
+    assert not reader.get(url + "/comments").json()["items"]
+    assert owner.patch(url, json={"visibility": "public"}).is_success
+    assert owner.put(API + "/blocks/" + friend).is_success
+    check_access(False)
+    assert owner.delete(API + "/blocks/" + friend).is_success
+    check_access(True)
+    assert owner.delete(url).is_success
+    check_access(False)
+    assert reader.delete(saved).status_code == 204
+    assert not reader.get(API + "/favorites").json()["items"]

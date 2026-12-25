@@ -16,8 +16,8 @@ from sqlalchemy.exc import IntegrityError
 from starlette.exceptions import HTTPException
 
 from app import media
-from app.core import COOKIE, DATA_DIR, SessionLocal, page_context, token_hash, uid
-from app.modules import mates, places, records, social
+from app.core import COOKIE, DATA_DIR, DB, SessionLocal, page_context, token_hash, uid
+from app.modules import mates, places, record_engagement, records, social
 from app.modules.health import router as health_router
 
 
@@ -63,18 +63,33 @@ app = FastAPI(
     swagger_ui_oauth2_redirect_url=None,
     openapi_url="/api/openapi.json",
 )
-for router in (health_router, social.router, places.router, mates.router, records.router, media.router):
+for router in (
+    health_router,
+    social.router,
+    places.router,
+    mates.router,
+    records.router,
+    record_engagement.router,
+    media.router,
+):
     app.include_router(router, prefix="/api/v1")
 
 
 @app.get("/api/v1/config")
-def config():
+def config(db: DB):
     tile_url = os.getenv("TRACE_TILE_URL", "default")
+    sample = os.getenv("TRACE_SAMPLE") == "1"
+    demo_enabled = False
+    if sample:
+        from app.samples import demo_available
+
+        demo_enabled = demo_available(db)
     return {
         "testing": os.getenv("TRACE_E2E") == "1",
         "max_images": 9,
         "max_image_bytes": media.MAX_BYTES,
-        "sample": os.getenv("TRACE_SAMPLE") == "1",
+        "sample": sample,
+        "demo_enabled": demo_enabled,
         "tile_url": "https://tile.openstreetmap.org/{z}/{x}/{y}.png" if tile_url == "default" else tile_url,
     }
 

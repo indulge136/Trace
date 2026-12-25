@@ -18,7 +18,7 @@ docker compose ps -a
 | --- | --- |
 | `TRACE_PORT` | `18080`，只绑定 127.0.0.1 |
 | `TRACE_DB_PASSWORD` | 本机初始值 `trace-local`。新环境可在第一次启动前设置随机字母数字密码。已经初始化的 PostgreSQL 需要同时在库中轮换密码 |
-| `TRACE_SAMPLE` | `0`。设为 `1` 后仅为空库写入样例。重启保留已有内容 |
+| `TRACE_SAMPLE` | `0`。设为 `1` 后初始化空库或补充旧版武汉样例，导入后提供一键登录展示账号。重启保留已有内容 |
 | `TRACE_SECURE_COOKIE` | 本地 HTTP 为 `0`，在 HTTPS 下设为 `1`。每次登录的会话凭证使用系统随机数独立生成 |
 | `TRACE_TILE_URL` | `default` 使用 OpenStreetMap。留空显示点位示意，也可以填写兼容 WGS84 的 XYZ URL 模板，需包含 `{z}`、`{x}`、`{y}`，按供应商要求调整署名 |
 | `TRACE_NPM_REGISTRY` | 构建前端时的 npm 源，默认 `https://registry.npmjs.org` |

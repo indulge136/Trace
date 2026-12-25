@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Request, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import delete, select
 
@@ -19,6 +19,11 @@ from app.core import (
     place_dict,
     receipt,
     utc,
+)
+from app.modules.record_engagement import (
+    RecordComment,
+    accessible_record,
+    engagement_map,
 )
 
 from .models import Message, ModerationAction, Report
@@ -72,37 +77,61 @@ def favorites(
     cursor: str | None = None,
     limit: int = 20,
 ):
+    from app.modules.records import public_cards, record_dict
+
     q = select(Favorite).filter_by(user_id=actor.id)
     if kind:
         q = q.where(Favorite.kind == kind)
     if target_id:
         q = q.where(Favorite.target_id == target_id)
-    items = [
+    rows = db.scalars(q.order_by(Favorite.created_at.desc(), Favorite.id.desc())).all()
+    result = page(rows, cursor, limit)
+    target_ids = [row.target_id for row in result["items"] if row.kind == "record"]
+    cards = {}
+    if target_ids:
+        records = db.scalars(select(Record).where(Record.id.in_(target_ids))).all()
+        cards = {row.id: card for row, card in public_cards(db, records, actor)}
+        for record in records:
+            if record.visibility != "public":
+                cards[record.id] = record_dict(db, record, actor)
+    result["items"] = [
         {
             "id": row.id,
             "kind": row.kind,
             "target_id": row.target_id,
             "created_at": utc(row.created_at),
-            "target": visible_target(db, row.kind, row.target_id, actor),
+            "target": cards.get(row.target_id)
+            if row.kind == "record"
+            else visible_target(db, row.kind, row.target_id, actor),
         }
-        for row in db.scalars(q.order_by(Favorite.created_at.desc(), Favorite.id.desc()))
+        for row in result["items"]
     ]
-    return page(items, cursor, limit)
+    return result
 
 
 @router.put("/favorites/{kind}/{target_id}")
 def save(kind: str, target_id: str, db: DB, actor: Actor):
-    if not visible_target(db, kind, target_id, actor):
+    if kind == "record":
+        accessible_record(db, target_id, actor, lock=True)
+    elif not visible_target(db, kind, target_id, actor):
         fail(404, "内容暂时无法收藏")
     values = {"kind": kind, "target_id": target_id, "user_id": actor.id}
     if not db.scalar(select(Favorite.id).filter_by(**values)):
         db.add(Favorite(**values))
+    if kind == "record":
+        return {"saved": True, **engagement_map(db, [target_id], actor)[target_id]}
     return {"saved": True}
 
 
-@router.delete("/favorites/{kind}/{target_id}", status_code=204)
+@router.delete("/favorites/{kind}/{target_id}", responses={204: {"description": "收藏已移除"}})
 def unsave(kind: str, target_id: str, db: DB, actor: Actor):
+    from app.modules.records import can_read
+
+    record = db.get(Record, target_id, with_for_update=True) if kind == "record" else None
     db.execute(delete(Favorite).filter_by(kind=kind, target_id=target_id, user_id=actor.id))
+    if record and can_read(db, record, actor):
+        return {"saved": False, **engagement_map(db, [target_id], actor)[target_id]}
+    return Response(status_code=204)
 
 
 @router.get("/subscriptions")
@@ -143,6 +172,7 @@ def report_target(db, kind, target_id):
     models = {
         "user": User,
         "record": Record,
+        "record_comment": RecordComment,
         "place": Place,
         "question": Question,
         "answer": Answer,
@@ -157,6 +187,15 @@ def report_target(db, kind, target_id):
         return None
     if kind == "record" and row.visibility != "public":
         return None
+    if kind == "record_comment":
+        parent = db.get(Record, row.record_id)
+        if (
+            row.visibility != "public"
+            or not parent
+            or parent.visibility != "public"
+            or parent.status != "active"
+        ):
+            return None
     if kind == "place" and row.scope != "public":
         return None
     return row
@@ -167,6 +206,17 @@ def may_report(db, actor, kind, row):
         return False
     if kind == "user":
         return row.id != actor.id and not blocked(db, actor.id, row.id)
+    if kind == "record_comment":
+        from app.modules.records import can_read
+
+        parent = db.get(Record, row.record_id)
+        return (
+            actor.id != row.author_id
+            and can_read(db, parent, actor, public=True)
+            and db.get(User, row.author_id).status == "active"
+            and not blocked(db, actor.id, row.author_id)
+            and not blocked(db, parent.author_id, row.author_id)
+        )
     if kind == "message":
         from .messaging import chat_for
 

@@ -108,7 +108,10 @@ class Notification(Entity, Base):
 
 class Favorite(Entity, Base):
     __tablename__ = "favorites"
-    __table_args__ = (UniqueConstraint("user_id", "kind", "target_id"),)
+    __table_args__ = (
+        UniqueConstraint("user_id", "kind", "target_id"),
+        Index("ix_favorites_target", "kind", "target_id"),
+    )
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id"))
     kind: Mapped[str]
     target_id: Mapped[str]

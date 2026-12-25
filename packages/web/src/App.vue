@@ -113,9 +113,9 @@ onBeforeUnmount(() => {
       <div v-if="homeActive" class="mobile-switch">
         <RouterLink to="/home/discover">发现</RouterLink><RouterLink to="/home/friends">亲友</RouterLink>
       </div>
-      <span v-else class="mobile-label">Trace</span>
+      <span v-else class="mobile-label">{{ view.path.startsWith('/records/') ? '帖子详情' : 'Trace' }}</span>
       <RouterLink v-if="app.me" to="/me" aria-label="我的"><Avatar :user="app.me" :size="32" /></RouterLink>
-      <RouterLink v-else to="/login" class="mobile-sign">登录</RouterLink>
+      <RouterLink v-else-if="view.path !== '/login'" to="/login" class="mobile-sign">登录</RouterLink>
     </header>
     <main class="app-main">
       <RouterView v-slot="{ Component }"><component :is="Component" :key="pageKey" /></RouterView>
