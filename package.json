@@ -1,0 +1,14 @@
+{
+  "name": "trace",
+  "private": true,
+  "packageManager": "pnpm@10.17.0",
+  "scripts": {
+    "build": "pnpm --filter @trace/web build",
+    "dev": "pnpm --filter @trace/web dev",
+    "contracts": "uv run --directory packages/server python -m scripts.export_openapi && openapi-typescript packages/contracts/openapi.json -o packages/contracts/schema.d.ts",
+    "smoke": "node --test packages/integration/smoke.test.mjs"
+  },
+  "devDependencies": {
+    "openapi-typescript": "^7.9.1"
+  }
+}
