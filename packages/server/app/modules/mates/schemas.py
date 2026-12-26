@@ -18,6 +18,7 @@ class Input(BaseModel):
 
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
 Mode = Literal["online", "offline", "either"]
+MealType = Literal["早餐", "午餐", "下午茶", "晚餐", "夜宵", "不限餐次"]
 Recruitment = Literal["open", "paused", "closed"]
 
 
@@ -56,6 +57,7 @@ class TemplateInput(Input):
 
 
 class PostPatch(Input):
+    meal_type: MealType | None = None
     title: str | None = Field(default=None, max_length=120)
     body: str | None = Field(default=None, min_length=1, max_length=3000)
     mode: Mode | None = None
@@ -90,6 +92,8 @@ class Center(Input):
 
 
 class MateSearch(Input):
+    meals_only: bool = False
+    meal_type: MealType | None = None
     q: str = Field(default="", max_length=300)
     mode: Literal["all", "online", "offline"] = "all"
     node_id: str | None = None

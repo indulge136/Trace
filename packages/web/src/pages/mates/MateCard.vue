@@ -1,6 +1,15 @@
 <script setup lang="ts">
 import { computed, shallowRef, watch } from 'vue'
-import { CalendarClock, ChevronRight, CircleDot, MapPin, MessageCircle, Users, Wifi } from 'lucide-vue-next'
+import {
+  CalendarClock,
+  ChevronRight,
+  CircleDot,
+  MapPin,
+  MessageCircle,
+  Soup,
+  Users,
+  Wifi,
+} from 'lucide-vue-next'
 import Avatar from '@/components/Avatar.vue'
 import FavoriteButton from '@/components/FavoriteButton.vue'
 import { mediaUrl } from '@/api/client'
@@ -22,6 +31,32 @@ const title = computed(() => props.entry.title || props.entry.body.split('\n')[0
 const description = computed(() =>
   props.entry.title ? props.entry.body : props.entry.body.slice(title.value.length).trim(),
 )
+const schedule = computed(() => {
+  const windows = props.entry.windows
+  const first = windows[0]
+  if (
+    first?.kind === 'weekly' &&
+    windows.length > 1 &&
+    windows.every(
+      (item) =>
+        item.kind === 'weekly' &&
+        item.start_minute === first.start_minute &&
+        item.duration_min === first.duration_min &&
+        item.timezone === first.timezone &&
+        item.valid_from === first.valid_from &&
+        item.valid_until === first.valid_until &&
+        item.fold === first.fold,
+    )
+  ) {
+    const days = windows
+      .map((item) => (item.kind === 'weekly' ? item.iso_weekday : 0))
+      .sort()
+      .join('')
+    const common: Record<string, string> = { '12345': '工作日', '67': '每周末', '1234567': '每天' }
+    if (common[days]) return [windowLabel(first, common[days])]
+  }
+  return windows.map((item) => windowLabel(item))
+})
 const reasons = computed(() => {
   const plain = [...props.entry.topics, ...props.entry.preferences].map((t) => t.name)
   return (props.entry.match_reasons || []).filter(
@@ -44,7 +79,7 @@ const reasons = computed(() => {
       </RouterLink>
       <div class="row status">
         <span v-if="entry.status !== 'open' || entry.can_manage" :class="{ open: entry.status === 'open' }">{{
-          stateLabel[entry.status]
+          entry.meal_type && entry.status === 'open' ? '可约' : stateLabel[entry.status]
         }}</span>
         <FavoriteButton kind="mate" :id="entry.id" />
       </div>
@@ -56,7 +91,8 @@ const reasons = computed(() => {
       </component>
       <p v-if="description" class="desc">{{ description }}</p>
       <div class="meta row wrap">
-        <span class="mode" :class="{ online: entry.mode === 'online' }"
+        <span v-if="entry.meal_type" class="mode meal"><Soup :size="16" />{{ entry.meal_type }}</span>
+        <span v-else class="mode" :class="{ online: entry.mode === 'online' }"
           ><Wifi v-if="entry.mode === 'online'" :size="15" /><CircleDot v-else :size="15" />{{
             modeLabel[entry.mode]
           }}</span
@@ -64,12 +100,14 @@ const reasons = computed(() => {
         <RouterLink v-if="entry.node" :to="'/places/' + entry.node.id"
           ><MapPin :size="15" />{{ entry.node.name }}</RouterLink
         >
+        <span v-else-if="entry.meal_type"><MapPin :size="15" />地点可商量</span>
         <span v-if="peopleText(entry)"><Users :size="15" />{{ peopleText(entry) }}</span>
       </div>
-      <div v-if="entry.windows.length" class="times">
-        <div v-for="(item, index) in detail ? entry.windows : entry.windows.slice(0, 1)" :key="index">
-          <CalendarClock :size="15" />{{ windowLabel(item) }}
-          <span v-if="!detail && entry.windows.length > 1">等 {{ entry.windows.length }} 段</span>
+      <div v-if="entry.meal_type || schedule.length" class="times">
+        <div v-if="!schedule.length"><CalendarClock :size="15" />时间可商量</div>
+        <div v-for="(item, index) in detail ? schedule : schedule.slice(0, 1)" :key="index">
+          <CalendarClock :size="15" />{{ item }}
+          <span v-if="!detail && schedule.length > 1">等 {{ schedule.length }} 段</span>
         </div>
       </div>
       <div v-if="entry.topics.length || entry.preferences.length" class="topics row wrap">
@@ -82,7 +120,7 @@ const reasons = computed(() => {
         <ChevronRight :size="16" />
       </RouterLink>
       <div v-if="detail && entry.expires_at" class="muted small">
-        招募截止 {{ shortDate(entry.expires_at) }}
+        截止时间 {{ shortDate(entry.expires_at) }}
       </div>
     </div>
     <footer v-if="!detail" class="between">
@@ -98,7 +136,9 @@ const reasons = computed(() => {
           entry.responder_count
             ? entry.responder_count + ' 人回应'
             : entry.status === 'open' && !entry.can_manage
-              ? '我也想参加'
+              ? entry.meal_type
+                ? '想一起吃'
+                : '我也想参加'
               : '查看帖子'
         }}<ChevronRight :size="16" />
       </RouterLink>
@@ -242,6 +282,11 @@ const reasons = computed(() => {
   font-weight: 600;
   border-radius: 99px;
 }
+.mode.meal {
+  color: #80400f;
+  background: #fff1ca;
+  font-weight: 750;
+}
 .mode.online {
   color: #28598d;
   background: #e9f4ff;
@@ -252,7 +297,7 @@ const reasons = computed(() => {
   flex-shrink: 0;
 }
 .topics {
-  gap: 6px 12px;
+  gap: 6px 8px;
 }
 .topics > span {
   color: var(--brand);
@@ -263,8 +308,8 @@ const reasons = computed(() => {
   font-weight: 500;
   border-radius: 9px;
   padding: 3px 8px;
-  background: var(--bg);
-  color: var(--muted);
+  background: var(--soft);
+  color: var(--brand-strong);
 }
 .reference {
   background: var(--bg);
@@ -315,6 +360,14 @@ footer {
   line-height: 1.5;
 }
 @media (max-width: 530px) {
+  .main {
+    margin-top: 10px;
+    gap: 8px;
+  }
+  footer {
+    margin-top: 10px;
+    padding-top: 8px;
+  }
   .detail .intent {
     font-size: 20px;
   }

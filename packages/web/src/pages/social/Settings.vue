@@ -39,7 +39,7 @@ const options = [
   { key: 'discoverable', name: '允许通过昵称找到我', hint: '关闭后仍能用完整用户号查找。' },
   { key: 'show_interests', name: '在资料页展示兴趣', hint: '你可以随时修改兴趣列表。' },
   { key: 'allow_stranger_contact', name: '接受陌生人的联系申请', hint: '申请通过后才可以私聊。' },
-  { key: 'personalization', name: '个性化推荐', hint: '从近期公开足迹中提取兴趣，辅助匹配搭子。' },
+  { key: 'personalization', name: '个性化推荐', hint: '从近期公开足迹中提取兴趣，辅助匹配饭搭子。' },
 ]
 async function loadSecurity() {
   ;[devices.value, blocks.value] = await Promise.all([

@@ -3,7 +3,21 @@ export { instant, localInput, localZone } from '@/time'
 import type { FeedRecord, Place, Topic, User } from '@/types'
 
 export type Mode = 'online' | 'offline' | 'either'
-export type SearchMode = 'all' | 'online' | 'offline'
+export const mealTypes = ['不限餐次', '早餐', '午餐', '下午茶', '晚餐', '夜宵'] as const
+export type MealType = (typeof mealTypes)[number]
+export const mealStyles = [
+  '只约这一顿',
+  '长期饭搭子',
+  '随和不强求聊天',
+  '刚来到这座城市',
+  '慢热',
+  '想认识新朋友',
+  '我来带路',
+  '各付各的',
+]
+export function readMeal(value: unknown) {
+  return mealTypes.find((item) => item === value) || '不限餐次'
+}
 export const modeLabel = { online: '线上', offline: '线下', either: '线上线下均可', all: '全部' }
 export const stateLabel = { open: '招募中', paused: '已暂停', closed: '已结束', expired: '已到期' }
 export const weekNames = ['周一', '周二', '周三', '周四', '周五', '周六', '周日']
@@ -28,6 +42,8 @@ export interface Weekly {
 }
 export type Availability = Once | Weekly
 export interface ParsedIntent {
+  meal_type: MealType | null
+  preferences: Topic[]
   mode: Mode | null
   node: Place | null
   windows: Availability[]
@@ -43,6 +59,7 @@ export interface MateTemplate {
   preferences: Topic[]
 }
 export interface MatePost {
+  meal_type: MealType | null
   id: string
   author: User
   title: string | null
@@ -110,7 +127,7 @@ export function timeLabel(minutes: number): string {
   return String(Math.floor(minutes / 60) % 24).padStart(2, '0') + ':' + String(minutes % 60).padStart(2, '0')
 }
 
-export function windowLabel(window: Availability): string {
+export function windowLabel(window: Availability, repeated?: string): string {
   const zone = window.timezone === localZone ? '' : ' · ' + window.timezone
   if (window.kind === 'once') {
     const from = localInput(window.start_at, window.timezone)
@@ -124,8 +141,7 @@ export function windowLabel(window: Availability): string {
     (window.valid_from ? ' 从 ' + window.valid_from : '') +
     (window.valid_until ? ' 至 ' + window.valid_until : '')
   return (
-    '每' +
-    weekNames[window.iso_weekday - 1] +
+    (repeated || '每' + weekNames[window.iso_weekday - 1]) +
     ' ' +
     timeLabel(start) +
     '–' +

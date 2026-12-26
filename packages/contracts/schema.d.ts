@@ -3017,6 +3017,13 @@ export interface components {
         /** MateSearch */
         MateSearch: {
             /**
+             * Meals Only
+             * @default false
+             */
+            meals_only: boolean;
+            /** Meal Type */
+            meal_type?: ("早餐" | "午餐" | "下午茶" | "晚餐" | "夜宵" | "不限餐次") | null;
+            /**
              * Q
              * @default
              */
@@ -3167,6 +3174,8 @@ export interface components {
         };
         /** NewPost */
         NewPost: {
+            /** Meal Type */
+            meal_type?: ("早餐" | "午餐" | "下午茶" | "晚餐" | "夜宵" | "不限餐次") | null;
             /** Title */
             title?: string | null;
             /** Body */
@@ -3263,6 +3272,11 @@ export interface components {
              * @default Asia/Shanghai
              */
             timezone: string;
+            /**
+             * Dining
+             * @default false
+             */
+            dining: boolean;
         };
         /** PasswordChange */
         PasswordChange: {
@@ -3308,6 +3322,8 @@ export interface components {
         };
         /** PostPatch */
         PostPatch: {
+            /** Meal Type */
+            meal_type?: ("早餐" | "午餐" | "下午茶" | "晚餐" | "夜宵" | "不限餐次") | null;
             /** Title */
             title?: string | null;
             /** Body */
@@ -3367,6 +3383,7 @@ export interface components {
             muted?: string[];
             /** Home Node Id */
             home_node_id?: string | null;
+            quick_record?: components["schemas"]["QuickRecordSettings"] | null;
         };
         /** ProfileInput */
         ProfileInput: {
@@ -3487,6 +3504,29 @@ export interface components {
             status: "open" | "closed";
             /** Due At */
             due_at?: string | null;
+        };
+        /** QuickRecordSettings */
+        QuickRecordSettings: {
+            /** Shown */
+            shown: ("text" | "photo" | "voice" | "location" | "time" | "topics" | "review" | "audience" | "shortcuts" | "drafts")[];
+            /**
+             * Photo Limit
+             * @enum {integer}
+             */
+            photo_limit: 1 | 3 | 9;
+            /**
+             * Visibility
+             * @enum {string}
+             */
+            visibility: "private" | "selected" | "public";
+            /** Share Duration */
+            share_duration: ("30m" | "2h" | "tonight" | "24h") | null;
+            /** Show Location */
+            show_location: boolean;
+            /** Review */
+            review: boolean;
+            /** Topics */
+            topics: string[];
         };
         /** Reaction */
         Reaction: {
@@ -7333,6 +7373,7 @@ export interface operations {
         parameters: {
             query?: {
                 scope?: "created" | "replied";
+                collection?: "all" | "meals" | "legacy";
                 cursor?: string | null;
                 limit?: number;
             };

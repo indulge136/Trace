@@ -109,8 +109,8 @@ export function createAtlas() {
     frame.value++
     filter.value = '全部'
   }
-  function focus(p: Spot) {
-    selected.value = p.id
+  function focus(p: Spot, entry?: Plan | Stop) {
+    selected.value = entry?.id ?? p.id
     center.value = p.lat != null && p.lon != null ? [p.lat, p.lon] : undefined
     frame.value++
   }
@@ -163,10 +163,16 @@ export function createAtlas() {
       query: { space, trip: t?.id, view: read ? 'read' : undefined, stop },
     })
   }
+  function showPage(id: string, animate = true) {
+    const page = document.getElementById('page-' + id)
+    if (!page) return
+    selected.value = id
+    const smooth = animate && !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    page.scrollIntoView({ block: 'start', behavior: smooth ? 'smooth' : 'auto' })
+  }
   async function jump() {
     await nextTick()
-    if (route.query.stop)
-      document.getElementById('page-' + route.query.stop)?.scrollIntoView({ block: 'start' })
+    if (route.query.stop) showPage(String(route.query.stop), false)
   }
   watch(
     () => route.fullPath,
@@ -280,6 +286,7 @@ export function createAtlas() {
     open,
     refresh,
     go,
+    showPage,
     send,
   })
 }

@@ -2,7 +2,7 @@ import { api } from '@/api/client'
 import type { FeedRecord, Page } from '@/types'
 export const permissions = {
   private: '仅自己',
-  selected: '指定亲友',
+  selected: '指定好友',
   public: '所有人',
 }
 export const reactions: Record<string, string> = {

@@ -1,14 +1,14 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import {
   ChevronDown,
-  Compass,
+  History,
   LocateFixed,
   Plus,
   Search,
   SlidersHorizontal,
-  Smile,
-  UsersRound,
+  Soup,
+  Utensils,
   X,
 } from 'lucide-vue-next'
 import { useRoute, useRouter } from 'vue-router'
@@ -22,10 +22,13 @@ import AvailabilityPicker from './AvailabilityPicker.vue'
 import MateCard from './MateCard.vue'
 import IntentButton from './IntentButton.vue'
 import { suggestedInterest } from './interest'
-import { modeLabel, queryRanges, readWindowsParam, windowLabel } from './mates'
-import type { Availability, ListPage, MatePost, ParsedIntent, SearchMode } from './mates'
+import MealPicker from './MealPicker.vue'
+import MealTags from './MealTags.vue'
+import { mealStyles, readMeal, queryRanges, readWindowsParam, windowLabel } from './mates'
+import type { Availability, ListPage, MatePost, ParsedIntent, MealType } from './mates'
 
 interface Filters {
+  meal: MealType
   place: Place | null
   nearby: { lat: number; lon: number } | null
   radius: number
@@ -40,6 +43,7 @@ interface Filters {
   flexible: boolean
 }
 const defaults = (): Filters => ({
+  meal: '不限餐次',
   place: null,
   nearby: null,
   radius: 2000,
@@ -57,15 +61,14 @@ const app = useApp()
 const router = useRouter()
 const route = useRoute()
 const mine = computed(() => route.path === '/me/mates')
-const modes: SearchMode[] = ['all', 'online', 'offline']
-const mode = ref<SearchMode>('all')
+const legacy = ref(false)
+const pickerKey = ref(0)
 const scope = ref('created')
 const sort = ref('recommended')
 const q = ref('')
 const applied = ref(defaults())
 const editing = ref(defaults())
 const filterOpen = ref(false)
-const draftMode = ref<SearchMode>('all')
 const interpreted = ref(false)
 const finding = ref(false)
 const timePicker = ref<InstanceType<typeof AvailabilityPicker>>()
@@ -73,7 +76,15 @@ const loading = ref(false)
 const error = ref('')
 const results = ref<MatePost[]>([])
 const next = ref<string | null>(null)
-const topics = ref<Topic[]>([])
+const filtered = computed(
+  () =>
+    !!(
+      q.value ||
+      selected.value.length ||
+      applied.value.meal !== '不限餐次' ||
+      applied.value.required.length
+    ),
+)
 let revision = 0
 
 const selected = computed(() => {
@@ -92,11 +103,12 @@ const selected = computed(() => {
   for (const [key, prefix] of [
     ['topics', '# '],
     ['preferences', '偏好 · '],
-    ['required', '必选 · '],
+    ['required', ''],
   ] as const) {
-    f[key].forEach((topic, i) =>
-      chips.push({ label: prefix + topic.name, remove: () => f[key].splice(i, 1) }),
-    )
+    f[key].forEach((topic, i) => {
+      if (key === 'required' && mealStyles.slice(0, 3).includes(topic.name)) return
+      chips.push({ label: prefix + topic.name, remove: () => f[key].splice(i, 1) })
+    })
   }
   f.times.forEach((window, i) =>
     chips.push({ label: windowLabel(window), remove: () => f.times.splice(i, 1) }),
@@ -113,25 +125,17 @@ function creation() {
     path: '/mates/new',
     query: {
       node_id: f.place?.id,
-      mode: mode.value === 'all' ? undefined : mode.value,
+      meal: f.meal === '不限餐次' ? undefined : f.meal,
       topics: names,
-      preferences: [...f.preferences, ...f.required].map((t) => t.name),
+      preferences: f.required.map((t) => t.name),
       windows: f.times.length ? JSON.stringify(f.times) : undefined,
     },
   })
 }
 
-function pickTopic(topic: Topic) {
-  const existing = applied.value.topics.findIndex((t) => t.name === topic.name)
-  if (existing < 0) applied.value.topics.push(topic)
-  else applied.value.topics.splice(existing, 1)
-  applyRoute()
-}
-
 function clear() {
   applied.value = defaults()
   q.value = ''
-  mode.value = 'all'
   sort.value = 'recommended'
   applyRoute()
 }
@@ -139,9 +143,9 @@ function clear() {
 function openFilters(intent?: ParsedIntent) {
   interpreted.value = Boolean(intent)
   const draft: Filters = intent ? defaults() : JSON.parse(JSON.stringify(applied.value))
-  draftMode.value = mode.value
   if (intent) {
-    draftMode.value = intent.mode === 'either' ? 'all' : intent.mode || (intent.node ? 'offline' : 'all')
+    draft.meal = readMeal(intent.meal_type)
+    draft.required = intent.preferences || []
     draft.topics = intent.topics
     draft.place = intent.node
     draft.times = intent.windows
@@ -168,11 +172,12 @@ function usePoint() {
 }
 function locate() {
   if (!navigator.geolocation) return app.toast('无法使用设备定位，请选择地区', 'error')
+  const draft = editing.value
   finding.value = true
   navigator.geolocation.getCurrentPosition(
     (pos) => {
-      editing.value.nearby = { lat: pos.coords.latitude, lon: pos.coords.longitude }
-      editing.value.place = null
+      draft.nearby = { lat: pos.coords.latitude, lon: pos.coords.longitude }
+      draft.place = null
       finding.value = false
     },
     () => {
@@ -186,7 +191,6 @@ function locate() {
 function saveFilters() {
   if (timePicker.value && !timePicker.value.commit()) return
   const f = editing.value
-  mode.value = draftMode.value
   if (interpreted.value) q.value = ''
   if (!f.place) f.parents = false
   if (!f.place && !f.nearby) f.anywhere = false
@@ -200,19 +204,12 @@ function saveFilters() {
 }
 
 function applyRoute() {
-  if (mode.value === 'online') {
-    const f = applied.value
-    f.place = null
-    f.nearby = null
-    f.parents = false
-    f.anywhere = false
-  }
   if (sort.value === 'distance' && !applied.value.nearby) sort.value = 'recommended'
   const f = applied.value
   const query = mine.value
-    ? { scope: scope.value }
+    ? { scope: scope.value, collection: legacy.value ? 'legacy' : undefined }
     : {
-        mode: mode.value,
+        meal: f.meal === '不限餐次' ? undefined : f.meal,
         q: q.value.trim() || undefined,
         sort: sort.value,
         node_id: f.place?.id,
@@ -233,10 +230,7 @@ function applyRoute() {
 }
 
 function names(value: unknown): Topic[] {
-  return (Array.isArray(value) ? value : [value]).filter(Boolean).map((name) => {
-    const match = topics.value.find((t) => t.name === name)
-    return match || { name: String(name) }
-  })
+  return (Array.isArray(value) ? value : [value]).filter(Boolean).map((name) => ({ name: String(name) }))
 }
 
 async function restore() {
@@ -245,6 +239,7 @@ async function restore() {
   const p = route.query
   if (mine.value) {
     if (!app.requireLogin()) return
+    legacy.value = p.collection === 'legacy'
     scope.value = p.scope === 'replied' ? 'replied' : 'created'
   } else if (p.source_record_id) {
     // Migrate links shared before suggestions switched from venues to topics.
@@ -259,8 +254,6 @@ async function restore() {
       state: { suggestedTopic: topic },
     })
   } else {
-    mode.value =
-      p.mode === 'online' || p.mode === 'offline' || p.mode === 'all' ? p.mode : p.node_id ? 'offline' : 'all'
     q.value = String(p.q || '')
     sort.value =
       p.sort === 'latest'
@@ -269,13 +262,13 @@ async function restore() {
           ? 'distance'
           : 'recommended'
     const f = defaults()
-    if (!p.node_id && mode.value !== 'online') {
+    f.meal = readMeal(p.meal)
+    if (!p.node_id) {
       f.nearby = applied.value.nearby
       f.radius = applied.value.radius
     }
     try {
-      if (p.node_id && mode.value !== 'online')
-        f.place = await api<Place>('/places/' + encodeURIComponent(String(p.node_id)))
+      if (p.node_id) f.place = await api<Place>('/places/' + encodeURIComponent(String(p.node_id)))
       if (token !== revision) return
       f.topics = names(p.topics || p.topic)
       f.preferences = names(p.preferences)
@@ -312,11 +305,17 @@ async function load(more = false) {
   try {
     const data = mine.value
       ? await api<ListPage<MatePost>>(
-          '/me/mates?scope=' + scope.value + (cursor ? '&cursor=' + encodeURIComponent(cursor) : ''),
+          '/me/mates?scope=' +
+            scope.value +
+            '&collection=' +
+            (legacy.value ? 'legacy' : 'meals') +
+            (cursor ? '&cursor=' + encodeURIComponent(cursor) : ''),
         )
       : await post<ListPage<MatePost>>('/mates/search', {
           q: q.value.trim(),
-          mode: mode.value,
+          mode: 'offline',
+          meals_only: true,
+          meal_type: f.meal === '不限餐次' ? undefined : f.meal,
           sort: sort.value,
           cursor,
           node_id: f.place?.id,
@@ -343,84 +342,74 @@ async function load(more = false) {
 }
 
 watch(() => [route.fullPath, app.me?.id], restore, { immediate: true })
-onMounted(async () => {
-  try {
-    topics.value = (await api<ListPage<Topic>>('/topics?limit=8')).items
-  } catch (e) {
-    app.toast((e as Error).message, 'error')
-  }
-})
 </script>
 
 <template>
   <section class="page stack mates">
     <div class="card stack search-panel">
-      <header class="between wrap">
+      <header class="between">
         <h1 class="row">
-          {{ mine ? '我的搭子帖' : '找搭子' }}
-          <span class="faces" aria-hidden="true"><Smile /><Smile /></span>
+          <span v-if="!mine" aria-hidden="true" class="table-icon"><Soup :size="27" /></span
+          >{{ mine ? '我的饭约' : '一起吃饭' }}
         </h1>
         <div class="row">
-          <RouterLink v-if="!mine && app.me" class="mine-link" to="/me/mates">我的帖子</RouterLink>
-          <RouterLink v-else-if="mine" class="mine-link" to="/mates">找搭子</RouterLink>
-          <button class="btn primary" @click="creation"><Plus :size="18" />发帖</button>
+          <RouterLink v-if="!mine && app.me" class="mine-link" to="/me/mates">我的饭约</RouterLink>
+          <RouterLink v-else-if="mine" class="mine-link" to="/mates">饭搭子</RouterLink>
+          <button class="btn primary" @click="creation"><Plus :size="17" />约个饭</button>
         </div>
       </header>
-      <div v-if="mine" class="tabs">
-        <button
-          :class="{ active: scope === 'created' }"
-          @click="
-            () => {
-              scope = 'created'
-              applyRoute()
-            }
-          "
-        >
-          我发的
-        </button>
-        <button
-          :class="{ active: scope === 'replied' }"
-          @click="
-            () => {
-              scope = 'replied'
-              applyRoute()
-            }
-          "
-        >
-          我回应的
-        </button>
-      </div>
+      <template v-if="mine">
+        <div class="between wrap">
+          <div class="tabs">
+            <button
+              v-for="item in ['created', 'replied']"
+              :key="item"
+              :class="{ active: scope === item }"
+              :aria-pressed="scope === item"
+              @click="
+                () => {
+                  scope = item
+                  applyRoute()
+                }
+              "
+            >
+              {{ item === 'created' ? '我发的' : '我回应的' }}
+            </button>
+          </div>
+          <button
+            class="btn sm"
+            :class="{ archived: legacy }"
+            :aria-pressed="legacy"
+            @click="
+              () => {
+                legacy = !legacy
+                applyRoute()
+              }
+            "
+          >
+            <History :size="16" />{{ legacy ? '返回饭约' : '历史搭子帖' }}
+          </button>
+        </div>
+      </template>
       <template v-else>
-        <form class="row mate-search" @submit.prevent="applyRoute">
+        <form role="search" class="row mate-search" @submit.prevent="applyRoute">
           <div class="search-field grow">
-            <Search :size="19" /><input
-              v-model="q"
+            <Search :size="19" />
+            <input
               type="search"
-              aria-label="搜索搭子帖"
-              placeholder="想和谁一起做什么？"
+              v-model="q"
+              maxlength="300"
+              aria-label="搜索饭约"
+              placeholder="搜菜系、地点或偏好"
               @search="applyRoute"
             />
           </div>
           <button class="btn primary" type="submit">搜索</button>
         </form>
-        <div class="between wrap controls">
-          <div class="tabs">
-            <button
-              v-for="key in modes"
-              :key="key"
-              :aria-pressed="mode === key"
-              :class="{ active: mode === key }"
-              @click="
-                () => {
-                  mode = key
-                  applyRoute()
-                }
-              "
-            >
-              {{ modeLabel[key] }}
-            </button>
-          </div>
-          <div class="row filters">
+        <MealPicker search v-model="applied.meal" @update:model-value="applyRoute" />
+        <div class="styles">
+          <MealTags compact v-model="applied.required" @update:model-value="applyRoute" />
+          <div class="between filters">
             <IntentButton :text="q" @apply="openFilters" />
             <button class="btn sm" @click="openFilters()">
               <SlidersHorizontal :size="16" />筛选{{ selected.length ? ' · ' + selected.length : '' }}
@@ -443,17 +432,21 @@ onMounted(async () => {
           </button>
           <button class="reset" @click="clear">清空</button>
         </div>
-        <div v-else-if="topics.length" class="row chips suggestions">
-          <button class="chip" v-for="t in topics" :key="t.id" @click="pickTopic(t)"># {{ t.name }}</button>
-        </div>
-        <p v-if="mode === 'all' && (applied.place || applied.nearby)" class="muted small">
-          线上不限地域，线下按所选范围查找。
-        </p>
       </template>
     </div>
-    <div v-if="!mine" class="between sorting">
-      <div class="row"><Compass :size="19" />正在招募</div>
-      <label
+    <div class="between sorting">
+      <h2>
+        {{
+          mine
+            ? legacy
+              ? '历史搭子帖'
+              : scope === 'created'
+                ? '我发起的饭约'
+                : '我回应的饭约'
+            : '等人一起吃'
+        }}
+      </h2>
+      <label v-if="!mine"
         ><select v-model="sort" aria-label="排序方式" @change="applyRoute">
           <option value="recommended">推荐排序</option>
           <option value="latest">最新发布</option>
@@ -464,30 +457,32 @@ onMounted(async () => {
     <article v-if="error" role="alert" class="card stack">
       <div class="error">{{ error }}</div>
       <div class="row">
-        <button class="btn sm" @click="restore">重试</button
-        ><button v-if="!mine" class="btn sm" @click="clear">清空筛选</button>
+        <button class="btn sm" @click="restore">重试</button>
+        <button v-if="!mine" class="btn sm" @click="clear">清空筛选</button>
       </div>
     </article>
     <div v-else-if="!loading && !results.length" class="card empty no-matches">
-      <div class="empty-icon"><UsersRound :size="32" /></div>
+      <div class="empty-icon"><Utensils :size="30" /></div>
       <h2>
         {{
-          mine
-            ? scope === 'created'
-              ? '还没有发布搭子帖'
-              : '还没有回应过帖子'
-            : selected.length || q
-              ? '暂时没有符合条件的帖子'
-              : '还没有人在这里招募'
+          legacy
+            ? '没有历史搭子帖'
+            : mine
+              ? scope === 'created'
+                ? '还没发起过饭约'
+                : '还没回应过饭约'
+              : filtered
+                ? '暂时没有这样的饭约'
+                : '还没有人在这里约饭'
         }}
       </h2>
       <div class="row wrap">
-        <button v-if="selected.length || q || mode !== 'all'" class="btn" @click="clear">清空筛选</button>
-        <RouterLink v-if="mine && scope === 'replied'" class="btn primary" to="/mates"
-          >看看大家在约什么</RouterLink
+        <button v-if="filtered" class="btn" @click="clear">清空筛选</button>
+        <RouterLink v-if="mine && (scope === 'replied' || legacy)" class="btn primary" to="/mates"
+          >去看看饭约</RouterLink
         >
         <button v-else class="btn primary" @click="creation">
-          {{ applied.place ? '在这里发帖' : '发布我的需求' }}
+          {{ applied.place ? '在这里约饭' : '发起饭约' }}
         </button>
       </div>
     </div>
@@ -497,76 +492,64 @@ onMounted(async () => {
     <p v-if="loading" class="muted small" role="status">正在查找…</p>
     <button v-else-if="next" class="btn" @click="load(true)">加载更多</button>
 
-    <Modal v-model="filterOpen" title="筛选搭子帖">
+    <Modal v-model="filterOpen" title="筛选饭约">
       <div class="stack filter-form">
-        <div class="row wrap">
-          <button
-            v-for="item in modes"
-            :key="item"
-            class="chip"
-            :class="{ active: draftMode === item }"
-            @click="draftMode = item"
-          >
-            {{ modeLabel[item] }}
+        <MealPicker v-model="editing.meal" search />
+        <div class="between wrap">
+          <strong>在哪里吃</strong
+          ><button class="btn sm" :disabled="finding" @click="locate">
+            <LocateFixed :size="16" />{{ finding ? '正在定位…' : '我的附近' }}
           </button>
         </div>
-        <template v-if="draftMode !== 'online'">
-          <div class="between wrap">
-            <strong>线下范围</strong
-            ><button class="btn sm" :disabled="finding" @click="locate">
-              <LocateFixed :size="16" />{{ finding ? '正在定位…' : '我的附近' }}
-            </button>
-          </div>
-          <div v-if="editing.nearby" class="row">
-            <select class="grow" v-model.number="editing.radius">
-              <option v-for="r in [500, 1000, 2000, 5000, 10000, 20000]" :value="r" :key="r">
-                {{ r >= 1000 ? r / 1000 + ' 公里' : r + ' 米' }}以内
-              </option></select
-            ><button class="btn sm" @click="editing.nearby = null">改用地区</button>
-          </div>
-          <PlacePicker v-else v-model="editing.place" public-only placeholder="选择城市、区域或具体地点" />
-          <div class="row wrap" v-if="editing.place">
-            <button v-if="editing.place.parent_id" class="btn sm" @click="broadenDraft">
-              扩大到上级区域
-            </button>
-            <button
-              v-if="editing.place.lat != null && editing.place.lon != null"
-              class="btn sm"
-              @click="usePoint"
-            >
-              以此点为中心
-            </button>
-          </div>
-          <label class="row" v-if="editing.place"
-            ><input v-model="editing.parents" type="checkbox" />也看覆盖这里的区域需求</label
+        <div v-if="editing.nearby" class="row">
+          <select class="grow" v-model.number="editing.radius">
+            <option v-for="r in [500, 1000, 2000, 5000, 10000, 20000]" :value="r" :key="r">
+              {{ r >= 1000 ? r / 1000 + ' 公里' : r + ' 米' }}以内
+            </option></select
+          ><button class="btn sm" @click="editing.nearby = null">改用地区</button>
+        </div>
+        <PlacePicker v-else v-model="editing.place" public-only placeholder="选择城市、区域或具体地点" />
+        <div class="row wrap" v-if="editing.place">
+          <button v-if="editing.place.parent_id" class="btn sm" @click="broadenDraft">扩大到上级区域</button>
+          <button
+            v-if="editing.place.lat != null && editing.place.lon != null"
+            class="btn sm"
+            @click="usePoint"
           >
-          <label class="row" v-if="editing.place || editing.nearby"
-            ><input v-model="editing.anywhere" type="checkbox" />包括地点待定的线下帖</label
-          >
-        </template>
-        <div class="field">主题<TopicInput v-model="editing.topics" placeholder="输入感兴趣的主题" /></div>
-        <label class="row" v-if="editing.topics.length > 1"
-          ><input v-model="editing.all" type="checkbox" />需要全部主题都符合</label
+            以此点为中心
+          </button>
+        </div>
+        <label class="row" v-if="editing.place"
+          ><input v-model="editing.parents" type="checkbox" />也看覆盖这里的区域需求</label
         >
-        <div class="field">
-          优先看<TopicInput v-model="editing.preferences" placeholder="按符合的偏好排序" />
-        </div>
-        <div class="field">
-          必须符合<TopicInput v-model="editing.required" placeholder="只看满足这些偏好的帖子" />
-        </div>
+        <label class="row" v-if="editing.place || editing.nearby"
+          ><input v-model="editing.anywhere" type="checkbox" />包括地点待定的饭约</label
+        >
+        <strong>相处方式</strong>
+        <MealTags v-model="editing.required" />
         <AvailabilityPicker
           v-if="filterOpen"
           ref="timePicker"
+          :key="pickerKey"
           v-model="editing.times"
           :timezone="app.me?.timezone"
+          :meal="editing.meal"
           search
         />
         <template v-if="editing.times.length">
           <label class="field"
             >至少连续有空多少分钟<input type="number" min="0" v-model.number="editing.minimum"
           /></label>
-          <label class="row"><input v-model="editing.flexible" type="checkbox" />也看时间可商量的帖子</label>
+          <label class="row"><input v-model="editing.flexible" type="checkbox" />也看时间可商量的饭约</label>
         </template>
+        <strong>想吃什么</strong>
+        <MealTags v-model="editing.topics" cuisine />
+        <label class="row" v-if="editing.topics.length > 1"
+          ><input v-model="editing.all" type="checkbox" />需要全部类别都符合</label
+        >
+        <div class="field">
+          优先推荐<TopicInput v-model="editing.preferences" typed-only placeholder="有这些偏好的排前面" />
+        </div>
       </div>
       <template #footer>
         <div class="row">
@@ -575,7 +558,7 @@ onMounted(async () => {
             @click="
               () => {
                 editing = defaults()
-                draftMode = 'all'
+                pickerKey++
               }
             "
           >
@@ -594,24 +577,58 @@ onMounted(async () => {
 }
 .search-panel {
   gap: 14px;
-  background: linear-gradient(120deg, var(--soft), #f2fbeb 75%, #fff9db);
-  border-color: color-mix(in srgb, var(--leaf) 18%, white);
+  background:
+    radial-gradient(ellipse at 0 0, #fff0be 0, transparent 62%), linear-gradient(125deg, #fffdf5, #fff 80%);
+  border-color: #efe5ca;
 }
-.faces {
-  display: inline-flex;
+h1 {
+  font-size: clamp(21px, 3vw, 29px);
+  gap: 9px;
+  letter-spacing: 0.015em;
+  margin: 0;
+  white-space: nowrap;
 }
-.faces svg {
-  width: 1.2em;
-  height: 1.2em;
-  color: var(--brand-strong);
-  fill: var(--sun);
-  transform: rotate(-15deg);
+.table-icon {
+  display: grid;
+  place-items: center;
+  color: #74400f;
+  background: var(--sun);
+  border-radius: 40% 60% 55% 45%;
+  width: 44px;
+  height: 42px;
+  transform: rotate(-8deg);
 }
-.faces svg + svg {
+.table-icon svg {
+  fill: #fff9e6;
+}
+.archived {
   color: var(--brand);
-  fill: white;
-  transform: rotate(14deg);
-  margin: 0.14em 0 0 -0.31em;
+  border-color: var(--leaf);
+  background: var(--soft);
+}
+.styles {
+  display: grid;
+  align-items: center;
+  gap: 14px;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.filters {
+  gap: 12px;
+}
+.sorting h2 {
+  font-size: 18px;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.sorting h2::before {
+  content: '';
+  width: 6px;
+  height: 18px;
+  transform: rotate(9deg);
+  background: var(--leaf);
+  border-radius: 6px;
 }
 .mine-link {
   color: var(--brand-strong);
@@ -654,16 +671,6 @@ onMounted(async () => {
   padding-inline: 21px;
   flex-shrink: 0;
 }
-.controls .tabs {
-  border: none;
-}
-.controls .tabs button {
-  padding: 8px 12px;
-  min-height: 40px;
-}
-.filters {
-  margin-left: auto;
-}
 .chips {
   gap: 8px;
 }
@@ -673,22 +680,6 @@ onMounted(async () => {
   white-space: normal;
   font-size: 13px;
 }
-.suggestions {
-  overflow-x: auto;
-  padding-block: 4px;
-  margin-block: -4px;
-  scrollbar-width: thin;
-  scrollbar-color: var(--line) transparent;
-}
-.suggestions .chip {
-  flex: none;
-  background: #ffffffce;
-  border-color: transparent;
-  color: var(--brand-strong);
-}
-.suggestions .chip:hover {
-  border-color: var(--leaf);
-}
 .reset {
   color: var(--brand);
   padding-block: 8px;
@@ -697,17 +688,18 @@ onMounted(async () => {
   display: grid;
   gap: 16px;
   grid-template-columns: repeat(auto-fit, minmax(min(390px, 100%), 1fr));
+  animation: show-meals 0.2s ease-out;
+}
+@keyframes show-meals {
+  from {
+    opacity: 0.3;
+    transform: translateY(5px);
+  }
 }
 .sorting {
   margin-block: 0 -6px;
   font-size: 18px;
   font-weight: 750;
-}
-.sorting .row svg {
-  color: var(--brand);
-  fill: var(--soft);
-  width: 23px;
-  height: 23px;
 }
 .sorting label {
   position: relative;
@@ -756,49 +748,64 @@ onMounted(async () => {
 .filter-form label.row {
   cursor: pointer;
 }
-@media (max-width: 500px) {
-  .search-panel {
+@media (max-width: 640px) {
+  .search-panel,
+  .styles {
     gap: 10px;
+  }
+  .search-panel {
     padding: 14px;
   }
-  .search-panel header,
-  .search-panel header .row,
-  .controls,
-  .filters {
-    gap: 6px;
+  .styles {
+    grid-template-columns: minmax(0, 1fr);
   }
-  .search-panel header h1 {
-    font-size: 21px;
+  .search-panel header,
+  .search-panel header .row {
+    gap: 6px;
   }
   .search-panel header .btn {
     min-height: 40px;
-    padding-inline: 12px;
-  }
-  .controls .tabs {
-    gap: 2px;
-  }
-  .controls .tabs button,
-  .filters .btn {
-    padding-inline: 6px;
-    font-size: 13px;
+    padding-inline: 11px;
+    gap: 4px;
   }
   .mate-feed {
     gap: 12px;
   }
+  .table-icon {
+    width: 35px;
+    height: 34px;
+  }
+  .table-icon svg {
+    width: 23px;
+  }
+  .mine-link {
+    font-size: 13px;
+  }
+  .search-field input {
+    font-size: 14px;
+  }
+  .mate-search .btn {
+    padding-inline: 14px;
+    min-height: 36px;
+  }
 }
 @media (max-width: 374px) {
-  .faces {
+  .search-field input {
+    padding-left: 6px;
+    font-size: 13px;
+  }
+  .table-icon {
     display: none;
   }
-  .controls .tabs {
-    width: 100%;
+  .search-panel {
+    padding: 11px;
   }
-  .controls .tabs button {
-    flex: 1;
+  .search-panel header .btn {
+    font-size: 13px;
+    padding-inline: 9px;
   }
-  .filters {
-    width: 100%;
-    justify-content: space-between;
+  .tabs button {
+    padding-inline: 8px;
   }
 }
 </style>

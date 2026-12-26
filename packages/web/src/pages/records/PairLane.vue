@@ -3,18 +3,24 @@ import { computed } from 'vue'
 import { Bookmark, Footprints, MapPin, MessageCircle } from 'lucide-vue-next'
 import type { components } from '../../../../contracts/schema'
 import { mediaUrl } from '@/api/client'
-import { buildTrail, type RoutePoint } from '@/components/footprints'
+import { buildTrail, trailThrough, type RoutePoint } from '@/components/footprints'
 import Avatar from '@/components/Avatar.vue'
 import GeoMap from '@/components/GeoMap.vue'
 import { reactionIcon } from '@/components/reactions'
 import { reactions } from './shared'
 import ReactionBar from './ReactionBar.vue'
+import PairTraveler from './PairTraveler.vue'
 
 type SharedMoment = components['schemas']['SharedMoment']
 const props = defineProps<{
   user: components['schemas']['Person']
   day: components['schemas']['PairDay']
   index: number
+  instant: number
+  progress: number
+  playing: boolean
+  paused: boolean
+  reduced: boolean
   own?: boolean
   saving: boolean
 }>()
@@ -26,10 +32,8 @@ const emit = defineEmits<{
   unavailable: []
 }>()
 
-// Draw the day's shared stops once. Moving the playhead changes only the selected pin,
-// so either map can keep the scale chosen by its viewer.
 const items = computed(() => props.day.moments.filter((m) => m.author_id === props.user.id))
-const trail = computed(() => {
+const route = computed(() => {
   const points = items.value.flatMap((m): RoutePoint[] => {
     if (!m.name || !m.place_id || m.lat == null || m.lon == null) return []
     return [
@@ -47,16 +51,45 @@ const trail = computed(() => {
   if (!props.own) for (const leg of result.legs) leg.color = '#c24b66'
   return result
 })
+const arrived = computed(() =>
+  props.day.moments.slice(0, props.index + 1).filter((m) => m.author_id === props.user.id),
+)
+const trail = computed(() => trailThrough(route.value, new Set(arrived.value.map((item) => item.id))))
 const current = computed(() => {
-  const clock = props.day.moments[props.index]
-  if (!clock) return
-  const time = Date.parse(clock.occurred_at)
-  const last = props.day.moments
-    .slice(0, props.index + 1)
-    .reverse()
-    .find((m) => m.author_id === props.user.id)
+  const last = arrived.value.at(-1)
   // A morning post should not imply the person stayed there all afternoon.
-  if (last && time - Date.parse(last.occurred_at) <= 3 * 3600_000) return last
+  if (last && props.instant - Date.parse(last.occurred_at) <= 3 * 3600_000) return last
+})
+const nextLeg = computed(() => {
+  const next = props.day.moments[props.index + 1]
+  if (next?.author_id !== props.user.id) return
+  return route.value.legs.find((leg) => leg.to.id === next.id)
+})
+const incoming = computed(() => (!props.reduced && props.progress > 0 ? nextLeg.value : undefined))
+// Start walking once the camera has framed the segment. Smooth the first and
+// last few steps without requiring a separate timer in either map.
+const playback = computed(() => {
+  const t = incoming.value ? Math.max(0, (props.progress - 0.22) / 0.78) : 0
+  return {
+    leg: incoming.value,
+    progress: t * t * (3 - 2 * t),
+    running: props.playing,
+    reduced: props.reduced,
+  }
+})
+const pose = computed(() => {
+  if (incoming.value) return 'walking'
+  const text = [current.value?.body, current.value?.name].join(' ')
+  if (
+    /吃|饭|餐|面包|甜品|奶茶|小笼包|可颂|咖啡|过早|火锅|烤肉|夜宵|食堂|汉堡|烧烤|小吃|粥|蛋糕|饮品|料理/.test(
+      text,
+    )
+  )
+    return 'eating'
+  if (/休息|午睡|睡觉|打盹|午休|躺|宿舍|回家|酒店|书房|图书馆|书店|看书|书签/.test(text)) return 'resting'
+  if (/玩|球|游乐|桌游|游戏|公园|广场|拍照|相机|展览|音乐|演出|唱歌|电影|聚会|夜景|日落|晚霞|江滩/.test(text))
+    return 'playing'
+  return 'standing'
 })
 </script>
 
@@ -66,22 +99,38 @@ const current = computed(() => {
       <RouterLink class="person" :to="'/users/' + user.id">
         <Avatar :user="{ ...user, bio: '' }" :size="30" /><strong>{{ user.display_name }}</strong>
       </RouterLink>
-      <span>{{ items.length }} 条分享</span>
+      <span>{{ arrived.length }} 条分享</span>
     </header>
-    <div class="lane-map">
+    <div
+      class="lane-map"
+      :class="{ waiting: !trail.points.length && !current }"
+      @pointerdown.capture="emit('pause')"
+      @keydown.capture="emit('pause')"
+    >
       <GeoMap
         v-if="trail.points.length"
         :trail="trail"
         :active="current?.id"
+        :playback="playback"
         :frame="0"
-        follow-active
+        instant-zoom
         @select="emit('select', $event)"
-      />
+      >
+        <template #traveler>
+          <PairTraveler
+            :pose="pose"
+            :own="own"
+            :paused="paused"
+            :left="!!incoming && incoming.from.lon > incoming.to.lon"
+          />
+        </template>
+      </GeoMap>
       <div v-else class="map-empty">
-        <Footprints :size="25" />{{ items.length ? '当天未分享具体位置' : '当天还没有分享' }}
+        <span><Footprints :size="23" /></span
+        >{{ current ? '这条分享未标记具体位置' : arrived.length ? '这段时间暂无分享' : '还没留下足迹' }}
       </div>
     </div>
-    <div class="instant" v-if="current" :key="current.id">
+    <div class="instant" v-if="current" :key="current.id" @pointerdown="emit('pause')">
       <RouterLink :to="'/records/' + current.id" class="content">
         <img v-if="current.media_id" :src="mediaUrl(current.media_id, true)" alt="查看分享照片" />
         <div class="text">
@@ -106,7 +155,7 @@ const current = computed(() => {
         }}
       </button>
     </div>
-    <div class="instant vacant" v-else>这段时间暂无分享</div>
+    <div class="instant vacant" v-else-if="trail.points.length">这段时间暂无分享</div>
     <div v-if="current && !own" class="react" @pointerdown="emit('pause')" @focusin="emit('pause')">
       <ReactionBar
         :key="current.id"
@@ -181,10 +230,14 @@ header > span {
   white-space: nowrap;
 }
 .lane-map {
-  height: clamp(265px, 39vh, 410px);
+  --map-height: clamp(265px, 39vh, 410px);
+  height: var(--map-height);
   position: relative;
   isolation: isolate;
   background: var(--bg);
+}
+.waiting {
+  height: calc(var(--map-height) + 126px);
 }
 .lane:not(.own) .lane-map :deep(.stop-face) {
   --brand: #c24b66;
@@ -196,9 +249,21 @@ header > span {
   place-content: center;
   justify-items: center;
   gap: 7px;
-  background: radial-gradient(var(--line) 1px, transparent 1px) 0 0 / 16px 16px;
+  background:
+    radial-gradient(var(--line) 1px, transparent 1px) 0 0 / 16px 16px,
+    linear-gradient(155deg, var(--surface), var(--lane-pale));
   color: var(--muted);
   font-size: 14px;
+}
+.map-empty span {
+  display: grid;
+  place-items: center;
+  width: 47px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: white;
+  box-shadow: 0 3px 12px #1235210f;
+  color: var(--lane-ink);
 }
 .instant {
   padding: 9px 12px;
@@ -322,7 +387,13 @@ time {
     display: none;
   }
   .lane-map {
-    height: clamp(166px, 50svh - 224px, 236px);
+    --map-height: clamp(158px, 50svh - 224px, 236px);
+  }
+  .waiting {
+    height: calc(var(--map-height) + 115px);
+  }
+  .own .waiting {
+    height: calc(var(--map-height) + 91px);
   }
   .lane-map :deep(.geo-controls) {
     right: 8px;

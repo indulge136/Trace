@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick } from 'vue'
+import { computed } from 'vue'
 import { Camera, MapPin, Bookmark, ArrowUpRight } from 'lucide-vue-next'
 import { useAtlas, front, groupDays, photos, stamp, short, type Book, type Plan, type Stop } from './state'
 import { mediaUrl } from '@/api/client'
@@ -19,14 +19,6 @@ function comparison(p: Plan) {
     const row = a.stopList.find((x) => x.s.id === id)
     return row && front(row.s) ? [{ ...row, photo: front(row.s)! }] : []
   })
-}
-function jump(id: string) {
-  document.getElementById('page-' + id)?.scrollIntoView({ block: 'start', behavior: 'smooth' })
-}
-async function map(s: Stop) {
-  await a.go(props.trip)
-  await nextTick()
-  a.focus(a.spots[s.place_id])
 }
 </script>
 <template>
@@ -51,7 +43,7 @@ async function map(s: Stop) {
         </p>
         <div v-for="g in days" :key="g.day" class="row wrap">
           <b>{{ short(g.day) }}</b>
-          <button v-for="s in g.items" :key="s.id" class="chip" @click="jump(s.id)">
+          <button v-for="s in g.items" :key="s.id" class="chip" @click="a.showPage(s.id)">
             {{ a.spots[s.place_id].name }}
           </button>
         </div>
@@ -62,14 +54,27 @@ async function map(s: Stop) {
     </aside>
     <div class="stack">
       <div v-if="!days.length" class="paper empty">
-        还没有到访记录，先去补记一站吧。<button class="btn" @click="a.go(trip)">编辑行程</button>
+        还没有到访记录。<button class="btn" @click="a.open('visit', { trip })">补记一站</button>
       </div>
       <section v-for="g in days" :key="g.day" class="stack">
         <h3>{{ g.day }}</h3>
-        <article v-for="s in g.items" :key="s.id" :id="'page-' + s.id" class="paper stack spread">
+        <article
+          v-for="s in g.items"
+          :key="s.id"
+          :id="'page-' + s.id"
+          class="paper stack spread"
+          :class="{ chosen: a.selected === s.id }"
+        >
           <div class="between wrap">
             <h2>{{ a.spots[s.place_id].name }}</h2>
-            <button class="chip" @click="map(s)"><MapPin :size="14" />{{ stamp(s) }} · 地图定位</button>
+            <button
+              v-if="a.spots[s.place_id].lat != null"
+              class="chip"
+              @click="a.focus(a.spots[s.place_id], s)"
+            >
+              <MapPin :size="14" />{{ stamp(s) }} · 地图定位
+            </button>
+            <small v-else>{{ stamp(s) }} · 未标位置</small>
           </div>
           <button
             v-if="origin(s)"

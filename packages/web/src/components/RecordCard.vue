@@ -51,7 +51,7 @@ const distance = computed(() => {
       }}</time>
       <span v-if="record.kind !== 'question' && record.visibility !== 'public'" class="audience">
         <LockKeyhole v-if="record.visibility === 'private'" :size="13" /><Users v-else :size="13" />
-        {{ record.visibility === 'private' ? '仅自己' : '亲友' }}
+        {{ record.visibility === 'private' ? '仅自己' : '好友' }}
       </span>
       <PostKind :kind="record.kind" />
     </header>
@@ -78,7 +78,7 @@ const distance = computed(() => {
     <div class="meta" v-if="!compact && record.kind !== 'question'">
       <span v-for="topic in record.topics.slice(0, 3)" :key="topic.name">#{{ topic.name }}</span>
       <span v-if="record.my_reaction" class="muted">已回应</span>
-      <span v-if="record.recipients?.some((r) => r.reaction)" class="muted">有亲友回应</span>
+      <span v-if="record.recipients?.some((r) => r.reaction)" class="muted">有好友回应</span>
     </div>
     <footer>
       <RouterLink

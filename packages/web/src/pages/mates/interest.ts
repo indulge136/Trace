@@ -1,63 +1,54 @@
 import type { FeedRecord, Place } from '@/types'
 
-// Free-form topics are supported too. These words help when posts have no tags
-// or a venue only identifies its activity in the name or description.
-const activities: [string, RegExp][] = [
-  ['江西菜', /江西菜|赣菜|江西小炒/],
-  ['咖啡', /咖啡|拿铁|手冲|卡布奇诺/],
-  ['桌游', /桌游|桌面游戏/],
-  ['读书', /读书|书店|阅读|图书馆|旧书/],
-  ['猫', /猫|哈吉[米咪]/],
-  ['狗', /狗|遛犬|汪星人/],
-  ['甜品', /甜品|甜点|蛋糕|冰淇淋/],
-  ['烘焙', /烘焙|面包/],
-  ['早饭', /早饭|早餐|过早/],
-  ['面食', /面食|汤面|热干面|面馆/],
-  ['夜跑', /夜跑/],
-  ['看展', /看展|展览|美术馆|画展|摄影展/],
-  ['摄影', /摄影|拍照|街拍|扫街/],
-  ['散步', /散步|遛弯|city\s*walk/i],
-  ['音乐', /音乐|演唱会|听歌|livehouse/i],
-  ['游戏', /游戏|开黑/],
+// Prefer a specific cuisine or menu item over broad tags such as 烤肉 and 自助餐.
+const cuisines =
+  /江西菜|川菜|湘菜|粤菜|鄂菜|湖北菜|江浙菜|本帮菜|东北菜|新疆菜|云南菜|潮汕菜|客家菜|日料|韩餐|泰国菜|西餐|家常菜/
+const dishes =
+  /火锅|烧烤|烤肉|烤鱼|小龙虾|串串|麻辣烫|冒菜|鸡爪|羊排|牛排|海鲜|汤包|小笼包|饺子|馄饨|米粉|炒粉|炒饭|盖饭|煲仔饭|披萨|汉堡|炸鸡|寿司|轻食|沙拉|面食|甜品|面包|咖啡|奶茶|果茶|果汁|精酿/
+const categories: [string, RegExp][] = [
+  ['面食', /汤面|热干面|牛肉面|拉面|拌面|面馆/],
+  ['烤肉', /烧肉|烤排骨/],
+  ['咖啡', /拿铁|手冲|卡布奇诺|奶咖/],
+  ['甜品', /甜点|甜铺|甜食|蛋糕|冰淇淋|双皮奶/],
+  ['烘焙', /烘焙|点心/],
+  ['自助餐', /自助餐/],
+  ['小吃', /小吃|小食摊/],
 ]
-const interests =
-  /火锅|烧烤|自助餐|披萨|川菜|湘菜|粤菜|日料|小龙虾|奶茶|精酿|羽毛球|乒乓球|篮球|足球|游泳|跑步|健身|骑行|徒步|露营|爬山|攀岩|滑板|手作|木工|电影|剧本杀|旅行/
-const generic =
-  /^(日常|生活|记录|足迹|探店|打卡|美食|好吃|安静|新手友好|亲子友好|周末|户外|午餐|晚餐|一个人吃饭)$/
 
 function recognize(text: string) {
-  return activities.find(([, pattern]) => pattern.test(text))?.[0] || text.match(interests)?.[0]
+  if (/羊排自助|自助羊排/.test(text)) return '羊排自助'
+  if (/赣菜|赣味|江西小炒/.test(text)) return '江西菜'
+  return (
+    text.match(cuisines)?.[0] ||
+    text.match(dishes)?.[0] ||
+    categories.find(([, pattern]) => pattern.test(text))?.[0]
+  )
 }
 
 function venueInterest(place?: Place | null) {
   if (place?.scope !== 'public' || place.kind !== 'place') return
-  return recognize(place.name) || recognize(place.description || '')
+  return recognize([place.name, ...(place.aliases || []), place.description].join(' '))
 }
 
 function postInterest(record: FeedRecord) {
+  if (record.visibility !== 'public' || record.expired) return
   const { place, body, topics, experience } = record
-  const text = [body, experience?.highlights, experience?.tips].join(' ')
-  const names = [place?.name, ...(place?.aliases || []), ...(place?.path || []).map((p) => p.name)]
-  const tags = [
-    ...topics.map((t) => t.name),
-    ...Array.from(text.matchAll(/[#＃]([\p{L}\p{N}_-]+)/gu), (m) => m[1]),
-  ].filter((tag) => tag && !generic.test(tag) && !names.includes(tag))
-  const explicit = tags.find((tag) => text.includes(tag)) || tags[0]
-  if (explicit) return recognize(explicit) || explicit
-  const visiblePlace = record.display_location_id === place?.id ? place : null
-  return recognize(text) || venueInterest(visiblePlace)
+  const text = [...topics.map((t) => t.name), body, experience?.highlights, experience?.tips].join(' ')
+  const topic = recognize(text)
+  if (topic) return topic
+  // A casual note about e.g. a cat outside a café need not lead to a meal search.
+  if (record.kind === 'note' && text.trim() && !/好吃|好喝|味道|点菜|口味/.test(text)) return
+  if (record.display_location_id === place?.id) return venueInterest(place)
 }
 
 export function suggestedInterest(record?: FeedRecord, place?: Place, records: FeedRecord[] = []) {
-  if (record) return postInterest(record) || (record.kind === 'review' ? '探店' : '')
-  if (place?.scope !== 'public') return ''
-  const category = venueInterest(place)
-  if (category) return category
+  if (record) return postInterest(record) || ''
+  if (place?.scope !== 'public' || place.kind !== 'place') return ''
   const counts = new Map<string, number>()
   for (const item of records) {
     const topic = postInterest(item)
     if (topic) counts.set(topic, (counts.get(topic) || 0) + (item.kind === 'review' ? 2 : 1))
   }
   const top = [...counts].sort((a, b) => b[1] - a[1])[0]
-  return top?.[0] || (place.kind === 'place' ? '探店' : '旅行')
+  return top?.[0] || venueInterest(place) || ''
 }

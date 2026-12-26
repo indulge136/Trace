@@ -53,7 +53,7 @@ from app.modules.record_engagement import (
 )
 from app.modules.social.relationships import friend_list
 
-router = APIRouter(tags=["足迹与亲友"])
+router = APIRouter(tags=["足迹与好友"])
 
 
 class Recipient(Entity, Base):
@@ -656,7 +656,7 @@ def routes(
             or not is_friend(db, actor.id, author_id)
             or blocked(db, actor.id, author_id)
         ):
-            fail(404, "暂时无法查看这位亲友的足迹")
+            fail(404, "暂时无法查看这位好友的足迹")
     location_id = Record.location_id if mine else Record.display_location_id
     stmt = (
         select(

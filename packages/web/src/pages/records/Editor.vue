@@ -3,8 +3,6 @@ import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import {
   LockKeyhole,
-  Users,
-  Globe2,
   Check,
   FilePenLine,
   Hash,
@@ -18,9 +16,10 @@ import {
 } from 'lucide-vue-next'
 import { api, mediaUrl, requestKey } from '@/api/client'
 import { useApp } from '@/store'
-import type { Audience, FeedRecord, Group, Place, Topic, User, ShareDuration } from '@/types'
+import type { Audience, FeedRecord, Group, Place, Topic, User } from '@/types'
 import { localZone, localInput, instant } from '@/time'
 import { allPages, localTime, permissions, type Draft } from './shared'
+import { choices, contentFields, durations, fieldKeys, quickRecord, type RecordField } from './quickRecord'
 import PhotoInput from '@/components/PhotoInput.vue'
 import Avatar from '@/components/Avatar.vue'
 import TopicInput from '@/components/TopicInput.vue'
@@ -34,6 +33,24 @@ const app = useApp(),
 const draft = ref<Draft>(),
   source = ref(String(route.query.edit || '')),
   version = ref<number>()
+// Existing records and drafts retain their own fields, media and audience.
+const restoring = Boolean(source.value || route.query.draft)
+const defaults = quickRecord(restoring ? null : app.me?.settings?.quick_record)
+let canPrefillLocation = !restoring && defaults.show_location
+const expanded = ref(false)
+const compact = computed(
+  () => !expanded.value && (defaults.shown.length < fieldKeys.length || defaults.photo_limit < 9),
+)
+function visible(field: RecordField) {
+  return expanded.value || defaults.shown.includes(field) || (field === 'location' && !!route.query.node_id)
+}
+const photoOnly = computed(
+  () => visible('photo') && !visible('text') && !visible('voice') && !visible('location'),
+)
+const placePlaceholder = computed(() => {
+  if (form.review) return '选择探店地点（必选）'
+  return contentFields.some(visible) ? '添加位置（可选）' : '选择要记录的地点'
+})
 const busy = ref(false),
   loading = ref(true),
   uploading = ref(false),
@@ -43,8 +60,8 @@ const place = ref<Place | null>(null),
   people = ref<User[]>([]),
   groups = ref<Group[]>([])
 const preview = ref(false),
-  audienceExpanded = ref(false),
-  more = ref(false)
+  audienceExpanded = ref(defaults.visibility === 'selected'),
+  more = ref(!!defaults.topics.length)
 const listening = ref(false)
 const voice = ref<string | null>()
 const originalVoice = ref('')
@@ -54,21 +71,14 @@ function changeVoice(value: string) {
   originalVoice.value = ''
 }
 const locating = ref(false)
-const durations: { value: ShareDuration; label: string }[] = [
-  { value: null, label: '长期展示' },
-  { value: '30m', label: '30 分钟' },
-  { value: '2h', label: '2 小时' },
-  { value: 'tonight', label: '今天结束前' },
-  { value: '24h', label: '24 小时' },
-]
 const form = reactive({
   body: '',
   media: [] as string[],
-  topics: [] as Topic[],
-  review: false,
+  topics: defaults.topics.map((name): Topic => ({ name })),
+  review: defaults.review,
   at: localTime(),
-  visibility: 'private' as Audience,
-  duration: null as ShareDuration,
+  visibility: defaults.visibility,
+  duration: defaults.share_duration,
   recipients: [] as string[],
   display: '',
   cost: '',
@@ -80,12 +90,14 @@ const activePeople = computed(() => people.value.filter((p) => form.recipients.i
 const visibleNodes = computed(() =>
   (place.value?.path || [place.value]).filter((p): p is Place => !!p && p.scope === 'public'),
 )
+const shownPlace = computed(() => visibleNodes.value.find((p) => p.id === form.display))
 const label = computed(() => {
   if (form.visibility === 'private') return '仅自己保存'
   if (form.visibility === 'public') return '预览并公开'
+  if (!activePeople.value.length) return '请选择好友'
   return activePeople.value.length === 1
     ? '分享给' + activePeople.value[0].display_name
-    : '分享给 ' + activePeople.value.length + ' 位亲友'
+    : '分享给 ' + activePeople.value.length + ' 位好友'
 })
 const timezone = ref(localZone),
   originalTime = ref('')
@@ -104,11 +116,11 @@ const payload = computed(() => ({
   body: form.body,
   media_ids: form.media,
   voice_pcm: voice.value,
-  topics: form.topics,
+  topics: form.topics.map(({ id, name }) => ({ id, name })),
   timezone: timezone.value,
   occurred_at: occurred.value,
   location_id: place.value?.id || null,
-  display_location_id: form.visibility === 'private' ? null : form.display || null,
+  display_location_id: form.visibility === 'private' ? null : shownPlace.value?.id || null,
   visibility: form.visibility,
   share_duration: form.visibility === 'private' ? null : form.duration,
   recipient_ids: form.visibility === 'selected' ? form.recipients : [],
@@ -147,12 +159,15 @@ async function canLeave() {
 onBeforeRouteLeave(canLeave)
 onBeforeRouteUpdate(canLeave)
 function setPlace(p: Place | null) {
-  const replacing = !!place.value && place.value.id !== p?.id
+  const same = p?.id === place.value?.id
   place.value = p
-  form.display = !replacing && p?.scope === 'public' ? p.id : ''
+  if (same) form.display = shownPlace.value?.id || ''
+  else form.display = canPrefillLocation && p?.scope === 'public' ? p.id : ''
+  canPrefillLocation = false
 }
 function chooseVisibility(option: Audience) {
   form.visibility = option
+  if (option !== 'selected') form.recipients = []
   audienceExpanded.value = option === 'selected'
 }
 function toggle(ids: string[]) {
@@ -164,33 +179,45 @@ function toggle(ids: string[]) {
     : [...new Set([...form.recipients, ...ids])]
   if (!form.recipients.length) chooseVisibility('private')
 }
-function restore(item: Partial<FeedRecord>) {
+function restore(item: Omit<Partial<FeedRecord>, 'topics'> & { topics?: (Topic | string)[] }) {
   form.body = item.body || ''
   form.media = item.media_ids || []
   form.review = item.kind === 'review'
-  form.topics = item.topics || []
+  form.topics = (item.topics || []).map((topic) => (typeof topic === 'string' ? { name: topic } : topic))
   timezone.value = item.timezone || localZone
   originalTime.value = item.occurred_at || ''
   form.at = localInput(item.occurred_at || new Date(), timezone.value)
-  form.visibility = item.visibility || 'private'
-  form.duration = item.share_duration || null
   form.recipients = item.recipient_ids || []
+  chooseVisibility(item.visibility || 'private')
+  form.duration = item.share_duration || null
   form.display = item.display_location_id || ''
   form.tips = item.experience?.tips || ''
   form.highlights = item.experience?.highlights || ''
   form.cost = item.experience?.cost_minor == null ? '' : String(item.experience.cost_minor / 100)
   form.wait = String(item.experience?.wait_min ?? '')
-  audienceExpanded.value = form.visibility === 'selected'
   more.value = !!form.topics.length
+}
+async function loadAudience() {
+  const [friends, groupList] = await Promise.all([allPages<User>('/friends'), allPages<Group>('/groups')])
+  people.value = friends
+  groups.value = groupList
+  const recent: string[] = app.me?.settings?.default_recipient_ids || []
+  if (recent.length)
+    people.value.sort((a, b) => Number(recent.includes(b.id)) - Number(recent.includes(a.id)))
+}
+async function expandAll() {
+  expanded.value = true
+  error.value = ''
+  if (defaults.shown.includes('audience')) return
+  try {
+    await loadAudience()
+  } catch (e) {
+    error.value = (e as Error).message
+  }
 }
 onMounted(async () => {
   try {
-    const [friends, groupList] = await Promise.all([allPages<User>('/friends'), allPages<Group>('/groups')])
-    people.value = friends
-    groups.value = groupList
-    const recent: string[] = app.me?.settings?.default_recipient_ids || []
-    if (recent.length)
-      people.value.sort((a, b) => Number(recent.includes(b.id)) - Number(recent.includes(a.id)))
+    if (visible('audience')) await loadAudience()
     let node = String(route.query.node_id || '')
     if (route.query.draft) {
       const d = await api<Draft>('/record-drafts/' + route.query.draft)
@@ -215,9 +242,11 @@ onMounted(async () => {
     }
     if (node) {
       const p = await api<Place>('/places/' + node)
-      if (draft.value || source.value) place.value = p
+      if (restoring) place.value = p
       else setPlace(p)
     }
+    // Drafts keep the old identifier after a place merge. Never publish an unlisted alias.
+    form.display = shownPlace.value?.id || ''
     initial.value = snapshot.value
   } catch (e) {
     fatal.value = (e as Error).message
@@ -273,10 +302,11 @@ async function submit(saveDraft = false, confirmed = false) {
   if (!saveDraft) {
     const empty = !form.media.length && !form.body.trim() && !hasVoice.value
     if (empty && (!place.value || form.review)) {
-      error.value = form.review ? '请写下体验、录语音或选一张照片' : '写点文字、录语音、选照片或添加地点'
+      if (photoOnly.value) error.value = '请选择或拍摄一张照片'
+      else error.value = form.review ? '请写下体验、录语音或选一张照片' : '请填写足迹内容'
       return
     }
-    if (empty && form.visibility !== 'private' && !form.display) {
+    if (empty && form.visibility !== 'private' && !shownPlace.value) {
       error.value = '仅记录地点时，请选择要分享的位置'
       return
     }
@@ -349,26 +379,24 @@ async function submit(saveDraft = false, confirmed = false) {
     busy.value = false
   }
 }
-const choices: { key: Audience; icon: typeof LockKeyhole }[] = [
-  { key: 'private', icon: LockKeyhole },
-  { key: 'selected', icon: Users },
-  { key: 'public', icon: Globe2 },
-]
 </script>
 <template>
   <section class="page editor">
     <header class="page-title">
       <h1>{{ source ? '编辑足迹' : '记足迹' }}</h1>
       <div class="row links">
-        <RouterLink to="/me/journey" class="btn sm"><Route :size="16" />记录方式</RouterLink>
-        <RouterLink to="/me/drafts" class="btn sm"><FilePenLine :size="16" />草稿箱</RouterLink>
+        <RouterLink to="/me/journey?mode=quick" class="btn sm"><Route :size="16" />记录方式</RouterLink>
+        <RouterLink v-if="visible('drafts')" to="/me/drafts" class="btn sm"
+          ><FilePenLine :size="16" />草稿箱</RouterLink
+        >
       </div>
     </header>
     <div v-if="loading" class="empty">加载中…</div>
     <p v-else-if="fatal" class="error">{{ fatal }}</p>
-    <form v-else class="stack" :inert="locating || busy" @submit.prevent="submit()">
-      <div class="card stack compose">
+    <form v-else class="stack" :class="{ expanded }" :inert="locating || busy" @submit.prevent="submit()">
+      <div class="card stack compose" :class="{ 'single-photo': photoOnly && defaults.photo_limit === 1 }">
         <textarea
+          v-if="visible('text')"
           v-model="form.body"
           rows="2"
           maxlength="3000"
@@ -376,9 +404,15 @@ const choices: { key: Audience; icon: typeof LockKeyhole }[] = [
           placeholder="记下此刻的心情，或分享一个好去处…"
           aria-label="足迹内容"
         />
-        <PhotoInput v-model="form.media" @busy="uploading = $event" />
-        <div class="row wrap quick">
+        <PhotoInput
+          v-if="visible('photo')"
+          v-model="form.media"
+          :max="expanded ? 9 : defaults.photo_limit"
+          @busy="uploading = $event"
+        />
+        <div v-if="visible('voice') || visible('shortcuts')" class="row wrap quick">
           <VoiceReply
+            v-if="visible('voice')"
             :model-value="voice || ''"
             :source="originalVoice"
             :disabled="uploading || busy || locating"
@@ -387,6 +421,7 @@ const choices: { key: Audience; icon: typeof LockKeyhole }[] = [
           />
           <template
             v-if="
+              visible('shortcuts') &&
               !source &&
               !draft &&
               !place &&
@@ -398,6 +433,7 @@ const choices: { key: Audience; icon: typeof LockKeyhole }[] = [
             "
           >
             <button
+              v-if="visible('location') && form.visibility === 'private' && !form.review"
               type="button"
               class="chip"
               :disabled="listening || uploading || locating"
@@ -408,9 +444,18 @@ const choices: { key: Audience; icon: typeof LockKeyhole }[] = [
             <RouterLink class="chip" to="/me/journey?mode=photos"><Images :size="16" />整理今天</RouterLink>
           </template>
         </div>
-        <div class="two">
-          <PlacePicker :model-value="place" @update:model-value="setPlace" placeholder="添加位置（可选）" />
+        <div
+          v-if="visible('location') || visible('time')"
+          :class="visible('location') && visible('time') ? 'two' : 'field'"
+        >
+          <PlacePicker
+            v-if="visible('location')"
+            :model-value="place"
+            @update:model-value="setPlace"
+            :placeholder="placePlaceholder"
+          />
           <input
+            v-if="visible('time')"
             v-model="form.at"
             type="datetime-local"
             aria-label="记录时间"
@@ -419,7 +464,13 @@ const choices: { key: Audience; icon: typeof LockKeyhole }[] = [
           />
           <small v-if="timezone !== localZone" class="muted">原记录时区 · {{ timezone }}</small>
         </div>
-        <button type="button" class="between extra" :aria-expanded="more" @click="more = !more">
+        <button
+          v-if="visible('topics')"
+          type="button"
+          class="between extra"
+          :aria-expanded="more"
+          @click="more = !more"
+        >
           <span
             ><Hash :size="18" />{{
               form.topics.length ? '已选 ' + form.topics.length + ' 个主题' : '添加主题'
@@ -427,7 +478,7 @@ const choices: { key: Audience; icon: typeof LockKeyhole }[] = [
           ><ChevronDown :size="18" />
         </button>
         <TopicInput v-if="more" v-model="form.topics" />
-        <label class="between extra review"
+        <label v-if="visible('review')" class="between extra review"
           ><span><NotebookPen :size="18" /> 补充探店或体验信息</span
           ><input type="checkbox" v-model="form.review"
         /></label>
@@ -450,7 +501,13 @@ const choices: { key: Audience; icon: typeof LockKeyhole }[] = [
             placeholder="出发前需要注意什么？"
         /></template>
       </div>
-      <section class="card stack audience">
+      <div v-if="compact" class="between options wrap">
+        <span v-if="!visible('audience')" class="row small"><LockKeyhole :size="15" />仅自己可见</span>
+        <button type="button" class="row small" @click="expandAll">
+          展开全部选项<ChevronDown :size="17" />
+        </button>
+      </div>
+      <section v-if="visible('audience') || form.visibility !== 'private'" class="card stack audience">
         <h2>谁可以看</h2>
         <div class="row scopes">
           <button
@@ -516,12 +573,18 @@ const choices: { key: Audience; icon: typeof LockKeyhole }[] = [
           </select></label
         >
       </section>
-      <p v-if="error" class="error">{{ error }}</p>
+      <p v-if="error" class="error" role="alert">{{ error }}</p>
       <div class="row actions">
-        <button type="button" class="btn" :disabled="busy || uploading || listening" @click="submit(true)">
+        <button
+          v-if="visible('drafts')"
+          type="button"
+          class="btn"
+          :disabled="busy || uploading || listening"
+          @click="submit(true)"
+        >
           保存草稿</button
         ><button type="submit" class="btn primary grow" :disabled="busy || uploading || listening">
-          {{ busy ? '保存中…' : label }}
+          <LockKeyhole v-if="!visible('audience')" :size="16" />{{ busy ? '保存中…' : label }}
         </button>
       </div>
     </form>
@@ -533,7 +596,7 @@ const choices: { key: Audience; icon: typeof LockKeyhole }[] = [
           <img v-for="id in form.media" :key="id" :src="mediaUrl(id, true)" alt="预览" />
         </div>
         <div class="small muted">
-          <MapPin :size="15" /> {{ visibleNodes.find((p) => p.id === form.display)?.name || '隐藏位置' }} ·
+          <MapPin :size="15" /> {{ shownPlace?.name || '隐藏位置' }} ·
           {{ form.at.slice(0, 10) }}
         </div>
         <div class="row wrap">
@@ -574,6 +637,27 @@ const choices: { key: Audience; icon: typeof LockKeyhole }[] = [
 }
 .quick {
   gap: 8px;
+}
+.quick:empty {
+  display: none;
+}
+.options {
+  margin-block: -7px;
+  padding-inline: 5px;
+  color: var(--muted);
+}
+.options .row {
+  gap: 6px;
+}
+.options button {
+  margin-left: auto;
+  min-height: 44px;
+  color: var(--brand);
+  font-weight: 650;
+}
+.expanded .compose > *,
+.expanded .audience {
+  animation: show-duration 0.2s ease-out;
 }
 .quick :deep(.voice > .btn:not(.danger)) {
   color: var(--brand-strong);
@@ -793,5 +877,37 @@ const choices: { key: Audience; icon: typeof LockKeyhole }[] = [
     flex-direction: column;
     font-size: 12px;
   }
+}
+.compose.single-photo :deep(.photos:not(:has(.photo)) .add-img) {
+  flex: 1;
+  height: clamp(145px, 24dvh, 260px);
+  flex-direction: column;
+  gap: 11px;
+  border-radius: 16px;
+  font-size: 15px;
+  font-weight: 650;
+}
+.compose.single-photo :deep(.add-img svg) {
+  width: 32px;
+  height: 32px;
+}
+.compose.single-photo :deep(.add-img.camera) {
+  color: #9e481d;
+  background: #ffefdf;
+  border-color: #e7ad81;
+}
+.compose.single-photo :deep(.photo) {
+  width: 100%;
+  height: clamp(170px, 44dvh, 435px);
+  background: var(--bg);
+  animation: show-duration 0.2s ease-out;
+}
+.compose.single-photo :deep(.photo img) {
+  object-fit: contain;
+}
+.compose.single-photo :deep(.photo button) {
+  width: 44px;
+  height: 44px;
+  place-items: center;
 }
 </style>

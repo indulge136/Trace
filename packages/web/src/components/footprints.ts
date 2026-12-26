@@ -21,6 +21,19 @@ export interface Trail {
   dayCount: number
 }
 
+// Use the completed day's lane numbers even while revealing a single leg. Otherwise
+// an outbound arc jumps sideways as soon as the return trip is revealed.
+export function trailThrough(trail: Trail, arrived: Set<string>): Trail {
+  const points = trail.points.filter((p) => arrived.has(p.id))
+  return {
+    mode: trail.mode,
+    points,
+    stops: trail.stops.filter((p) => arrived.has(p.id)),
+    legs: trail.legs.filter((leg) => arrived.has(leg.from.id) && arrived.has(leg.to.id)),
+    dayCount: new Set(points.map((p) => p.occurred_at.slice(0, 10))).size,
+  }
+}
+
 export const frequencyColors = ['#097c86', '#7253bf', '#cf571e']
 const dayColors = ['#168545', '#7854bf', '#c85e24', '#2266ac', '#ba4678', '#648328', '#88622f']
 

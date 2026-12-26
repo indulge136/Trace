@@ -5,7 +5,7 @@ from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
 
-from app.core import Place, now
+from app.core import Place, now, utc
 from app.modules.social.relationships import pair_key
 from app.samples import DEMO_ID, _photo, demo_available, shared_sample_friends
 
@@ -96,7 +96,7 @@ def seed(db):
             Stop(
                 trip_id=t.id,
                 place_id=places[i].id,
-                at=datetime.combine(t.start, time(hour), zone),
+                at=utc(datetime.combine(t.start, time(hour), zone)),
                 timezone=zone.key,
                 day=t.start,
                 plan_id=linked.id if linked else None,

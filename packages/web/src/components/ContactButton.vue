@@ -7,7 +7,7 @@ import { useApp } from '@/store'
 import type { User } from '@/types'
 import Modal from '@/components/Modal.vue'
 
-const props = defineProps<{ user: User; postId?: string }>()
+const props = defineProps<{ user: User; postId?: string; meal?: boolean }>()
 const app = useApp()
 const router = useRouter()
 const showing = ref(false)
@@ -68,12 +68,21 @@ async function send() {
     :disabled="busy"
     @click.stop.prevent="contact"
   >
-    <MessagesSquare :size="17" />联系
+    <MessagesSquare :size="17" />{{ meal ? '私下约饭' : '联系' }}
   </button>
-  <Modal v-model="showing" title="申请联系">
+  <Modal v-model="showing" :title="meal ? '私下约饭' : '申请联系'">
     <form class="stack" @submit.stop.prevent="send" @click.stop>
-      <p>{{ user.display_name }} 同意后，你们就能私下聊天。</p>
-      <textarea v-model="note" placeholder="想聊些什么？（选填）" rows="3" maxlength="120" />
+      <p>
+        {{ user.display_name }} 同意后，你们就能私下聊天。<template v-if="meal"
+          >只聊这顿饭也可以，加好友由你们决定。</template
+        >
+      </p>
+      <textarea
+        v-model="note"
+        :placeholder="meal ? '比如周三有空，可以一起吗？（选填）' : '想聊些什么？（选填）'"
+        rows="3"
+        maxlength="120"
+      />
       <p v-if="failure" class="error" role="alert">{{ failure }}</p>
       <button class="btn primary" :disabled="busy">发送申请</button>
     </form>

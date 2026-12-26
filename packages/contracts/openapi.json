@@ -4863,6 +4863,21 @@
             }
           },
           {
+            "name": "collection",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "all",
+                "meals",
+                "legacy"
+              ],
+              "type": "string",
+              "default": "all",
+              "title": "Collection"
+            }
+          },
+          {
             "name": "cursor",
             "in": "query",
             "required": false,
@@ -5706,7 +5721,7 @@
     "/api/v1/records": {
       "post": {
         "tags": [
-          "足迹与亲友"
+          "足迹与好友"
         ],
         "summary": "Create",
         "operationId": "create_api_v1_records_post",
@@ -5743,7 +5758,7 @@
       },
       "get": {
         "tags": [
-          "足迹与亲友"
+          "足迹与好友"
         ],
         "summary": "Records",
         "operationId": "records_api_v1_records_get",
@@ -5930,7 +5945,7 @@
     "/api/v1/records/routes": {
       "get": {
         "tags": [
-          "足迹与亲友"
+          "足迹与好友"
         ],
         "summary": "Routes",
         "description": "Map my stops or the precise stops a friend shared with me. Latest selects the last mapped local day.",
@@ -6010,7 +6025,7 @@
     "/api/v1/records/day": {
       "get": {
         "tags": [
-          "足迹与亲友"
+          "足迹与好友"
         ],
         "summary": "Daily",
         "operationId": "daily_api_v1_records_day_get",
@@ -6081,7 +6096,7 @@
     "/api/v1/records/stops": {
       "post": {
         "tags": [
-          "足迹与亲友"
+          "足迹与好友"
         ],
         "summary": "Save Stop",
         "description": "Create a confirmed private stop and its optional address in one transaction.",
@@ -6121,7 +6136,7 @@
     "/api/v1/records/{id}": {
       "get": {
         "tags": [
-          "足迹与亲友"
+          "足迹与好友"
         ],
         "summary": "Detail",
         "operationId": "detail_api_v1_records__id__get",
@@ -6159,7 +6174,7 @@
       },
       "patch": {
         "tags": [
-          "足迹与亲友"
+          "足迹与好友"
         ],
         "summary": "Edit",
         "operationId": "edit_api_v1_records__id__patch",
@@ -6209,7 +6224,7 @@
       },
       "delete": {
         "tags": [
-          "足迹与亲友"
+          "足迹与好友"
         ],
         "summary": "Remove",
         "operationId": "remove_api_v1_records__id__delete",
@@ -6244,7 +6259,7 @@
     "/api/v1/records/{id}/voice": {
       "get": {
         "tags": [
-          "足迹与亲友"
+          "足迹与好友"
         ],
         "summary": "Record Voice",
         "operationId": "record_voice_api_v1_records__id__voice_get",
@@ -6279,7 +6294,7 @@
     "/api/v1/records/{id}/audience": {
       "put": {
         "tags": [
-          "足迹与亲友"
+          "足迹与好友"
         ],
         "summary": "Set Audience",
         "operationId": "set_audience_api_v1_records__id__audience_put",
@@ -6329,7 +6344,7 @@
     "/api/v1/records/{id}/reaction": {
       "put": {
         "tags": [
-          "足迹与亲友"
+          "足迹与好友"
         ],
         "summary": "Give Reaction",
         "operationId": "give_reaction_api_v1_records__id__reaction_put",
@@ -6377,7 +6392,7 @@
       },
       "delete": {
         "tags": [
-          "足迹与亲友"
+          "足迹与好友"
         ],
         "summary": "Cancel Reaction",
         "operationId": "cancel_reaction_api_v1_records__id__reaction_delete",
@@ -6417,7 +6432,7 @@
     "/api/v1/record-drafts": {
       "post": {
         "tags": [
-          "足迹与亲友"
+          "足迹与好友"
         ],
         "summary": "New Draft",
         "operationId": "new_draft_api_v1_record_drafts_post",
@@ -6454,7 +6469,7 @@
       },
       "get": {
         "tags": [
-          "足迹与亲友"
+          "足迹与好友"
         ],
         "summary": "Drafts",
         "operationId": "drafts_api_v1_record_drafts_get",
@@ -6511,7 +6526,7 @@
     "/api/v1/record-drafts/{id}": {
       "get": {
         "tags": [
-          "足迹与亲友"
+          "足迹与好友"
         ],
         "summary": "Read Draft",
         "operationId": "read_draft_api_v1_record_drafts__id__get",
@@ -6549,7 +6564,7 @@
       },
       "patch": {
         "tags": [
-          "足迹与亲友"
+          "足迹与好友"
         ],
         "summary": "Modify Draft",
         "operationId": "modify_draft_api_v1_record_drafts__id__patch",
@@ -6597,7 +6612,7 @@
       },
       "delete": {
         "tags": [
-          "足迹与亲友"
+          "足迹与好友"
         ],
         "summary": "Discard",
         "operationId": "discard_api_v1_record_drafts__id__delete",
@@ -6632,7 +6647,7 @@
     "/api/v1/record-drafts/{id}/voice": {
       "get": {
         "tags": [
-          "足迹与亲友"
+          "足迹与好友"
         ],
         "summary": "Draft Voice",
         "operationId": "draft_voice_api_v1_record_drafts__id__voice_get",
@@ -6667,7 +6682,7 @@
     "/api/v1/record-drafts/{id}/publish": {
       "post": {
         "tags": [
-          "足迹与亲友"
+          "足迹与好友"
         ],
         "summary": "Publish Draft",
         "operationId": "publish_draft_api_v1_record_drafts__id__publish_post",
@@ -10065,6 +10080,30 @@
       },
       "MateSearch": {
         "properties": {
+          "meals_only": {
+            "type": "boolean",
+            "title": "Meals Only",
+            "default": false
+          },
+          "meal_type": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "早餐",
+                  "午餐",
+                  "下午茶",
+                  "晚餐",
+                  "夜宵",
+                  "不限餐次"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Meal Type"
+          },
           "q": {
             "type": "string",
             "maxLength": 300,
@@ -10496,6 +10535,25 @@
       },
       "NewPost": {
         "properties": {
+          "meal_type": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "早餐",
+                  "午餐",
+                  "下午茶",
+                  "晚餐",
+                  "夜宵",
+                  "不限餐次"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Meal Type"
+          },
           "title": {
             "anyOf": [
               {
@@ -10839,6 +10897,11 @@
             "type": "string",
             "title": "Timezone",
             "default": "Asia/Shanghai"
+          },
+          "dining": {
+            "type": "boolean",
+            "title": "Dining",
+            "default": false
           }
         },
         "type": "object",
@@ -10972,6 +11035,25 @@
       },
       "PostPatch": {
         "properties": {
+          "meal_type": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "早餐",
+                  "午餐",
+                  "下午茶",
+                  "晚餐",
+                  "夜宵",
+                  "不限餐次"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Meal Type"
+          },
           "title": {
             "anyOf": [
               {
@@ -11202,6 +11284,16 @@
               }
             ],
             "title": "Home Node Id"
+          },
+          "quick_record": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/QuickRecordSettings"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -11588,6 +11680,94 @@
           "status"
         ],
         "title": "QuestionStatus"
+      },
+      "QuickRecordSettings": {
+        "properties": {
+          "shown": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "text",
+                "photo",
+                "voice",
+                "location",
+                "time",
+                "topics",
+                "review",
+                "audience",
+                "shortcuts",
+                "drafts"
+              ]
+            },
+            "type": "array",
+            "maxItems": 10,
+            "title": "Shown"
+          },
+          "photo_limit": {
+            "type": "integer",
+            "enum": [
+              1,
+              3,
+              9
+            ],
+            "title": "Photo Limit"
+          },
+          "visibility": {
+            "type": "string",
+            "enum": [
+              "private",
+              "selected",
+              "public"
+            ],
+            "title": "Visibility"
+          },
+          "share_duration": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "30m",
+                  "2h",
+                  "tonight",
+                  "24h"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Share Duration"
+          },
+          "show_location": {
+            "type": "boolean",
+            "title": "Show Location"
+          },
+          "review": {
+            "type": "boolean",
+            "title": "Review"
+          },
+          "topics": {
+            "items": {
+              "type": "string",
+              "maxLength": 60,
+              "minLength": 1
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Topics"
+          }
+        },
+        "type": "object",
+        "required": [
+          "shown",
+          "photo_limit",
+          "visibility",
+          "share_duration",
+          "show_location",
+          "review",
+          "topics"
+        ],
+        "title": "QuickRecordSettings"
       },
       "Reaction": {
         "properties": {

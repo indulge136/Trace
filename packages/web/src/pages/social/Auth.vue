@@ -49,13 +49,13 @@ function submit(demo = false) {
           <img src="/trace.svg" width="50" height="50" alt="" />
           {{ registering ? '创建账号' : '登录 Trace' }}
         </h1>
-        <p>{{ registering ? '好友可以通过用户号找到你。' : '继续记录足迹，查看亲友近况。' }}</p>
+        <p>{{ registering ? '好友可以通过用户号找到你。' : '继续记录足迹，查看好友近况。' }}</p>
       </header>
       <div v-if="app.config.demo_enabled && !registering" class="quick-demo">
         <button class="soc-btn" type="button" :disabled="busy" @click="submit(true)">
           <UserRound :size="17" />一键登录展示账号
         </button>
-        <small class="muted">共用账号，已准备好亲友动态和个人足迹。</small>
+        <small class="muted">共用账号，已准备好好友动态和个人足迹。</small>
       </div>
       <form class="soc-stack auth-form" @submit.prevent="submit()">
         <label class="soc-label"

@@ -68,7 +68,12 @@ header {
   padding: 20px;
 }
 footer {
-  padding: 0 20px 20px;
+  position: sticky;
+  bottom: 0;
+  padding: 10px 18px 14px;
+  background: var(--surface);
+  border-top: 1px solid var(--line);
+  z-index: 3;
 }
 h2 {
   margin: 0;

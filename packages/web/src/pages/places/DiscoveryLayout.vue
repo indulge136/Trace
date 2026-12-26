@@ -72,7 +72,7 @@ function finishSwipe(e: TouchEvent) {
     <header class="discover-controls">
       <div class="search-row">
         <slot name="search">
-          <RouterLink to="/search" class="search-link" aria-label="搜索地点、足迹、问答与搭子">
+          <RouterLink to="/search" class="search-link" aria-label="搜索地点、足迹、问答与饭搭子">
             <Search :size="19" /><span>搜索地点、足迹、问答…</span>
           </RouterLink>
         </slot>

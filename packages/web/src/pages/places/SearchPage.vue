@@ -16,7 +16,7 @@ const tabs = [
   { id: 'places', label: '地点', tip: '搜城市、区域、地点或别名' },
   { id: 'records', label: '足迹', tip: '搜索公开足迹、体验和标签' },
   { id: 'questions', label: '问答', tip: '搜索问题和回答' },
-  { id: 'mates', label: '搭子', tip: '想一起做什么？' },
+  { id: 'mates', label: '饭搭子', tip: '搜索菜系、地点或相处方式' },
   { id: 'topics', label: '主题', tip: '搜索感兴趣的主题' },
   { id: 'users', label: '用户', tip: '输入完整用户号' },
 ]
@@ -94,7 +94,7 @@ onUnmounted(() => clearTimeout(timer))
           class="btn primary"
           >提出问题</RouterLink
         >
-        <RouterLink v-if="active.id === 'mates'" to="/mates/new" class="btn primary">发个需求</RouterLink>
+        <RouterLink v-if="active.id === 'mates'" to="/mates/new" class="btn primary">约个饭</RouterLink>
       </template>
     </PublicResults>
     <PlacePicker

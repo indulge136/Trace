@@ -19,6 +19,7 @@ import {
 } from 'lucide-vue-next'
 import { localInput } from '@/time'
 import { useCapture, minute, clock } from './capture'
+import QuickSettings from './QuickSettings.vue'
 import ReminderSettings from './ReminderSettings.vue'
 import VisitStops from './VisitStops.vue'
 import FocusHistory from './FocusHistory.vue'
@@ -34,7 +35,8 @@ const modes = [
 ]
 const selected = computed(() => {
   const mode = route.query.mode
-  if (mode === 'photos' || mode === 'visit' || mode === 'remind' || mode === 'focus') return mode
+  if (mode === 'quick' || mode === 'photos' || mode === 'visit' || mode === 'remind' || mode === 'focus')
+    return mode
   return capture.active || 'visit'
 })
 const visit = computed(() => selected.value === 'visit')
@@ -56,14 +58,19 @@ function start() {
   <section class="page stack journey">
     <header class="page-title">
       <h1>记录方式</h1>
-      <RouterLink to="/me/records" class="btn sm"><Footprints :size="16" />我的足迹</RouterLink>
+      <div class="row links">
+        <RouterLink v-if="selected === 'quick'" class="btn sm" to="/me/journey?mode=photos"
+          ><Images :size="16" />整理今天</RouterLink
+        >
+        <RouterLink to="/me/records" class="btn sm"><Footprints :size="16" />我的足迹</RouterLink>
+      </div>
     </header>
     <nav class="ways" aria-label="记录方式">
       <RouterLink
         v-for="way in modes"
         :key="way.id"
         replace
-        :to="way.id === 'quick' ? '/record' : { path: '/me/journey', query: { mode: way.id } }"
+        :to="{ path: '/me/journey', query: { mode: way.id } }"
         :aria-current="selected === way.id ? 'page' : undefined"
         :class="[way.id, { chosen: selected === way.id }]"
       >
@@ -84,7 +91,11 @@ function start() {
         {{ capture.paused ? '已暂停' : '正在记录' }}</strong
       >查看<ChevronRight :size="16" />
     </RouterLink>
-    <RouterLink v-if="selected !== 'photos'" class="organize row" to="/me/journey?mode=photos">
+    <RouterLink
+      v-if="selected !== 'photos' && selected !== 'quick'"
+      class="organize row"
+      to="/me/journey?mode=photos"
+    >
       <span><Images :size="24" /></span>
       <div class="grow">
         <h3>整理今天</h3>
@@ -95,6 +106,7 @@ function start() {
     <p v-if="capture.storageError" role="alert" class="error">{{ capture.storageError }}</p>
     <div class="stack pane" :key="selected">
       <PhotoJournal v-if="selected === 'photos'" />
+      <QuickSettings v-else-if="selected === 'quick'" />
       <ReminderSettings v-else-if="selected === 'remind'" />
       <template v-else>
         <section class="card stack tracker" :class="{ live: here && capture.running }">
@@ -149,7 +161,7 @@ function start() {
         <FocusHistory v-else />
       </template>
     </div>
-    <p v-if="selected !== 'photos'" class="small muted terms">
+    <p v-if="selected !== 'photos' && selected !== 'quick'" class="small muted terms">
       提醒、候选点和行程只保留在此浏览器，重新登录同一账号可查看。确认保留的足迹会同步到账号。
     </p>
   </section>
@@ -286,6 +298,14 @@ function start() {
   }
 }
 @media (max-width: 470px) {
+  .links {
+    gap: 5px;
+  }
+  .links .btn {
+    gap: 4px;
+    min-height: 44px;
+    padding-inline: 9px;
+  }
   .ways {
     gap: 5px;
   }
@@ -305,6 +325,9 @@ function start() {
   }
 }
 @media (max-width: 350px) {
+  .links .btn svg {
+    display: none;
+  }
   .ways a {
     font-size: 12px;
   }

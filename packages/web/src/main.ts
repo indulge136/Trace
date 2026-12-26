@@ -30,7 +30,7 @@ const router = createRouter({
     {
       path: '/me/pair/:id',
       component: () => import('./pages/records/PairDay.vue'),
-      meta: { title: '两个人的今天' },
+      meta: { title: '两人回看' },
     },
     { path: '/me/life', component: () => import('./pages/life/LifeMap.vue'), meta: { title: '人生地图' } },
     { path: '/me/recap', component: () => import('./pages/life/Recap.vue'), meta: { title: '足迹回忆' } },

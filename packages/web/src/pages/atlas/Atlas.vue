@@ -27,15 +27,16 @@ const albums = computed(() => a.trips.filter((t) => t.finished))
 const upcoming = computed(() => a.trips.filter((t) => !t.finished))
 const recent = computed(() => albums.value[0] || upcoming.value[0])
 const showMap = ref(false)
-watch(
-  () => a.trip?.id,
-  () => (showMap.value = false),
-)
-function showCrossings() {
+const shared = computed(() => !a.trip && (showMap.value || !recent.value))
+watch([() => a.member?.id, () => a.trip?.id], () => (showMap.value = false))
+function switchView(common: boolean) {
   a.resetMap()
+  showMap.value = common
+}
+function showCrossings() {
+  switchView(true)
   a.filter = '都来过'
-  showMap.value = true
-  requestAnimationFrame(() => document.querySelector('.atlas-map')?.scrollIntoView({ block: 'nearest' }))
+  requestAnimationFrame(() => document.querySelector('.atlas-map')?.scrollIntoView({ block: 'start' }))
 }
 </script>
 <template>
@@ -89,84 +90,84 @@ function showCrossings() {
         有 {{ invitations.length }} 条待确认的地图册邀请
         <ChevronRight :size="16" />
       </button>
-      <Reader v-if="a.reading && a.trip" :key="a.trip.id" :trip="a.trip" />
-      <div v-else class="atlas-layout" :class="{ 'home-shelf': !a.trip && !!recent, 'on-map': showMap }">
+      <div class="map-stage stack">
         <nav v-if="!a.trip && recent" class="atlas-switch" aria-label="地图册视图">
-          <button :aria-pressed="!showMap" @click="showMap = false"><BookOpen :size="16" /> 旅行册</button>
-          <button :aria-pressed="showMap" @click="showMap = true"><Map :size="16" /> 共同地图</button>
+          <button :aria-pressed="!showMap" @click="switchView(false)"><BookOpen :size="16" /> 旅行册</button>
+          <button :aria-pressed="showMap" @click="switchView(true)"><Map :size="16" /> 共同地图</button>
         </nav>
-        <div class="atlas-left stack">
-          <TripEditor v-if="a.trip" :trip="a.trip" :key="a.trip.id" />
-          <template v-else>
-            <Highlights :key="a.member.id" @crossings="showCrossings" />
-            <button v-if="recent" class="hero" @click="a.go(recent, recent.finished)">
-              <img v-if="recent.cover" :src="mediaUrl(recent.cover, true)" alt="" />
-              <div>
-                <small><BookOpen :size="16" /> {{ recent.finished ? '最近的纪念册' : '继续整理' }}</small>
-                <h2>{{ recent.title }}</h2>
-                <p>{{ dateLabel(recent) }} · {{ recent.stops.length }} 站</p>
-              </div>
-              <ChevronRight />
-            </button>
-            <div v-else class="welcome">
-              <BookOpen :size="32" />
-              <h2>从一趟旅行开始</h2>
-              <p>先收藏想去的地点，也可以补记以前的旅行。</p>
-              <button class="btn" @click="a.open('trip')">创建第一趟旅行</button>
+        <AtlasMap :key="a.trip?.id || a.member.id" :shared="shared" />
+      </div>
+      <Reader v-if="a.reading && a.trip" :key="a.trip.id" :trip="a.trip" />
+      <TripEditor v-else-if="a.trip" :trip="a.trip" :key="a.trip.id" />
+      <div v-else v-show="!showMap || !recent" class="atlas-layout">
+        <Highlights :key="a.member.id" @crossings="showCrossings" />
+        <div class="stack">
+          <button v-if="recent" class="hero" @click="a.go(recent, recent.finished)">
+            <img v-if="recent.cover" :src="mediaUrl(recent.cover, true)" alt="" />
+            <div>
+              <small><BookOpen :size="16" /> {{ recent.finished ? '最近的纪念册' : '继续整理' }}</small>
+              <h2>{{ recent.title }}</h2>
+              <p>{{ dateLabel(recent) }} · {{ recent.stops.length }} 站</p>
             </div>
-            <div v-if="a.kept.length" class="keeps stack">
-              <h3>留给下次 · {{ a.kept.length }}</h3>
-              <button
-                class="between"
-                v-for="{ p, t } in a.kept"
-                :key="p.id"
-                @click="a.open('plan', { place: a.spots[p.place_id], source: p })"
-              >
-                <span
-                  ><b>{{ a.spots[p.place_id].name }}</b
-                  ><small>{{ p.reason || t.title }}</small></span
-                ><span class="row">安排 <Plus :size="15" /></span>
-              </button>
-            </div>
-            <div
-              v-for="section in [
-                { name: '旅行计划', books: upcoming },
-                { name: '旅行册', books: albums },
-              ]"
-              :key="section.name"
+            <ChevronRight />
+          </button>
+          <div v-else class="welcome">
+            <BookOpen :size="32" />
+            <h2>从一趟旅行开始</h2>
+            <p>先收藏想去的地点，也可以补记以前的旅行。</p>
+            <button class="btn" @click="a.open('trip')">创建第一趟旅行</button>
+          </div>
+          <div v-if="a.kept.length" class="keeps stack">
+            <h3>留给下次 · {{ a.kept.length }}</h3>
+            <button
+              class="between"
+              v-for="{ p, t } in a.kept"
+              :key="p.id"
+              @click="a.open('plan', { place: a.spots[p.place_id], source: p })"
             >
-              <template v-if="section.books.length"
-                ><h3 class="section-label">{{ section.name }} · {{ section.books.length }}</h3>
-                <div class="paper">
-                  <div v-for="t in section.books" :key="t.id" class="row trip-row">
-                    <button class="row grow" @click="a.go(t, t.finished)">
-                      <img v-if="t.cover" :src="mediaUrl(t.cover, true)" alt="" loading="lazy" /><span
-                        v-else
-                        class="paper-icon"
-                        ><Map :size="22"
-                      /></span>
-                      <span class="grow"
-                        ><b>{{ t.title }}</b
-                        ><small
-                          >{{ t.start }} ·
-                          {{
-                            t.finished
-                              ? t.stops.length + ' 站 · ' + photos(t).length + ' 张照片'
-                              : status(t) + ' · ' + t.plans.length + ' 项计划'
-                          }}</small
-                        ></span
-                      >
-                    </button>
-                    <button class="chip" @click="a.go(t)">
-                      {{ t.finished ? '整理' : '查看' }}
-                    </button>
-                  </div>
-                </div></template
-              >
-            </div>
-          </template>
+              <span
+                ><b>{{ a.spots[p.place_id].name }}</b
+                ><small>{{ p.reason || t.title }}</small></span
+              ><span class="row">安排 <Plus :size="15" /></span>
+            </button>
+          </div>
+          <div
+            v-for="section in [
+              { name: '旅行计划', books: upcoming },
+              { name: '旅行册', books: albums },
+            ]"
+            :key="section.name"
+          >
+            <template v-if="section.books.length"
+              ><h3 class="section-label">{{ section.name }} · {{ section.books.length }}</h3>
+              <div class="paper">
+                <div v-for="t in section.books" :key="t.id" class="row trip-row">
+                  <button class="row grow" @click="a.go(t, t.finished)">
+                    <img v-if="t.cover" :src="mediaUrl(t.cover, true)" alt="" loading="lazy" /><span
+                      v-else
+                      class="paper-icon"
+                      ><Map :size="22"
+                    /></span>
+                    <span class="grow"
+                      ><b>{{ t.title }}</b
+                      ><small
+                        >{{ t.start }} ·
+                        {{
+                          t.finished
+                            ? t.stops.length + ' 站 · ' + photos(t).length + ' 张照片'
+                            : status(t) + ' · ' + t.plans.length + ' 项计划'
+                        }}</small
+                      ></span
+                    >
+                  </button>
+                  <button class="chip" @click="a.go(t)">
+                    {{ t.finished ? '整理' : '查看' }}
+                  </button>
+                </div>
+              </div></template
+            >
+          </div>
         </div>
-        <AtlasMap :key="a.trip?.id || 'home'" />
       </div>
     </template>
     <Dialogs v-if="a.dialog" :key="a.dialog" />

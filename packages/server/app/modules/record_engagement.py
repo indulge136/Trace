@@ -306,9 +306,9 @@ def add_comment(id: str, payload: CommentInput, db: DB, actor: Actor, request: R
     if not payload.body and not payload.media_ids and not payload.voice_pcm:
         fail(422, "请填写评论内容")
     if payload.media_ids and visibility != "selected":
-        fail(422, "只有指定亲友可见的足迹支持图片回应")
+        fail(422, "只有指定好友可见的足迹支持图片回应")
     if payload.voice_pcm and (visibility != "selected" or actor.id == record.author_id):
-        fail(422, "语音回应仅用于亲友分享给你的足迹")
+        fail(422, "语音回应仅用于好友分享给你的足迹")
     ticket = receipt(db, actor, request, payload.model_dump(exclude_defaults=True))
     if ticket and ticket.resource_id:
         row = db.get(RecordComment, ticket.resource_id)

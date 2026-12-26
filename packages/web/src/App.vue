@@ -9,7 +9,8 @@ import {
   SquarePen,
   Heart,
   UserRound,
-  Bell,
+  MessageCircleMore,
+  Soup,
   LogIn,
   Plus,
   ShieldCheck,
@@ -28,10 +29,9 @@ const view = useRoute(),
   router = useRouter()
 const items = [
   { path: '/home/discover', name: '发现', icon: Compass },
-  { path: '/home/friends', name: '亲友', icon: Heart },
-  { path: '/mates', name: '找搭子', icon: Users },
+  { path: '/mates', name: '饭搭子', icon: Soup },
   { path: '/record', name: '记足迹', icon: SquarePen },
-  { path: '/inbox', name: '消息', icon: Bell },
+  { path: '/home/friends', name: '好友', icon: Users },
   { path: '/me', name: '我的', icon: UserRound },
 ]
 const navigation = computed(() =>
@@ -41,12 +41,10 @@ const navigation = computed(() =>
     return [n]
   }),
 )
-const homeActive = computed(() => view.path.startsWith('/home/') || view.path === '/visits')
-const navByPath = (path: string) => items.find((item) => item.path === path)!
-const bottom = computed(() => [
-  navByPath(view.path === '/home/friends' ? '/home/friends' : '/home/discover'),
-  ...['/mates', '/record', '/inbox', '/me'].map(navByPath),
-])
+const homeActive = computed(() => view.path === '/home/discover' || view.path === '/visits')
+const showHeader = computed(
+  () => !view.path.startsWith('/users/') && !['/me/atlas', '/mates', '/home/friends'].includes(view.path),
+)
 const selected = (path: string) => view.path === path || view.path.startsWith(path + '/')
 const pageKey = computed(
   () => (app.me?.id || 'guest') + ':' + view.path + (view.path === '/record' ? view.fullPath : ''),
@@ -98,7 +96,6 @@ onBeforeUnmount(() => {
           :class="{ selected: selected(nav.path) }"
         >
           <component :is="nav.icon" :size="22" />{{ nav.name }}
-          <b v-if="nav.name === '消息' && app.unread" class="count">{{ app.unread }}</b>
         </RouterLink>
         <RouterLink class="write" to="/record"><Plus :size="22" />记足迹</RouterLink>
       </nav>
@@ -128,17 +125,15 @@ onBeforeUnmount(() => {
         </template>
       </div>
     </aside>
-    <header v-if="!view.path.startsWith('/users/') && view.path !== '/me/atlas'" class="mobile-head">
+    <header v-if="showHeader" class="mobile-head" :class="{ 'home-head': homeActive }">
       <RouterLink v-if="homeActive" class="brand" to="/"
         ><img class="logo" src="/trace.svg" alt="" />Trace</RouterLink
       >
       <button v-else class="icon-btn" aria-label="返回" @click="back"><ChevronLeft /></button>
-      <div v-if="homeActive" class="mobile-switch">
-        <RouterLink to="/home/discover" :class="{ 'router-link-active': view.path === '/visits' }"
-          >发现</RouterLink
-        >
-        <RouterLink to="/home/friends">亲友</RouterLink>
-      </div>
+      <RouterLink v-if="homeActive" to="/inbox" class="messages-link" aria-label="消息" title="消息">
+        <MessageCircleMore :size="25" />
+        <b v-if="app.unread" class="count" aria-live="polite">{{ app.unread > 99 ? '99+' : app.unread }}</b>
+      </RouterLink>
       <div v-else-if="view.path === '/me/life' || view.path === '/me/recap'" class="mobile-switch">
         <RouterLink to="/me/life">人生地图</RouterLink>
         <RouterLink to="/me/recap">足迹回忆</RouterLink>
@@ -146,8 +141,12 @@ onBeforeUnmount(() => {
       <span v-else class="mobile-label" :class="{ 'detail-title': view.path.startsWith('/records/') }">{{
         view.meta.title || (view.path.startsWith('/records/') ? '帖子详情' : 'Trace')
       }}</span>
-      <RouterLink v-if="app.me" to="/me" aria-label="我的"><Avatar :user="app.me" :size="32" /></RouterLink>
-      <RouterLink v-else-if="view.path !== '/login'" to="/login" class="mobile-sign">登录</RouterLink>
+      <RouterLink v-if="!homeActive && app.me" to="/me" aria-label="我的"
+        ><Avatar :user="app.me" :size="32"
+      /></RouterLink>
+      <RouterLink v-else-if="!homeActive && view.path !== '/login'" to="/login" class="mobile-sign"
+        >登录</RouterLink
+      >
     </header>
     <main class="app-main">
       <RouterView v-if="!loginRequired" v-slot="{ Component }"
@@ -156,21 +155,18 @@ onBeforeUnmount(() => {
     </main>
     <nav class="bottom-nav" aria-label="移动导航">
       <RouterLink
-        v-for="nav in bottom"
+        v-for="nav in items"
         :key="nav.path"
         :to="nav.path"
         :class="{
-          selected: selected(nav.path) || (nav.path.startsWith('/home/') && view.path.startsWith('/visits')),
+          selected: selected(nav.path) || (nav.path === '/home/discover' && homeActive),
           newpost: nav.path === '/record',
         }"
       >
         <span
-          ><component
-            :is="nav.path === '/record' ? Plus : nav.icon"
-            :size="nav.path === '/record' ? 27 : 23"
-          /><b v-if="nav.name === '消息' && app.unread" class="count">{{ app.unread }}</b></span
-        >
-        {{ nav.path.startsWith('/home/') ? '首页' : nav.name }}
+          ><component :is="nav.path === '/record' ? Plus : nav.icon" :size="nav.path === '/record' ? 27 : 23"
+        /></span>
+        {{ nav.path === '/home/discover' ? '首页' : nav.name }}
       </RouterLink>
     </nav>
     <div v-if="app.message" role="status" class="notice" :class="{ warning: app.warning }">

@@ -43,6 +43,47 @@ def test_login_password_export_and_removal(client, make_user):
     assert client.get(API + "/users/" + uid).status_code == 404
 
 
+def test_quick_record_settings_are_private_versioned_and_require_visible_sharing(make_user):
+    owner, other = make_user("camera"), make_user("writer")
+    uid = me(owner)["id"]
+    photo = {
+        "shown": ["photo"],
+        "photo_limit": 1,
+        "visibility": "private",
+        "share_duration": None,
+        "show_location": False,
+        "review": False,
+        "topics": [],
+    }
+    settings = {"settings": {"quick_record": photo}}
+    headers = {"If-Match": str(me(owner)["version"])}
+    assert owner.patch(API + "/me", json=settings, headers=headers).is_success
+    assert owner.patch(API + "/me", json=settings, headers=headers).status_code == 412
+    assert owner.patch(API + "/me", json={"settings": {"discoverable": True}}).is_success
+    assert me(owner)["settings"]["quick_record"] == photo
+    assert me(other)["settings"]["quick_record"] is None
+    assert "settings" not in other.get(API + "/users/" + uid).json()
+    for invalid in (
+        {"shown": ["time", "shortcuts"]},
+        {"shown": ["photo", "review"]},
+        {"visibility": "public"},
+        {"visibility": "selected"},
+        {"topics": ["隐藏主题"]},
+        {"review": True},
+        {"photo_limit": 15},
+    ):
+        payload = {"settings": {"quick_record": {**photo, **invalid}}}
+        assert owner.patch(API + "/me", json=payload).status_code == 422
+    assert me(owner)["settings"]["quick_record"] == photo
+    for shown in (["photo", "location"], ["photo", "audience"]):
+        legacy = {**photo, "shown": shown, "show_location": True}
+        with SessionLocal.begin() as db:
+            db.get(User, uid).settings = {"quick_record": legacy}
+        assert me(owner)["settings"]["quick_record"]["show_location"] is False
+        assert owner.patch(API + "/me", json={"settings": {"quick_record": legacy}}).is_success
+        assert me(owner)["settings"]["quick_record"]["show_location"] is False
+
+
 def test_friend_pair_group_invite_and_revocation(make_user):
     a, b, c = [make_user(name) for name in ("one", "two", "three")]
     aid, bid = me(a)["id"], me(b)["id"]

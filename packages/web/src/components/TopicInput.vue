@@ -3,9 +3,12 @@ import { ref, watch, onBeforeUnmount, computed } from 'vue'
 import { Plus, X } from 'lucide-vue-next'
 import { api } from '@/api/client'
 import type { Page, Topic } from '@/types'
-const props = withDefaults(defineProps<{ modelValue: Topic[]; placeholder?: string; max?: number }>(), {
-  max: 20,
-})
+const props = withDefaults(
+  defineProps<{ modelValue: Topic[]; placeholder?: string; max?: number; typedOnly?: boolean }>(),
+  {
+    max: 20,
+  },
+)
 const emit = defineEmits<{ 'update:modelValue': [value: Topic[]] }>()
 const input = ref(''),
   options = ref<Topic[]>([]),
@@ -17,6 +20,10 @@ const filtered = computed(() =>
 let timer = 0
 function search() {
   clearTimeout(timer)
+  if (props.typedOnly && !input.value.trim()) {
+    options.value = []
+    return
+  }
   timer = window.setTimeout(async () => {
     const value = input.value
     const list = await api<Page<Topic>>('/topics?limit=10&q=' + encodeURIComponent(value)).catch(() => null)

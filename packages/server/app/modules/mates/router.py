@@ -48,9 +48,13 @@ def own_post(db: Session, post_id: str, actor: User) -> MatePost:
 
 def update_fields(db: Session, post: MatePost, payload: PostPatch, actor: User) -> None:
     fields = payload.model_fields_set
-    for key in ("title", "body", "mode", "people_min", "people_max"):
+    for key in ("title", "body", "mode", "people_min", "people_max", "meal_type"):
         if key in fields:
             setattr(post, key, getattr(payload, key))
+    if post.meal_type:
+        if "mode" in fields and post.mode != "offline":
+            fail(422, "饭约请选择线下见面，地点可以稍后商量")
+        post.mode = "offline"
     if post.people_min and post.people_max and post.people_min > post.people_max:
         fail(422, "人数下限不能超过上限")
     if "expires_at" in fields:
@@ -116,6 +120,7 @@ def own_mates(
     db: DB,
     actor: Actor,
     scope: Literal["created", "replied"] = "created",
+    collection: Literal["all", "meals", "legacy"] = "all",
     cursor: str | None = None,
     limit: int = Query(20, ge=1, le=100),
 ):
@@ -125,6 +130,10 @@ def own_mates(
         .join(User, User.id == MatePost.author_id)
         .where(MatePost.status == "active", User.status == "active", MatePost.author_id.not_in(hidden))
     )
+    if collection == "meals":
+        stmt = stmt.where(MatePost.meal_type.is_not(None))
+    elif collection == "legacy":
+        stmt = stmt.where(MatePost.meal_type.is_(None))
     if scope == "created":
         stmt = stmt.where(MatePost.author_id == actor.id)
     else:
@@ -148,6 +157,7 @@ def edit_mate(post_id: str, payload: PostPatch, request: Request, db: DB, actor:
     post = own_post(db, post_id, actor)
     check_version(post, request)
     tracked = (
+        "meal_type",
         "mode",
         "node_id",
         "windows",
@@ -162,7 +172,7 @@ def edit_mate(post_id: str, payload: PostPatch, request: Request, db: DB, actor:
     db.flush()
     if previous != [getattr(post, key) for key in tracked]:
         for reply in db.scalars(visible_roots(blocked_ids(db, actor)).where(MateReply.post_id == post.id)):
-            notify(db, reply.author_id, actor.id, "mate", post.id, "你回应过的搭子帖更新了约定条件")
+            notify(db, reply.author_id, actor.id, "mate", post.id, "你回应过的邀请更新了约定条件")
     return mate_dict(db, post, actor)
 
 
@@ -172,7 +182,7 @@ def change_mate(post_id: str, payload: PostStatus, request: Request, db: DB, act
     check_version(post, request)
     post.state = payload.status
     if post.state != "closed" and actual_status(post, core.now()) == "expired":
-        fail(409, "请先更新已过期的时间条件，再恢复招募")
+        fail(409, "请先更新已过期的时间条件，再恢复邀请")
     db.flush()
     return mate_dict(db, post, actor)
 
@@ -297,7 +307,7 @@ def respond(post_id: str, payload: NewReply, request: Request, db: DB, actor: Ac
         actor.id,
         "reply",
         reply.id,
-        "搭子帖有新的回复" if payload.root_id else "有人回应了你的搭子帖",
+        "你的回应有了新回复" if payload.root_id else ("有人想和你一起吃饭" if post.meal_type else "有人回应了你的邀请"),
     )
     return reply_dict(db, reply)
 

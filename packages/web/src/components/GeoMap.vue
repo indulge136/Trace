@@ -8,7 +8,7 @@ import { useApp } from '@/store'
 import type { DiscoveryPost, User } from '@/types'
 import Avatar from './Avatar.vue'
 import PostKind from './PostKind.vue'
-import type { RouteStop, Trail } from './footprints'
+import type { Leg, RouteStop, Trail } from './footprints'
 import { drawRoutes, stopIcon } from './routeLayer'
 import { Density, type WeightedPoint } from './density'
 export type Viewport = {
@@ -41,6 +41,7 @@ const props = defineProps<{
   active?: string
   followActive?: boolean
   trail?: Trail
+  playback?: { leg?: Leg; progress: number; running: boolean; reduced: boolean }
   cityTrail?: Trail
   selectable?: boolean
   center?: [number, number]
@@ -103,6 +104,52 @@ let fitting = false
 let fittedRadius = false
 let lastZoom = 0
 const appeared = new Set<string>()
+
+// Only the paired viewer supplies a playback head. On a frame change, update just
+// the incoming path and the person, leaving markers, tiles and gestures intact.
+let advance: ((progress: number) => L.LatLng) | undefined
+let head: L.LatLng | undefined
+const travelerPosition = ref('')
+function positionTraveler() {
+  if (!head || !map) {
+    travelerPosition.value = ''
+    return
+  }
+  const point = map.latLngToContainerPoint(head)
+  if (!props.playback?.leg) {
+    // Leave the photo, the reaction and the time on the active pin tappable.
+    point.x += point.x + 107 < map.getSize().x ? 40 : -40
+    point.y += 13
+  }
+  travelerPosition.value = `translate3d(${point.x}px, ${point.y}px, 0)`
+}
+function advanceTraveler() {
+  if (!props.playback) return
+  if (advance) head = advance(props.playback.progress)
+  else {
+    const stop = located.value.find((p) => p.id === props.active)
+    head = stop ? L.latLng(coords(stop)) : undefined
+  }
+  positionTraveler()
+}
+function followTraveler(animate: boolean) {
+  const playback = props.playback
+  if (!map || !playback) return
+  const leg = playback.leg
+  const stop = leg?.from ?? located.value.find((p) => p.id === props.active)
+  if (!stop) return
+  let center = L.latLng(coords(stop))
+  let zoom = 15.5
+  if (leg) {
+    const bounds = L.latLngBounds(coords(leg.from), coords(leg.to))
+    center = bounds.getCenter()
+    // Frame the crossing, then come back down to street level on arrival.
+    const padding = L.point(155, Math.min(124, map.getSize().y * 0.74))
+    zoom = Math.min(15, map.getBoundsZoom(bounds, false, padding))
+  }
+  if (animate && !playback.reduced) map.flyTo(center, zoom, { duration: 0.34 })
+  else map.setView(center, zoom, { animate: false })
+}
 
 // Leaflet keeps the longitude of the current world copy when crossing 180°.
 function onScreen(point: L.LatLngTuple): L.LatLngTuple {
@@ -313,7 +360,8 @@ function draw() {
       interactive: false,
     }).addTo(pins)
   }
-  if (props.trail) drawRoutes(map, pins, props.trail)
+  if (props.trail) advance = drawRoutes(map, pins, props.trail, props.playback?.leg)
+  if (props.playback) advanceTraveler()
   if (props.cityTrail && map.getZoom() < 10) drawRoutes(map, pins, props.cityTrail)
   const groups: Located[][] = []
   const routeSpacing = { today: 40, frequent: 25, all: 10 }
@@ -498,6 +546,10 @@ onMounted(() => {
   pins = L.layerGroup().addTo(map)
   showPin.value = !props.radiusMeters && !props.moving
   fit()
+  if (props.playback) {
+    followTraveler(false)
+    map.on('move zoom resize', positionTraveler)
+  }
   function localLayers(map: L.Map) {
     if (app.config.sample) {
       const layerMap = map
@@ -579,7 +631,8 @@ onMounted(() => {
     map.invalidateSize({ pan: !!props.trail || props.limitPins })
     fitting = false
     if (!prevSize.equals(map.getSize())) {
-      if (props.trail || props.albumLines || fittedRadius) fit()
+      if (props.playback) followTraveler(false)
+      else if (props.trail || props.albumLines || fittedRadius) fit()
       if (props.limitPins) draw()
     }
     positionBubble()
@@ -597,6 +650,7 @@ watch(
     () => props.albumLines,
     () => props.heat,
     () => props.circle,
+    () => props.playback?.leg,
   ],
   ([, frame, radius, origin], [, oldFrame, oldRadius, oldOrigin]) => {
     const recentered = radius && (origin?.[0] !== oldOrigin?.[0] || origin?.[1] !== oldOrigin?.[1])
@@ -617,6 +671,7 @@ watch(
 watch(
   [() => props.active, () => props.frame, () => props.radiusMeters],
   ([id, frame, radius], [oldId, oldFrame, oldRadius]) => {
+    if (props.playback) return
     // The first result of a viewport refresh must not pull the camera off the user's center.
     if (id === oldId || (props.limitPins && (frame !== oldFrame || radius !== oldRadius))) return
     if (!props.moving || props.followActive) showPin.value = true
@@ -640,6 +695,17 @@ watch(
     draw()
   },
 )
+watch(() => props.playback?.progress, advanceTraveler)
+watch(
+  [() => props.playback?.leg, () => props.active, () => props.playback?.running],
+  ([leg, id, running], [previousLeg, previousId, wasRunning]) => {
+    if (!props.playback || !map) return
+    if (id !== previousId && leg === previousLeg) draw()
+    if (leg !== previousLeg || id !== previousId) followTraveler(!!running || !!wasRunning)
+    else if (running && leg) followTraveler(true)
+    else if (!running && wasRunning) map.stop()
+  },
+)
 onBeforeUnmount(() => {
   controller.abort()
   observer?.disconnect()
@@ -652,6 +718,9 @@ onBeforeUnmount(() => {
   <div class="geo-canvas" :class="{ routes: !!trail, local: localMap, amap }">
     <div v-if="app.config.amap_key" class="amap-base" ref="base" />
     <div ref="root" class="map-body" :aria-label="trail ? '足迹路线图' : '地点地图'" />
+    <div v-if="travelerPosition" class="traveler" :style="{ transform: travelerPosition }">
+      <slot name="traveler" />
+    </div>
     <div v-if="moving" class="aim" aria-hidden="true" />
     <div
       v-if="showPin && selected && selected.author && bubble && !grouped.length"
@@ -749,6 +818,13 @@ onBeforeUnmount(() => {
   position: absolute;
   inset: 0;
   pointer-events: none;
+}
+.traveler {
+  position: absolute;
+  inset: 0 auto auto 0;
+  z-index: 1;
+  pointer-events: none;
+  will-change: transform;
 }
 .amap .map-body {
   background: transparent;

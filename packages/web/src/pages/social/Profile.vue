@@ -265,7 +265,7 @@ function count(n: number) {
                 <Images :size="18" />公开足迹
               </button>
               <button :aria-pressed="tab === 'mates'" @click="tab = 'mates'">
-                <UsersRound :size="19" />正在找搭子
+                <UsersRound :size="19" />正在约饭
               </button>
             </nav>
             <p v-if="error" class="soc-error" role="alert">
@@ -290,7 +290,7 @@ function count(n: number) {
             </template>
             <div v-else class="soc-stack">
               <MateCard v-for="mate in user.mates" :key="mate.id" :entry="mate" />
-              <p v-if="!user.mates.length" class="soc-blank"><UsersRound />暂时没有招募中的搭子帖</p>
+              <p v-if="!user.mates.length" class="soc-blank"><UsersRound />暂时没有进行中的饭约</p>
             </div>
           </section>
         </div>

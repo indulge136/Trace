@@ -215,3 +215,108 @@ def test_reference_permissions_and_own_favorites(make_user):
     assert reader.get(path).status_code == 404
     assert not search(reader)
     assert reader.get(API + "/favorites").json()["items"][0]["target"] is None
+
+
+def test_meal_board_filters_and_separate_created_and_replied_history(make_user):
+    host, guest = make_user("meal_host"), make_user("meal_guest")
+    legacy = create(host, body="晚餐后打游戏", mode="online", topics=[{"name": "游戏"}])
+    walk = create(host, body="午餐后散步", mode="offline")
+    lunch = create(
+        host, body="楼下吃一顿", meal_type="午餐", topics=[{"name": "江西菜"}],
+        preferences=[{"name": "随和不强求聊天"}, {"name": "各付各的"}],
+    )
+    dinner = create(host, body="尝尝新口味", meal_type="晚餐", topics=[{"name": "江西菜"}])
+    flexible = create(host, body="食堂碰头", meal_type="不限餐次", preferences=[{"name": "各付各的"}])
+    assert lunch["mode"] == "offline" and legacy["meal_type"] is None
+    meals = {lunch["id"], dinner["id"], flexible["id"]}
+    history = {legacy["id"], walk["id"]}
+    assert {p["id"] for p in search(guest)} == meals | history
+    assert {p["id"] for p in search(guest, meals_only=True)} == meals
+    assert not search(guest, meals_only=True, mode="online")
+    assert [p["id"] for p in search(guest, meal_type="午餐")] == [lunch["id"]]
+    assert [p["id"] for p in search(guest, meals_only=True, q="晚餐")] == [dinner["id"]]
+    assert [p["id"] for p in search(guest, meal_type="不限餐次")] == [flexible["id"]]
+    filters = dict(meals_only=True, topic_names=["江西菜"], required_preference_names=["各付各的"])
+    results = search(guest, **filters)
+    assert [p["id"] for p in results] == [lunch["id"]]
+    assert {"江西菜", "各付各的"}.issubset(results[0]["match_reasons"])
+    assert not search(guest, meal_type="晚餐", **filters)
+
+    def mine(account, **query):
+        result = account.get(API + "/me/mates", params=query)
+        assert result.is_success
+        return {post["id"] for post in result.json()["items"]}
+
+    assert mine(host) == meals | history
+    assert mine(host, collection="meals") == meals
+    assert mine(host, collection="legacy") == history
+    for post in (legacy, dinner):
+        create(guest, MATES + "/" + post["id"] + "/replies", body="我也来")
+    assert mine(guest, scope="replied", collection="legacy") == {legacy["id"]}
+    assert mine(guest, scope="replied", collection="meals") == {dinner["id"]}
+    assert mine(guest, scope="replied") == {dinner["id"], legacy["id"]}
+
+
+def test_meal_type_edits_are_versioned_and_online_invitations_are_rejected(make_user):
+    host, guest = make_user("diner"), make_user("guest")
+    for mode in ("online", "either"):
+        invalid = {"body": "不见面", "meal_type": "晚餐", "mode": mode}
+        assert host.post(MATES, json=invalid).status_code == 422
+    assert not search(guest)
+    post = create(host, body="早起去过早", meal_type="早餐", mode="offline")
+    path = MATES + "/" + post["id"]
+    match = {"If-Match": str(post["version"])}
+    invalid = {"mode": "online", "meal_type": "夜宵", "body": "改成晚上"}
+    assert host.patch(path, json=invalid, headers=match).status_code == 422
+    assert guest.get(path).json()["meal_type"] == "早餐"
+    changes = {"body": "晚上吃烧烤", "meal_type": "夜宵", "topics": [{"name": "烧烤"}]}
+    updated = host.patch(path, json=changes, headers=match).json()
+    assert updated["meal_type"] == "夜宵" and updated["mode"] == "offline"
+    assert host.patch(path, json={"meal_type": "午餐"}, headers=match).status_code == 412
+    assert host.patch(path, json={"body": "校门口吃烧烤"}).json()["meal_type"] == "夜宵"
+    assert not search(guest, meal_type="早餐")
+    assert search(guest, meal_type="夜宵", topic_names=["烧烤"])[0]["id"] == post["id"]
+
+
+def test_dining_intent_keeps_quiet_preferences_times_and_places_without_hobby_tags(make_user):
+    viewer = make_user("meal_parser")
+    city = create(viewer, API + "/places", name="清水县", kind="city")
+    area = create(viewer, API + "/places", name="河湾街", kind="area", parent_id=city["id"])
+    original = create(viewer, body="旧帖", topics=[{"name": n} for n in ("江西菜", "游戏", "桌游", "慢热", "火锅")])
+
+    def parse(text):
+        return create(viewer, MATES + "/interpret", text=text, dining=True)
+
+    result = parse(
+        "刚搬来清水县，工作日中午十一点半到一点在河湾街吃江西菜不想聊天，"
+        "我是慢热的i人，想找长期饭搭子，饭钱AA吧，偶尔玩游戏和桌游。"
+    )
+    assert result["mode"] == "offline" and result["node"]["id"] == area["id"]
+    assert result["meal_type"] == "午餐" and result["topics"] == [original["topics"][0]]
+    assert {p["name"] for p in result["preferences"]} == {
+        "随和不强求聊天", "各付各的", "刚来到这座城市", "长期饭搭子", "慢热",
+    }
+    assert not result["notices"]
+    assert [w["iso_weekday"] for w in result["windows"]] == [1, 2, 3, 4, 5]
+    assert all(w["start_minute"] == 690 and w["duration_min"] == 90 for w in result["windows"])
+
+    proposal = parse("周五下班去清水县不想吃火锅还是想吃赣菜，只约这一顿，我来带路，想认识新朋友")
+    assert proposal["meal_type"] == "晚餐" and proposal["node"]["id"] == city["id"]
+    assert proposal["topics"] == [{"name": "江西菜"}] and proposal["notices"]
+    assert {p["name"] for p in proposal["preferences"]} == {"只约这一顿", "我来带路", "想认识新朋友"}
+    assert proposal["windows"][0]["start_minute"] == 1080
+    morning = parse("不想一个人吃早饭，周日早晨七点五十到八点半一起吃汤包，不用尬聊")
+    assert morning["meal_type"] == "早餐" and morning["topics"] == [{"name": "汤包"}]
+    assert morning["windows"][0]["start_minute"] == 470 and morning["windows"][0]["duration_min"] == 40
+    assert morning["preferences"] == [{"name": "随和不强求聊天"}]
+    assert not viewer.get(API + "/topics", params={"q": "汤包"}).json()["items"]
+    assert parse("玩桌游或游戏，顺便一起吃顿饭，不吃火锅")["topics"] == []
+    assert parse("周末下午茶想喝拿铁")["topics"] == [{"name": "咖啡"}]
+    assert parse("周五晚上吃宵夜")["meal_type"] == "夜宵"
+    dinner = parse("周一到周五晚上七点一起吃饭，不要求聊天")
+    assert len(dinner["windows"]) == 5 and dinner["windows"][0]["start_minute"] == 19 * 60
+    assert dinner["preferences"] == [{"name": "随和不强求聊天"}]
+    assert parse("线上约饭")["notices"]
+    legacy = create(viewer, MATES + "/interpret", text="线上一起玩游戏")
+    assert "meal_type" not in legacy and legacy["mode"] == "online"
+    assert legacy["topics"] == [original["topics"][1]]

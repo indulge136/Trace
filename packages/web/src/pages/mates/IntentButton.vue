@@ -7,7 +7,7 @@ import { useApp } from '@/store'
 import { localZone, modeLabel, windowLabel } from './mates'
 import type { ParsedIntent } from './mates'
 
-const props = defineProps<{ text: string; editor?: boolean }>()
+const props = defineProps<{ text: string; editor?: boolean; legacy?: boolean }>()
 const emit = defineEmits<{ apply: [suggestion: ParsedIntent, text: string] }>()
 const app = useApp()
 const open = ref(false)
@@ -17,7 +17,15 @@ const result = ref<ParsedIntent>()
 const error = ref('')
 const found = computed(() => {
   const r = result.value
-  return Boolean(r && (r.mode || r.node || r.windows.length || r.topics.length))
+  return Boolean(
+    r &&
+    ((props.legacy && r.mode) ||
+      r.node ||
+      r.meal_type ||
+      r.preferences?.length ||
+      r.windows.length ||
+      r.topics.length),
+  )
 })
 
 async function parse() {
@@ -28,6 +36,7 @@ async function parse() {
   try {
     const data = await post<ParsedIntent>('/mates/interpret', {
       text: original,
+      dining: !props.legacy,
       timezone: app.me?.timezone || localZone,
     })
     if (original === input.value) result.value = data
@@ -67,12 +76,14 @@ function confirm() {
         maxlength="3000"
         rows="3"
         aria-label="描述你的想法"
-        placeholder="如：周三晚上在江边一起跑步"
+        :placeholder="legacy ? '写下地点、时间和想做的事' : '比如周三中午想吃火锅，刚来武汉，不强求聊天'"
       />
       <p class="error" v-if="error" role="alert">{{ error }}</p>
       <template v-if="result">
         <div class="row wrap" v-if="found">
-          <span v-if="result.mode" class="pill">{{ modeLabel[result.mode] }}</span>
+          <span v-if="legacy && result.mode" class="pill">{{ modeLabel[result.mode] }}</span>
+          <span v-if="result.meal_type" class="pill">{{ result.meal_type }}</span>
+          <span v-for="style in result.preferences" :key="style.name" class="pill">{{ style.name }}</span>
           <span v-if="result.node" class="pill">{{ result.node.name }}</span>
           <span class="pill" v-for="t in result.topics" :key="t.name"># {{ t.name }}</span>
           <span class="pill" v-for="w in result.windows" :key="windowLabel(w)">{{ windowLabel(w) }}</span>

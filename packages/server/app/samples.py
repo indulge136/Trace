@@ -23,7 +23,7 @@ from app.modules.social.accounts import password_hash
 from app.modules.social.models import Conversation, Group, GroupMember, Message
 from app.modules.social.relationships import friend_list, pair_key
 from app.sample_community import (
-    CHATS, GROUPS, INQUIRIES, INVITATIONS, JOURNALS, NEARBY_ENTRIES, PROFILES, SHARED_TRAILS, TRAILS,
+    CHATS, GROUPS, INQUIRIES, INVITATIONS, JOURNALS, MEALS, NEARBY_ENTRIES, PROFILES, SHARED_TRAILS, TRAILS,
     Entry, NearbyEntry, Profile,
 )
 from app.sample_sites import SITES
@@ -336,6 +336,7 @@ def _seed_original(db: Session) -> None:
         ]
         post = MatePost(
             author_id=people[index].id,
+            meal_type="午餐" if "饭搭子" in tags else None,
             title=title,
             body=body,
             mode=mode,
@@ -994,6 +995,76 @@ def _seed_life(db: Session, instant: datetime) -> None:
     db.flush()
 
 
+def _meal_times(plan, instant):
+    if not plan.start:
+        return []
+    zone = ZoneInfo("Asia/Shanghai")
+    minutes = 50 if plan.meal == "早餐" else 90
+    if plan.days:
+        return [dict(kind="weekly", iso_weekday=weekday, start_minute=plan.start,
+                     duration_min=minutes, timezone=zone.key) for weekday in plan.days]
+    local = instant.astimezone(zone)
+    start = datetime.combine(local.date(), time.min, zone) + timedelta(minutes=plan.start)
+    if start <= local + timedelta(hours=1):
+        start += timedelta(days=1)
+    return [dict(kind="once", start_at=start.isoformat(),
+                 end_at=(start + timedelta(minutes=minutes)).isoformat(), timezone=zone.key)]
+
+
+def _seed_meals(db: Session, instant: datetime):
+    if not demo_available(db):
+        return
+    # Recognize sample authors by their original invitation as well as their handle.
+    # Imported posts keep their own stable identities across restarts and edits.
+    expected = {i.body: i.author for i in INVITATIONS}
+    authors = {DEMO_HANDLE: DEMO_ID}
+    rows = db.execute(
+        select(MatePost.body, User.handle, User.id).join(User, User.id == MatePost.author_id)
+        .where(MatePost.body.in_(expected), User.status == "active", User.role == "user")
+    )
+    for body, handle, user_id in rows:
+        name = expected[body]
+        if name != DEMO_HANDLE and re.fullmatch(rf"{name}(?:_[0-9]+)?", handle):
+            authors[name] = user_id
+    venues = dict(db.execute(select(Place.name, Place.id).where(
+        Place.name.in_([m.place for m in MEALS if m.place]), Place.owner_id.is_(None),
+        Place.scope == "public", Place.status == "active",
+    )).all())
+    canteen = db.scalar(select(Place.id).where(
+        Place.parent_id == CAMPUS_ID, Place.name.contains("食堂"),
+        Place.scope == "public", Place.status == "active", Place.owner_id.is_(None),
+    ).order_by(Place.id))
+    campus = canteen or db.scalar(select(Place.id).filter_by(
+        id=CAMPUS_ID, scope="public", status="active", owner_id=None,
+    ))
+    if campus:
+        venues["校园"] = campus
+    invitations = {
+        str(uuid5(NAMESPACE_URL, "https://github.com/indulge136/Trace#meal-" + plan.handle)): plan
+        for plan in MEALS
+    }
+    existing = set(db.scalars(select(MatePost.id).where(MatePost.id.in_(invitations))))
+    for index, (key, plan) in enumerate(invitations.items()):
+        if key in existing or plan.handle not in authors:
+            continue
+        if plan.place and plan.place not in venues:
+            continue
+        created = instant - timedelta(minutes=10 + index * 7)
+        post = MatePost(
+            id=key, author_id=authors[plan.handle], mode="offline", meal_type=plan.meal,
+            node_id=venues.get(plan.place), title=plan.title, body=plan.note, created_at=created,
+            topics=resolve_topics(db, [plan.cuisine]), preferences=resolve_topics(db, plan.preferences),
+            windows=_meal_times(plan, instant), people_min=2, people_max=2,
+        )
+        db.add(post)
+        db.flush()
+        if plan.handle == DEMO_HANDLE and "soupcat" in authors:
+            db.add(MateReply(post_id=key, author_id=authors["soupcat"], body="我周六可以，门口见？"))
+        if plan.handle == "after_rain":
+            db.add(MateReply(post_id=key, author_id=DEMO_ID, body="我在附近，周三中午有空。"))
+    db.flush()
+
+
 def _discussions(db, people, places, topics, instant, rng):
     others = [user for user in people.values() if user.id != DEMO_ID]
     for index, invitation in enumerate(INVITATIONS):
@@ -1001,6 +1072,8 @@ def _discussions(db, people, places, topics, instant, rng):
         created = instant - timedelta(hours=index + 1)
         post = MatePost(
             author_id=author.id, title=invitation.title, body=invitation.body,
+            meal_type=next((t for t in invitation.topics if t in ("午餐", "早餐")), "不限餐次")
+            if "饭搭子" in invitation.topics else None,
             mode=invitation.mode, created_at=created, topics=[topics[name] for name in invitation.topics],
         )
         db.add(post)
@@ -1044,6 +1117,7 @@ def populate(db: Session) -> None:
         _seed_campus(db, instant)
         _seed_campus_moments(db, instant)
         _seed_life(db, instant)
+        _seed_meals(db, instant)
         return
     if not db.scalar(select(User.id).limit(1)) and not db.scalar(select(Place.id).limit(1)):
         _seed_original(db)
@@ -1082,3 +1156,4 @@ def populate(db: Session) -> None:
     _seed_campus(db, instant)
     _seed_campus_moments(db, instant)
     _seed_life(db, instant)
+    _seed_meals(db, instant)

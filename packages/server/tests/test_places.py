@@ -512,7 +512,11 @@ def test_sample_data_is_optional_and_reusable(client, make_user, monkeypatch):
     questions = client.get(API + "/questions?limit=100").json()["items"]
     assert len(questions) == 18
     assert sum(item["answer_count"] for item in questions) == 10
-    assert len(create(client, "/mates/search", limit=100)["items"]) == 30
+    assert len(create(client, "/mates/search", limit=100)["items"]) == 44
+    meals = create(client, "/mates/search", meals_only=True, limit=100)["items"]
+    assert len(meals) == 18
+    assert all(m["meal_type"] and m["mode"] == "offline" for m in meals)
+    assert any(m["node"] and m["windows"] and m["preferences"] for m in meals)
     assert len(create(client, "/mates/search", q="江西菜")["items"]) >= 2
     member = make_user("new_member")
     create(member, "/questions/" + questions[0]["id"] + "/answers", body="我的体验")

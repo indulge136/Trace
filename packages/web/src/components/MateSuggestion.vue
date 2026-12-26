@@ -1,11 +1,16 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { ChevronRight, UsersRound } from 'lucide-vue-next'
+import { ChevronRight, Soup } from 'lucide-vue-next'
 import { suggestedInterest } from '@/pages/mates/interest'
 import type { FeedRecord, Place } from '@/types'
 
 const props = defineProps<{ record?: FeedRecord; place?: Place; records?: FeedRecord[] }>()
 const topic = computed(() => suggestedInterest(props.record, props.place, props.records))
+const verb = computed(() => {
+  if (/^(咖啡|奶茶|果茶|果汁|精酿)$/.test(topic.value)) return '爱喝'
+  if (topic.value === '烘焙') return '喜欢'
+  return '爱吃'
+})
 </script>
 
 <template>
@@ -14,10 +19,10 @@ const topic = computed(() => suggestedInterest(props.record, props.place, props.
     class="suggestion"
     :to="{ path: '/mates', query: { q: topic }, state: { suggestedTopic: topic } }"
   >
-    <UsersRound :size="16" aria-hidden="true" />
+    <Soup :size="16" aria-hidden="true" />
     <span
-      >去找同样对<b>{{ topic }}</b
-      >感兴趣的搭子</span
+      >找同样{{ verb }}<b>{{ topic }}</b
+      >的饭搭子</span
     >
     <ChevronRight :size="15" aria-hidden="true" />
   </RouterLink>
@@ -29,7 +34,7 @@ const topic = computed(() => suggestedInterest(props.record, props.place, props.
   align-items: center;
   gap: 6px;
   justify-self: start;
-  min-height: 38px;
+  min-height: 44px;
   min-width: 0;
   font-size: 13px;
   color: var(--muted);

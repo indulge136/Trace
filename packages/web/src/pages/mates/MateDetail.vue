@@ -35,7 +35,9 @@ const editorTitle = computed(() =>
     : parent.value
       ? '回复 ' +
         (entry.value?.can_manage ? parent.value.author.display_name : entry.value?.author.display_name)
-      : '回应搭子帖',
+      : entry.value?.meal_type
+        ? '公开回应饭约'
+        : '回应搭子帖',
 )
 let key = requestKey()
 let lastPayload = ''
@@ -133,9 +135,9 @@ async function manage(action: 'paused' | 'closed' | 'open' | 'delete', reply?: R
     ? reply.root_id
       ? '删除这条回复？'
       : '删除这条回应及下面的整段讨论？'
-    : '删除这条搭子帖和全部公开讨论？'
+    : '删除这条邀请和全部公开讨论？'
   if (removing && !(await app.confirm(prompt))) return
-  if (action === 'closed' && !(await app.confirm('结束招募后不再接受公开回复。之后仍可重新开启。'))) return
+  if (action === 'closed' && !(await app.confirm('结束后将关闭公开回应，之后可以重新开启。'))) return
   busy.value = true
   try {
     await api(reply ? '/mate-replies/' + reply.id : removing ? path : path + '/status', {
@@ -143,7 +145,8 @@ async function manage(action: 'paused' | 'closed' | 'open' | 'delete', reply?: R
       headers: { 'If-Match': String(reply?.version ?? entry.value.version) },
       body: removing ? undefined : JSON.stringify({ status: action }),
     })
-    if (removing && !reply) await router.replace('/me/mates')
+    if (removing && !reply)
+      await router.replace(entry.value.meal_type ? '/me/mates' : '/me/mates?collection=legacy')
     else await load()
   } catch (e) {
     app.toast((e as Error).message, 'error')
@@ -182,7 +185,7 @@ onBeforeUnmount(() => {
         <div v-if="entry.can_manage" class="row wrap tools">
           <RouterLink class="btn sm" :to="path + '/edit'"><PencilLine :size="16" />编辑</RouterLink>
           <button class="btn sm" v-if="entry.status === 'open'" :disabled="busy" @click="manage('paused')">
-            <Pause :size="16" />暂停招募
+            <Pause :size="16" />{{ entry.meal_type ? '暂停饭约' : '暂停招募' }}
           </button>
           <button
             class="btn sm"
@@ -190,10 +193,11 @@ onBeforeUnmount(() => {
             :disabled="busy"
             @click="manage('open')"
           >
-            <Play :size="16" />{{ entry.status === 'paused' ? '恢复招募' : '重新招募' }}
+            <Play :size="16" />{{ entry.status === 'paused' ? '恢复' : '重新开启'
+            }}{{ entry.meal_type ? '饭约' : '招募' }}
           </button>
           <button class="btn sm" v-if="continuing" :disabled="busy" @click="manage('closed')">
-            <Square :size="15" />结束招募
+            <Square :size="15" />{{ entry.meal_type ? '结束饭约' : '结束招募' }}
           </button>
           <button class="icon-btn remove" :disabled="busy" aria-label="删除帖子" @click="manage('delete')">
             <Trash2 :size="17" />
@@ -201,13 +205,13 @@ onBeforeUnmount(() => {
         </div>
         <div v-else class="between tools wrap">
           <div class="row">
-            <ContactButton :user="entry.author" :post-id="entry.id" /><ReportButton
+            <ContactButton :meal="!!entry.meal_type" :user="entry.author" :post-id="entry.id" /><ReportButton
               kind="mate"
               :id="entry.id"
             />
           </div>
           <button class="btn primary" v-if="entry.status === 'open' && !entry.my_root_id" @click="compose()">
-            <MessageCircle :size="17" />我也想参加
+            <MessageCircle :size="17" />{{ entry.meal_type ? '想一起吃' : '我也想参加' }}
           </button>
         </div>
       </MateCard>
@@ -249,6 +253,7 @@ onBeforeUnmount(() => {
             </div>
             <div v-else class="row">
               <ContactButton
+                :meal="!!entry.meal_type"
                 v-if="!line.root_id && entry.can_manage"
                 :user="line.author"
                 :post-id="entry.id"
@@ -285,6 +290,17 @@ onBeforeUnmount(() => {
               # {{ t.name }}
             </button>
           </div>
+          <div v-if="entry.meal_type && !editing && !parent" class="row wrap starters">
+            <button
+              type="button"
+              v-for="line in ['这顿饭可以算我一个吗？', '我在附近，时间好商量。', '我比较慢热，安静吃也好。']"
+              :key="line"
+              class="chip"
+              @click="comment = line"
+            >
+              {{ line }}
+            </button>
+          </div>
           <textarea
             v-model="comment"
             rows="4"
@@ -318,6 +334,15 @@ onBeforeUnmount(() => {
   padding-top: 16px;
   margin-top: 18px;
   gap: 9px;
+}
+@media (max-width: 359px) {
+  .tools.between > .row {
+    gap: 2px;
+  }
+  .tools.between > .btn {
+    padding-inline: 10px;
+    gap: 4px;
+  }
 }
 .remove {
   color: var(--danger);

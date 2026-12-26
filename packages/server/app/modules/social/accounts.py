@@ -3,6 +3,7 @@ import os
 import re
 from datetime import timedelta
 from tempfile import SpooledTemporaryFile
+from typing import Annotated, Literal
 from zipfile import ZIP_DEFLATED, ZipFile
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -10,7 +11,7 @@ from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError
 from fastapi import APIRouter, Request, Response
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StringConstraints, model_validator
 from sqlalchemy import delete, func, or_, select, update
 
 from app.core import (
@@ -61,6 +62,34 @@ class Credentials(BaseModel):
     display_name: str | None = Field(None, max_length=30)
 
 
+class QuickRecordSettings(BaseModel):
+    shown: list[Literal[
+        "text", "photo", "voice", "location", "time", "topics", "review", "audience", "shortcuts", "drafts"
+    ]] = Field(max_length=10)
+    photo_limit: Literal[1, 3, 9]
+    visibility: Literal["private", "selected", "public"]
+    share_duration: Literal["30m", "2h", "tonight", "24h"] | None
+    show_location: bool
+    review: bool
+    topics: list[Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)]] = Field(
+        max_length=20
+    )
+
+    @model_validator(mode="after")
+    def validate_editor(self):
+        fields = set(self.shown)
+        content = fields & {"text", "photo", "voice"}
+        if len(fields) != len(self.shown) or (not content and "location" not in fields):
+            raise ValueError("请至少保留文字、照片、语音或地点中的一项")
+        if "review" in fields and (not content or "location" not in fields):
+            raise ValueError("探店需要地点和至少一种内容")
+        if self.visibility != "private" and "audience" not in fields:
+            raise ValueError("分享给他人时必须显示可见范围")
+        if (self.topics and "topics" not in fields) or (self.review and "review" not in fields):
+            raise ValueError("默认主题和探店信息需在编辑时展示")
+        return self
+
+
 class Preferences(BaseModel):
     allow_stranger_contact: bool = True
     personalization: bool = False
@@ -69,6 +98,7 @@ class Preferences(BaseModel):
     default_recipient_ids: list[str] = Field(default_factory=list)
     muted: list[str] = Field(default_factory=list)
     home_node_id: str | None = None
+    quick_record: QuickRecordSettings | None = None
 
 
 class ProfileInput(BaseModel):
@@ -104,6 +134,14 @@ def verify_password(user, password):
     fail(401, "用户号或密码有误", "INVALID_PASSWORD")
 
 
+def profile_settings(settings):
+    # Earlier quick-record presets could hide the location-sharing switch while leaving it on.
+    quick = settings.get("quick_record")
+    if quick and quick.get("show_location") and not {"location", "audience"}.issubset(quick.get("shown", [])):
+        return {**settings, "quick_record": {**quick, "show_location": False}}
+    return settings
+
+
 def me_dict(db, actor):
     from .messaging import unread_total
     from app.modules.visits.models import Task
@@ -112,7 +150,7 @@ def me_dict(db, actor):
         **public_user(actor),
         "role": actor.role,
         "timezone": actor.timezone,
-        "settings": {**Preferences().model_dump(), **actor.settings},
+        "settings": {**Preferences().model_dump(), **profile_settings(actor.settings)},
         "interests": actor.interests,
         "version": actor.version,
         "unread_count": unread_total(db, actor),
@@ -211,7 +249,7 @@ def update_profile(payload: ProfileInput, request: Request, db: DB, actor: Actor
             from app.core import get_place
 
             get_place(db, prefs["home_node_id"], actor)
-        actor.settings = {**actor.settings, **prefs}
+        actor.settings = profile_settings({**actor.settings, **prefs})
     db.flush()
     return me_dict(db, actor)
 

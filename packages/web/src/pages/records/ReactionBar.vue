@@ -32,7 +32,7 @@ async function reply(kind: string) {
 </script>
 
 <template>
-  <div class="replies" :class="{ compact }" role="group" aria-label="回应亲友足迹">
+  <div class="replies" :class="{ compact }" role="group" aria-label="回应好友足迹">
     <button
       v-for="(name, kind) in reactions"
       :key="kind"

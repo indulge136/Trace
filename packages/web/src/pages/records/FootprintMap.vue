@@ -309,7 +309,7 @@ onBeforeUnmount(() => {
       />
     </div>
     <RouterLink v-else-if="selected?.reactions?.length" :to="'/records/' + selected.id" class="feedback">
-      亲友回应 ·
+      好友回应 ·
       {{ [...new Set(selected.reactions.map((name) => reactions[name]))].join('、')
       }}<ChevronRight :size="15" />
     </RouterLink>

@@ -155,7 +155,7 @@ onBeforeUnmount(() => {
 <template>
   <section class="page timeline">
     <header class="page-title">
-      <h1>{{ mine ? '我的足迹' : '亲友动态' }}</h1>
+      <h1>{{ mine ? '我的足迹' : '好友动态' }}</h1>
       <div class="row wrap shortcuts">
         <RouterLink v-if="!mine" class="btn sm atlas-link" to="/me/atlas"
           ><BookHeart :size="17" />我们的地图册</RouterLink

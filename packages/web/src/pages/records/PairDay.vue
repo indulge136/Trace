@@ -8,12 +8,13 @@ import {
   ChevronRight,
   CirclePause,
   CirclePlay,
+  RotateCcw,
   SkipBack,
   SkipForward,
   UsersRound,
 } from 'lucide-vue-next'
 import type { components } from '../../../../contracts/schema'
-import { api, post, ApiError } from '@/api/client'
+import { api, post, ApiError, serverNow } from '@/api/client'
 import { useApp } from '@/store'
 import { localInput } from '@/time'
 import { reactions } from './shared'
@@ -30,36 +31,79 @@ const uid = String(route.params.id)
 const replay = ref<PairDay>()
 const cursor = ref(0)
 const active = computed(() => replay.value?.moments[cursor.value])
-const clock = computed(() => active.value?.occurred_at.slice(11, 16))
 const max = computed(() => Math.max(0, (replay.value?.moments.length ?? 0) - 1))
 const playing = ref(false)
+const motion = window.matchMedia('(prefers-reduced-motion: reduce)')
+const reduced = ref(motion.matches)
 const saving = ref(false)
 const error = ref('')
-const today = () => localInput(new Date(), me.timezone).slice(0, 10)
+const today = () => localInput(new Date(serverNow()), me.timezone).slice(0, 10)
+// Give every stop some reading time, even if two records have identical timestamps.
+// One playhead drives the clock, range input, both routes and their little hikers.
+const dwell = 760
+const travel = 1540
+const elapsed = ref(0)
+const progress = computed(() => Math.max(0, (elapsed.value - dwell) / travel))
+const playhead = computed(() => cursor.value + progress.value)
+const instant = computed(() => {
+  if (!active.value) return 0
+  const from = Date.parse(active.value.occurred_at)
+  const next = replay.value?.moments[cursor.value + 1]
+  return next ? from + (Date.parse(next.occurred_at) - from) * progress.value : from
+})
+const formatter = new Intl.DateTimeFormat('zh-CN', {
+  timeZone: me.timezone,
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+})
+const clock = computed(() => formatter.format(instant.value))
+const percent = computed(() => (max.value ? (playhead.value / max.value) * 100 + '%' : '0%'))
+let singleStep = false
 let playback = 0
+let started = 0
 let poll = 0
 let request: AbortController | undefined
 
 function pause() {
-  clearInterval(playback)
+  cancelAnimationFrame(playback)
   playing.value = false
 }
-function seek(index: number) {
+function seek(position: number) {
   pause()
-  if (index >= 0 && index <= max.value) cursor.value = index
+  const value = Math.min(max.value, Math.max(0, position))
+  cursor.value = Math.floor(value)
+  const portion = value - cursor.value
+  elapsed.value = portion ? dwell + portion * travel : 0
 }
 function jump(id: string) {
   seek(replay.value?.moments.findIndex((item) => item.id === id) ?? -1)
 }
-function play() {
-  if (playing.value) return pause()
-  if (!max.value) return
-  if (cursor.value === max.value) cursor.value = 0
+function tick(now: number) {
+  if (!playing.value || document.hidden) return pause()
+  const passed = Math.max(0, now - started)
+  if (passed >= dwell + travel) {
+    elapsed.value = 0
+    cursor.value = Math.min(cursor.value + 1, max.value)
+    if (singleStep || cursor.value === max.value) return pause()
+    started = now
+  } else elapsed.value = passed
+  playback = requestAnimationFrame(tick)
+}
+function start(step = false) {
+  pause()
+  if (cursor.value === max.value) seek(0)
+  singleStep = step
+  if (step) elapsed.value = Math.max(dwell, elapsed.value)
+  started = performance.now() - elapsed.value
   playing.value = true
-  playback = window.setInterval(() => {
-    if (cursor.value < max.value) cursor.value++
-    if (cursor.value === max.value) pause()
-  }, 2450)
+  playback = requestAnimationFrame(tick)
+}
+function stepBack() {
+  seek(progress.value ? cursor.value : cursor.value - 1)
+}
+function motionChanged() {
+  reduced.value = motion.matches
 }
 function choose(date: string | null) {
   if (!date) return
@@ -89,8 +133,11 @@ async function load(quiet = false) {
     if (quiet && JSON.stringify(data) === JSON.stringify(replay.value)) return
     const selected = quiet ? active.value?.id : route.query.moment
     const index = data.moments.findIndex((m) => m.id === selected)
+    const nextId = replay.value?.moments[cursor.value + 1]?.id
+    const keepPosition = quiet && index >= 0 && nextId === data.moments[index + 1]?.id
     replay.value = data
-    cursor.value = index < 0 ? max.value : index
+    if (keepPosition) cursor.value = index
+    else seek(index < 0 ? 0 : index)
   } catch (e) {
     if (controller.signal.aborted) return
     pause()
@@ -134,18 +181,16 @@ useExpiry(
     void load()
   },
 )
-watch(
-  () => route.query.date,
-  () => load(),
-  { immediate: true },
-)
+watch([() => route.query.date, () => route.query.moment], () => load(), { immediate: true })
 onMounted(() => {
+  motion.addEventListener('change', motionChanged)
   poll = window.setInterval(refresh, 20000)
   window.addEventListener('focus', refresh)
   document.addEventListener('visibilitychange', refresh)
 })
 onBeforeUnmount(() => {
   pause()
+  motion.removeEventListener('change', motionChanged)
   request?.abort()
   clearInterval(poll)
   window.removeEventListener('focus', refresh)
@@ -159,7 +204,7 @@ onBeforeUnmount(() => {
       <button type="button" class="icon-btn" aria-label="返回" @click="back">
         <ArrowLeft />
       </button>
-      <h1>两个人的今天</h1>
+      <h1>两人回看</h1>
     </header>
     <div class="card empty" v-if="error" role="alert">
       {{ error }}
@@ -205,28 +250,46 @@ onBeforeUnmount(() => {
             ><BookHeart :size="18" />共建地图册</RouterLink
           >
         </div>
-        <div v-if="active" class="play-controls">
-          <button class="play" :disabled="!max" :aria-label="playing ? '暂停回看' : '播放回看'" @click="play">
-            <component :is="playing ? CirclePause : CirclePlay" :size="22" />
-          </button>
-          <time :datetime="active.occurred_at">{{ clock }}</time>
-          <input
+        <div v-if="active" class="play-controls" :class="{ running: playing }">
+          <button
             v-if="max"
-            type="range"
-            aria-label="双人时间轴"
-            :aria-valuetext="clock"
-            min="0"
-            :max="max"
-            :value="cursor"
-            @input="seek(($event.target as HTMLInputElement).valueAsNumber)"
-          />
-          <small v-else class="grow muted">1 条分享</small>
-          <button aria-label="上一条分享" :disabled="!cursor" @click="seek(cursor - 1)">
-            <SkipBack :size="18" />
+            type="button"
+            class="play"
+            :aria-label="playing ? '暂停回看' : '播放回看'"
+            :title="playing ? '暂停回看' : cursor === max ? '从头回看' : '播放回看'"
+            @click="playing ? pause() : start()"
+          >
+            <component :is="playing ? CirclePause : cursor === max ? RotateCcw : CirclePlay" :size="24" />
           </button>
-          <button aria-label="下一条分享" :disabled="cursor === max" @click="seek(cursor + 1)">
-            <SkipForward :size="18" />
-          </button>
+          <time :datetime="new Date(instant).toISOString()">{{ clock }}</time>
+          <template v-if="max">
+            <div class="timeline" :style="{ '--played': percent }">
+              <input
+                type="range"
+                aria-label="双人时间轴"
+                :aria-valuetext="clock + '，第 ' + (cursor + 1) + ' 条，共 ' + (max + 1) + ' 条'"
+                min="0"
+                :max="max"
+                step="any"
+                :value="playhead"
+                @pointerdown="pause"
+                @input="seek(($event.target as HTMLInputElement).valueAsNumber)"
+                @change="seek(Math.round(($event.target as HTMLInputElement).valueAsNumber))"
+                @keydown.left.prevent="stepBack"
+                @keydown.right.prevent="seek(cursor + 1)"
+              />
+              <div class="ticks" aria-hidden="true" v-if="max <= 16">
+                <i v-for="n in max + 1" :key="n" :class="{ reached: n <= cursor + 1 }" />
+              </div>
+            </div>
+            <button aria-label="上一条分享" :disabled="!playhead" @click="stepBack">
+              <SkipBack :size="18" />
+            </button>
+            <button aria-label="下一条分享" :disabled="cursor === max" @click="start(true)">
+              <SkipForward :size="18" />
+            </button>
+          </template>
+          <small v-else class="grow muted">这一天有 1 条分享</small>
         </div>
       </section>
       <div v-if="active" class="split" :key="replay.day">
@@ -237,6 +300,11 @@ onBeforeUnmount(() => {
           :own="user.id === me.id"
           :day="replay"
           :index="cursor"
+          :instant="instant"
+          :progress="progress"
+          :playing="playing"
+          :paused="!playing && elapsed > 0"
+          :reduced="reduced"
           :saving="saving"
           @select="jump"
           @pause="pause"
@@ -328,6 +396,17 @@ onBeforeUnmount(() => {
   background: var(--brand);
   color: var(--surface);
   border-radius: 50%;
+  box-shadow: 0 3px 10px #11834c24;
+  transition:
+    transform 0.16s,
+    box-shadow 0.18s;
+}
+.play-controls.running .play {
+  background: var(--brand-strong);
+  box-shadow: 0 0 0 4px var(--soft);
+}
+.play-controls .play:active {
+  transform: scale(0.94);
 }
 .play-controls time {
   font-size: 18px;
@@ -337,13 +416,71 @@ onBeforeUnmount(() => {
   min-width: 58px;
   text-align: center;
 }
-.play-controls input {
-  accent-color: var(--brand);
+.timeline {
+  position: relative;
   min-width: 0;
+  height: 44px;
   flex: 1;
-  min-height: 44px;
+  margin-inline: 6px;
+}
+.timeline::before,
+.ticks {
+  position: absolute;
+  inset: 19px 8px;
+  pointer-events: none;
+}
+.timeline::before {
+  content: '';
+  border-radius: 5px;
+  background: linear-gradient(90deg, var(--leaf) var(--played), var(--line) var(--played));
+}
+.ticks {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.ticks i {
+  width: 4px;
+  height: 4px;
+  margin-inline: -2px;
+  border-radius: 100%;
+  background: #94afa1;
+}
+.ticks .reached {
+  background: var(--surface);
+}
+.play-controls input {
+  position: relative;
+  display: block;
+  z-index: 1;
+  appearance: none;
+  background: transparent;
+  width: 100%;
+  height: 44px;
   cursor: pointer;
   margin: 0;
+  padding: 0;
+  touch-action: pan-y;
+}
+.play-controls input::-webkit-slider-thumb {
+  appearance: none;
+  width: 17px;
+  height: 17px;
+  background: var(--brand);
+  border: 2px solid white;
+  border-radius: 50%;
+  box-shadow: 0 1px 5px #142e2342;
+}
+.play-controls input::-moz-range-thumb {
+  width: 13px;
+  height: 13px;
+  border: 2px solid white;
+  background: var(--brand);
+  box-shadow: 0 1px 5px #142e2342;
+}
+.play-controls input:focus:not(:focus-visible) {
+  box-shadow: none;
+  outline: 0;
 }
 .split {
   display: grid;

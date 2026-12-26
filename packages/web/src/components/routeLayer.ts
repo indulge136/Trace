@@ -28,9 +28,11 @@ function path(attributes: Record<string, string | number>) {
   return element
 }
 
-export function drawRoutes(map: L.Map, layer: L.LayerGroup, trail: Trail) {
-  if (!trail.legs.length) return
+export function drawRoutes(map: L.Map, layer: L.LayerGroup, trail: Trail, incoming?: Leg) {
+  if (!trail.legs.length && !incoming) return
+  let extend: ((progress: number) => L.LatLng) | undefined
   const positions = new Map(trail.stops.map((stop) => [stop.place_id, map.project([stop.lat, stop.lon])]))
+  if (incoming) positions.set(incoming.to.place_id, map.project([incoming.to.lat, incoming.to.lon]))
   const box = L.bounds([...positions.values()])
   const origin = box.getTopLeft().subtract([52, 52])
   const corner = box.getBottomRight().add([52, 52])
@@ -43,7 +45,7 @@ export function drawRoutes(map: L.Map, layer: L.LayerGroup, trail: Trail) {
   const arrows = document.createElementNS(svgNS, 'g')
   const all = trail.mode === 'all'
   let previousTip: L.Point | undefined
-  for (const leg of trail.legs) {
+  for (const leg of incoming ? [...trail.legs, incoming] : trail.legs) {
     const start = positions.get(leg.from.place_id)!.subtract(origin)
     const end = positions.get(leg.to.place_id)!.subtract(origin)
     const delta = end.subtract(start)
@@ -65,26 +67,25 @@ export function drawRoutes(map: L.Map, layer: L.LayerGroup, trail: Trail) {
     const control = middle.add(offset.multiplyBy(2))
     const curve = `M${start.x},${start.y} Q${control.x},${control.y} ${end.x},${end.y}`
     // A light casing keeps the direction legible over roads. Multi-day traces stay fine.
-    if (!all)
-      svg.append(
-        path({
+    const casing = all
+      ? null
+      : path({
           d: curve,
           fill: 'none',
           stroke: '#fff',
           'stroke-width': leg.width + 3,
           opacity: 0.85,
-        }),
-      )
-    svg.append(
-      path({
-        class: 'route-line',
-        d: curve,
-        fill: 'none',
-        stroke: leg.color,
-        'stroke-width': leg.width,
-        opacity: all ? 0.94 : 1,
-      }),
-    )
+        })
+    if (casing) svg.append(casing)
+    const line = path({
+      class: 'route-line',
+      d: curve,
+      fill: 'none',
+      stroke: leg.color,
+      'stroke-width': leg.width,
+      opacity: all ? 0.94 : 1,
+    })
+    svg.append(line)
     // The tangent of a quadratic Bézier at t=1/2 is parallel to its endpoint chord.
     const tip = middle.add(offset)
     previousTip = tip
@@ -100,9 +101,27 @@ export function drawRoutes(map: L.Map, layer: L.LayerGroup, trail: Trail) {
       transform: `translate(${tip.x} ${tip.y}) rotate(${degrees}) scale(${scale})`,
     })
     arrows.append(arrow)
+    if (leg === incoming) {
+      const zoom = map.getZoom()
+      line.classList.add('extending')
+      // Split the same projected quadratic at t. The path and the walker's feet always
+      // share the tip, even while the camera zooms or changes its projection.
+      extend = (t) => {
+        const left = start.multiplyBy(1 - t).add(control.multiplyBy(t))
+        const right = control.multiplyBy(1 - t).add(end.multiplyBy(t))
+        const head = left.multiplyBy(1 - t).add(right.multiplyBy(t))
+        const part = `M${start.x},${start.y} Q${left.x},${left.y} ${head.x},${head.y}`
+        line.setAttribute('d', part)
+        casing?.setAttribute('d', part)
+        arrow.style.display = t < 0.6 ? 'none' : ''
+        return map.unproject(origin.add(head), zoom)
+      }
+      extend(0)
+    }
   }
   svg.append(arrows)
   L.svgOverlay(svg, L.latLngBounds(map.unproject(origin), map.unproject(corner))).addTo(layer)
+  return extend
 }
 
 export function stopIcon(

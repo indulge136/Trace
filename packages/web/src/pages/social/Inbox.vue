@@ -216,7 +216,7 @@ onUnmounted(() => {
       <div v-if="!chats.length" class="soc-blank">
         <MessagesSquare />
         <p>双方同意联系后，就能在这里聊天。</p>
-        <RouterLink class="soc-btn" to="/mates">去找搭子</RouterLink>
+        <RouterLink class="soc-btn" to="/mates">去找饭搭子</RouterLink>
       </div>
       <RouterLink v-for="chat in chats" :key="chat.id" class="soc-row" :to="'/conversations/' + chat.id">
         <Avatar :user="chat.user" :size="46" />

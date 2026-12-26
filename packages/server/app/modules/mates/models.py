@@ -46,6 +46,7 @@ class MatePost(Entity, Base):
     title: Mapped[str | None] = mapped_column(String(120))
     body: Mapped[str] = mapped_column(Text)
     mode: Mapped[str] = mapped_column(default="either")
+    meal_type: Mapped[str | None] = mapped_column(String(16))
     node_id: Mapped[str | None] = mapped_column(ForeignKey("places.id"), index=True)
     source_record_id: Mapped[str | None] = mapped_column(ForeignKey("records.id", ondelete="SET NULL"))
     people_min: Mapped[int | None]
