@@ -42,8 +42,12 @@ test('桌面发单、手机现场交付、验收与积分到账', async (t) => {
     kind: 'place',
     name,
     parent_id: city,
-    point: { lat: 30.5, lon: 114.3 },
+    point: { lat: 30.5902, lon: 114.2958 },
   })
+  const start = '起点' + randomUUID().slice(0, 6)
+  const end = '终点' + randomUUID().slice(0, 6)
+  await create({ kind: 'place', name: start, parent_id: city, point: { lat: 30.5901, lon: 114.2957 } })
+  await create({ kind: 'place', name: end, parent_id: city, point: { lat: 30.6081, lon: 114.2653 } })
   const click = (p, text) => p.getByRole('button', { name: text, exact: true }).click()
   async function checkPlaceMap(page) {
     const before = page.url()
@@ -86,6 +90,23 @@ test('桌面发单、手机现场交付、验收与积分到账', async (t) => {
   assert.equal(await b.locator('.drag').getAttribute('aria-expanded'), 'false')
   await b.locator('.map-panel .trace-pin').first().click()
   await b.locator('.v-task.picked').waitFor()
+  assert.equal(await b.locator('.visit-actions select').count(), 0)
+  await click(b, '顺路接单')
+  const dialog = b.getByRole('dialog', { name: '顺路接单' })
+  await dialog.getByLabel('起点', { exact: true }).fill(start)
+  await dialog.locator('.results button').first().click()
+  await dialog.getByLabel('终点', { exact: true }).fill(end)
+  await dialog.locator('.results button').first().click()
+  await click(dialog, '推荐沿途订单')
+  await b.locator('.visit-path').waitFor()
+  await b
+    .locator('.v-task')
+    .filter({ hasText: name })
+    .getByText(/距路线约/)
+    .waitFor()
+  await checkPlaceMap(b)
+  await b.reload()
+  await b.locator('.v-task').filter({ hasText: name }).waitFor()
   await b.locator('.v-task').filter({ hasText: name }).getByText('带娃早餐店入口探访').click()
   await b.getByLabel('我与商家没有利益关系').check()
   await click(b, '顺路接单')
@@ -105,5 +126,17 @@ test('桌面发单、手机现场交付、验收与积分到账', async (t) => {
   await a.getByText('已完成', { exact: true }).first().waitFor()
   const balance = await (await b.request.get('/api/v1/visits/wallet')).json()
   assert.equal(balance.available, 108)
+  await b.goto('/me')
+  await b.getByText('我的探店', { exact: true }).click()
+  await b.waitForURL('**/me/visits')
+  await click(b, '接单')
+  await b.locator('.v-task').filter({ hasText: name }).getByText('已完成').waitFor()
+  await a.goto('/visits?scope=posted')
+  await a.waitForURL('**/me/visits?scope=posted')
+  await a.locator('.v-task').filter({ hasText: name }).getByText('已完成').waitFor()
+  assert.equal(
+    await a.getByRole('button', { name: '发布', exact: true }).getAttribute('aria-pressed'),
+    'true',
+  )
   assert.deepEqual(errors, [])
 })

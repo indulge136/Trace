@@ -5,6 +5,12 @@ import { ref } from 'vue'
 import { localInput } from '@/time'
 
 type Schemas = components['schemas']
+export type RoutePage = Omit<Schemas['RoutePage'], 'items'> & { items: Visit[] }
+export type Trip = {
+  start: Pick<Place, 'id' | 'name'>
+  end: Pick<Place, 'id' | 'name'>
+  radius: number
+}
 export type Question = Schemas['Question']
 export type Answer = Omit<Schemas['Answer'], 'media_ids'> & { media_ids: string[] }
 type Nested = 'place' | 'reward' | 'reports' | 'revision' | 'decision' | 'dispute' | 'timeline' | 'draft'

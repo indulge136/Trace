@@ -1,13 +1,24 @@
 <script setup lang="ts">
 import { computed, ref, watch, nextTick, onBeforeUnmount } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
-import { Plus, Clock3, ArrowUpRight, Coins, Search, ClipboardList, X, LocateFixed } from 'lucide-vue-next'
+import {
+  Plus,
+  Clock3,
+  ArrowUpRight,
+  Coins,
+  Search,
+  ClipboardList,
+  X,
+  LocateFixed,
+  Route,
+} from 'lucide-vue-next'
 import { api, post } from '@/api/client'
-import { type Visit, format, statusLabel } from '@/api/visits'
+import { type Visit, type Trip, type RoutePage, format, statusLabel } from '@/api/visits'
 import { useApp } from '@/store'
 import { instant } from '@/time'
 import GeoMap, { type Viewport } from '@/components/GeoMap.vue'
 import VisitPlace from './VisitPlace.vue'
+import TripPlanner from './TripPlanner.vue'
 import DiscoveryLayout from '../places/DiscoveryLayout.vue'
 import Modal from '@/components/Modal.vue'
 import PlacePicker from '@/components/PlacePicker.vue'
@@ -16,8 +27,12 @@ import type { Place, Page } from '@/types'
 const app = useApp(),
   route = useRoute(),
   router = useRouter()
-const scope = computed(() => String(route.query.scope || 'open'))
-const tabs = { open: '顺路接单', posted: '我发布的', taken: '我接的' }
+const personal = route.path === '/me/visits'
+const scope = computed(() => (personal ? (route.query.scope === 'taken' ? 'taken' : 'posted') : 'open'))
+const planner = ref(false)
+const trip = ref<Trip>()
+const tripPath = ref<RoutePage['path']>()
+const lengthM = ref(0)
 const q = ref(String(route.query.q || '')),
   at = ref(String(route.query.at || '')),
   place = ref<Place | null>(null)
@@ -40,9 +55,13 @@ const pending = ref(false)
 const filterAt = ref('')
 const filterRadius = ref(3000)
 const positionLabel = computed(() =>
-  area.value ? '附近 ' + radius.value / 1000 + ' km' : place.value?.name || '全部地点',
+  trip.value
+    ? '沿途 ' + trip.value.radius + ' m'
+    : area.value
+      ? '附近 ' + radius.value / 1000 + ' km'
+      : place.value?.name || '全部地点',
 )
-const hasFilters = computed(() => !!(at.value || place.value || area.value))
+const hasFilters = computed(() => !!(at.value || place.value || area.value || trip.value))
 const pins = computed(() =>
   list.value
     .filter((t) => t.place.id)
@@ -61,6 +80,8 @@ async function load(more = false) {
   if (!more) {
     list.value = []
     cursor.value = null
+    tripPath.value = undefined
+    lengthM.value = 0
   }
   try {
     const params = {
@@ -72,8 +93,16 @@ async function load(more = false) {
     }
     const search = new URLSearchParams()
     for (const [k, v] of Object.entries(params)) if (v) search.set(k, v)
-    const result =
-      area.value && scope.value === 'open'
+    const result = trip.value
+      ? await post<RoutePage>('/visits/route', {
+          start_id: trip.value.start.id,
+          end_id: trip.value.end.id,
+          radius: trip.value.radius,
+          at: params.at,
+          q: params.q,
+          cursor: params.cursor,
+        })
+      : area.value && scope.value === 'open'
         ? await post<Page<Visit>>('/visits/search', {
             ...params,
             scope: undefined,
@@ -84,7 +113,11 @@ async function load(more = false) {
         : await api<Page<Visit>>('/visits?' + search)
     if (request !== seq) return
     list.value.push(...result.items)
-    cursor.value = result.next_cursor
+    cursor.value = result.next_cursor ?? null
+    if ('path' in result) {
+      tripPath.value = result.path
+      lengthM.value = result.length_m
+    }
     if (!more) {
       mapFrame.value++
       if (results.value) results.value.scrollTop = 0
@@ -103,11 +136,7 @@ function resetMap(view?: Viewport) {
   expanded.value = false
 }
 function change(value: string) {
-  if (value === scope.value) return
-  if (value !== 'open' && !app.me) {
-    router.push({ path: '/login', query: { redirect: '/visits?scope=' + value } })
-    return
-  }
+  if (!personal || value === scope.value) return
   area.value = undefined
   place.value = null
   at.value = ''
@@ -129,8 +158,16 @@ function apply(view?: Viewport) {
 }
 function choosePlace(value: Place | null) {
   picker.value?.close()
+  trip.value = undefined
   place.value = value
   area.value = undefined
+  apply()
+}
+function planTrip(value?: Trip) {
+  planner.value = false
+  area.value = undefined
+  place.value = null
+  trip.value = value
   apply()
 }
 function clearTime() {
@@ -153,7 +190,7 @@ function applyFilters(clear = false) {
 }
 function moved(view: Viewport) {
   mapView.value = view
-  pending.value = scope.value === 'open'
+  pending.value = !personal && !trip.value
 }
 function searchArea() {
   if (!mapView.value) return
@@ -174,6 +211,7 @@ function locate() {
       locating.value = false
       if (!alive || request !== seq || scope.value !== 'open') return
       area.value = [p.coords.latitude, p.coords.longitude]
+      trip.value = undefined
       place.value = null
       apply()
     },
@@ -215,6 +253,11 @@ function remember() {
       visitPending: pending.value,
       visitExpanded: expanded.value,
       visitPath: route.fullPath,
+      visitTrip: trip.value && {
+        start: { ...trip.value.start },
+        end: { ...trip.value.end },
+        radius: trip.value.radius,
+      },
     },
     '',
   )
@@ -222,7 +265,6 @@ function remember() {
 watch(
   scope,
   async (value, old) => {
-    if (!['open', 'posted', 'taken'].includes(value)) return change('open')
     if (value !== 'open' && !app.requireLogin()) return
     const saved = history.state
     const restore = !old && saved?.visitPath === route.fullPath && saved.visitCount
@@ -243,6 +285,7 @@ watch(
       expanded.value = saved.visitExpanded
       selected.value = saved.visitSelection
       pending.value = saved.visitPending
+      if (!personal) trip.value = saved.visitTrip
     }
     await load()
     if (restore) {
@@ -253,11 +296,6 @@ watch(
   },
   { immediate: true },
 )
-function changeScope(event: Event) {
-  const select = event.target as HTMLSelectElement
-  change(select.value)
-  select.value = scope.value
-}
 function observation(t: Visit) {
   const start = format(t.starts_at, t.timezone)
   const end = format(t.ends_at, t.timezone)
@@ -273,7 +311,9 @@ function deadline(t: Visit) {
 <template>
   <DiscoveryLayout
     v-model:expanded="expanded"
-    mode="visits"
+    :mode="scope === 'open' ? 'visits' : scope"
+    :personal="personal"
+    @sort="change"
     :place-id="place?.id"
     :position-label="positionLabel"
     :has-filters="hasFilters"
@@ -281,7 +321,7 @@ function deadline(t: Visit) {
     :busy="loading"
     :locating="locating"
     :hide-location="scope !== 'open'"
-    @pick="picker?.open()"
+    @pick="trip ? (planner = true) : picker?.open()"
     @filter="openFilters"
     @locate="locate"
     @search="searchArea"
@@ -300,6 +340,10 @@ function deadline(t: Visit) {
     </template>
     <template #chips>
       <div v-if="hasFilters" class="row current-filters">
+        <div v-if="trip" class="row trip-chip">
+          <button class="grow" @click="planner = true">{{ trip.start.name }} → {{ trip.end.name }}</button>
+          <button aria-label="清除路线" @click="planTrip()"><X :size="15" /></button>
+        </div>
         <button v-if="area || place" class="chip active" @click="choosePlace(null)">
           {{ positionLabel }} <X :size="13" />
         </button>
@@ -311,6 +355,7 @@ function deadline(t: Visit) {
     <template #map>
       <GeoMap
         :points="pins"
+        :trip-path="tripPath"
         :center="mapView?.center"
         :zoom="mapView?.zoom"
         :frame="mapFrame"
@@ -323,9 +368,10 @@ function deadline(t: Visit) {
       />
     </template>
     <div class="between visit-actions">
-      <select aria-label="探店列表" :value="scope" @change="changeScope">
-        <option v-for="(label, key) in tabs" :key="key" :value="key">{{ label }}</option>
-      </select>
+      <RouterLink v-if="personal" class="v-link" to="/visits">探店大厅</RouterLink>
+      <button v-else class="btn sm trip-btn" @click="planner = true">
+        <Route :size="16" />{{ trip ? '修改路线' : '顺路接单' }}
+      </button>
       <div class="row">
         <RouterLink v-if="app.me" class="v-link" to="/visits/wallet"><Coins :size="16" />积分</RouterLink>
         <RouterLink v-if="app.config.visits_enabled" class="btn primary sm" to="/visits/new"
@@ -334,6 +380,9 @@ function deadline(t: Visit) {
       </div>
     </div>
     <div ref="results" class="spot-list" :aria-busy="loading">
+      <p v-if="trip && lengthM" class="small muted trip-info">
+        参考路线约 {{ (lengthM / 1000).toFixed(1) }} 公里 · 按途经顺序推荐
+      </p>
       <p v-if="error" class="v-warn">{{ error }} <button @click="load()">重试</button></p>
       <article
         v-for="t in list"
@@ -359,7 +408,12 @@ function deadline(t: Visit) {
           <span v-if="t.questions.some((x) => x.evidence === 'photo_or_detail')"> · 需图或说明</span>
         </p>
         <div class="between">
-          <VisitPlace :place="t.place" :distance="t.distance_m" @locate="focusPlace(t.id, $event)" />
+          <VisitPlace
+            :place="t.place"
+            :distance="t.distance_m"
+            :along-route="!!trip"
+            @locate="focusPlace(t.id, $event)"
+          />
           <span class="visit-cta"
             >{{ t.status === 'open' && t.role !== 'owner' ? '去看看' : '查看详情' }} <ArrowUpRight :size="14"
           /></span>
@@ -367,8 +421,19 @@ function deadline(t: Visit) {
       </article>
       <div v-if="!loading && !list.length && !error" class="v-empty">
         <ClipboardList :size="28" />
-        <h3>暂无匹配的需求</h3>
-        <p>试试其他地点或时间，也可以发起一条新需求。</p>
+        <h3>
+          {{
+            trip
+              ? '沿途暂时没有可接的需求'
+              : personal && !hasFilters && !q
+                ? scope === 'posted'
+                  ? '还没有发布过需求'
+                  : '还没有接过单'
+                : '暂无匹配的需求'
+          }}
+        </h3>
+        <p v-if="trip">可以修改路线或扩大搜索范围。</p>
+        <p v-else-if="!personal">试试其他地点或时间，也可以发起一条新需求。</p>
         <button v-if="hasFilters || q" class="btn sm" @click="applyFilters(true)">清空筛选</button>
       </div>
       <button v-if="cursor" class="btn" :disabled="loading" @click="load(true)">加载更多</button>
@@ -376,6 +441,7 @@ function deadline(t: Visit) {
       <p class="small muted">模拟赏金 · 积分不可提现 · 无需消费</p>
     </div>
   </DiscoveryLayout>
+  <TripPlanner v-if="planner" :trip="trip" @plan="planTrip" @close="planner = false" />
   <PlacePicker ref="picker" :model-value="place" public-only modal-only @update:model-value="choosePlace">
     <template #quick>
       <div class="row">
@@ -389,7 +455,7 @@ function deadline(t: Visit) {
   <Modal v-model="filters" title="筛选探店需求">
     <div class="stack">
       <label class="field">观察时间（北京时间）<input v-model="filterAt" type="datetime-local" /></label>
-      <label v-if="scope === 'open'" class="field"
+      <label v-if="scope === 'open' && !trip" class="field"
         >附近搜索范围
         <select v-model.number="filterRadius">
           <option v-for="r in [1, 3, 5, 10]" :key="r" :value="r * 1000">{{ r }} 公里</option>
@@ -435,13 +501,26 @@ function deadline(t: Visit) {
 .visit-actions {
   padding: 14px 16px 0;
 }
-.visit-actions select {
-  width: auto;
-  min-height: 34px;
-  padding: 0 6px;
+.trip-btn,
+.trip-chip {
+  color: var(--brand);
+  background: var(--soft);
+  border-color: transparent;
   font-weight: 600;
-  font-size: 14px;
-  color: var(--ink);
+}
+.trip-chip {
+  min-width: 0;
+  padding: 4px 10px;
+  border-radius: 14px;
+  font-size: 13px;
+}
+.trip-chip .grow {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.trip-info {
+  margin-bottom: 8px;
 }
 .v-task {
   padding: 12px 14px;

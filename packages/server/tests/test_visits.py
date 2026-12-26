@@ -9,6 +9,104 @@ from sqlalchemy import select
 BASE = "/api/v1/visits"
 
 
+def test_route_recommendations(setup):
+    a, b, c, data = setup
+    with SessionLocal.begin() as db:
+        db.add_all(
+            [
+                Place(id="start", kind="place", name="书店", lat=30.6081, lon=114.2653),
+                Place(id="end", kind="place", name="咖啡", lat=30.5902, lon=114.2958),
+                Place(
+                    id="hidden",
+                    kind="place",
+                    name="私人",
+                    scope="private",
+                    lat=30.6,
+                    lon=114.28,
+                ),
+                Place(id="missing", kind="place", name="无坐标"),
+            ]
+        )
+    far = ok(write(a, "", data=data))
+    first = ok(write(a, "", data={**data, "place_id": "start"}))
+    last = ok(write(c, "", data={**data, "place_id": "end"}))
+    params = {"start_id": "start", "end_id": "end", "radius": 300}
+
+    def search(user, **extra):
+        return write(user, "/route", data={**params, **extra})
+
+    result = ok(search(b))
+    assert len(result["path"]) > 2
+    assert result["path"][0] == [30.6081, 114.2653]
+    assert result["path"][-1] == [30.5902, 114.2958]
+    assert [i["id"] for i in result["items"]] == [first["id"], last["id"]]
+    assert result["items"][0]["distance_m"] == 0
+    assert far["id"] not in str(result)
+    assert [i["id"] for i in ok(search(a))["items"]] == [last["id"]]
+    one = ok(search(b, limit=1))
+    assert (
+        ok(search(b, limit=1, cursor=one["next_cursor"]))["items"][0]["id"]
+        == last["id"]
+    )
+    assert ok(search(b, q="不存在"))["items"] == []
+    assert search(b, end_id="start").status_code == 422
+    assert search(b, end_id="hidden").status_code == 404
+    assert search(b, end_id="missing").status_code == 422
+    assert search(b, radius=99999).status_code == 422
+    reverse = ok(search(b, start_id="end", end_id="start"))
+    assert [i["id"] for i in reverse["items"]] == [last["id"], first["id"]]
+    ok(act(b, first, "claim", {"independent": True}))
+    assert ok(search(c))["items"] == []
+    ok(act(b, ok(b.get(BASE + "/" + first["id"])), "release"))
+    assert [i["id"] for i in ok(search(b))["items"]] == [last["id"]]
+
+
+def test_wuhan_demo_route_finds_intermediate_cafe(setup):
+    a, b, _, data = setup
+    with SessionLocal.begin() as db:
+        db.add_all(
+            [
+                Place(
+                    id="theater",
+                    kind="place",
+                    name="江汉路小剧场",
+                    lat=30.5823,
+                    lon=114.2896,
+                ),
+                Place(
+                    id="street",
+                    kind="place",
+                    name="武汉天地街区",
+                    lat=30.6092,
+                    lon=114.3106,
+                ),
+                Place(
+                    id="cafe",
+                    kind="place",
+                    name="青苔花房咖啡",
+                    lat=30.5902,
+                    lon=114.2958,
+                ),
+                Place(id="outside", kind="place", name="外地", lat=32.0, lon=118.0),
+            ]
+        )
+    ok(write(a, "", data={**data, "place_id": "cafe"}))
+    params = {"start_id": "theater", "end_id": "street", "radius": 500}
+    result = ok(write(b, "/route", data=params))
+    assert 3500 < result["length_m"] < 5500
+    assert result["items"][0]["distance_m"] < 500
+    assert write(b, "/route", data={**params, "end_id": "outside"}).status_code == 422
+
+
+def test_route_distance_uses_bends_and_segment_interiors():
+    from app.modules.visits.routing import offset
+
+    path = [(30.5, 114.3), (30.51, 114.3), (30.51, 114.31)]
+    distance, progress = offset(path, (30.505, 114.3))
+    assert distance == 0 and 550 < progress < 560
+    assert offset(path, (30.505, 114.305))[0] > 450
+
+
 def test_neutral_threshold_and_content(setup):
     a, b, c, data = setup
     data["questions"][0]["type"] = "queue"

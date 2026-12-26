@@ -56,6 +56,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/visits/route": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Along Route */
+        post: operations["along_route_api_v1_visits_route_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/visits/wallet": {
         parameters: {
             query?: never;
@@ -2600,6 +2617,46 @@ export interface components {
             /** Amount */
             amount: number;
         };
+        /** RoutePage */
+        RoutePage: {
+            /** Items */
+            items: components["schemas"]["TaskView"][];
+            /** Next Cursor */
+            next_cursor?: string | null;
+            /** Path */
+            path: [
+                number,
+                number
+            ][];
+            /** Length M */
+            length_m: number;
+        };
+        /** RouteSearch */
+        RouteSearch: {
+            /** Start Id */
+            start_id: string;
+            /** End Id */
+            end_id: string;
+            /**
+             * Radius
+             * @default 500
+             */
+            radius: number;
+            /** Cursor */
+            cursor?: string | null;
+            /**
+             * Limit
+             * @default 20
+             */
+            limit: number;
+            /** At */
+            at?: string | null;
+            /**
+             * Q
+             * @default
+             */
+            q: string;
+        };
         /** Search */
         Search: {
             /** Lat */
@@ -3027,6 +3084,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TaskPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    along_route_api_v1_visits_route_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RouteSearch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoutePage"];
                 };
             };
             /** @description Validation Error */
