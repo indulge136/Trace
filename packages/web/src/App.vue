@@ -43,7 +43,8 @@ const navigation = computed(() =>
 )
 const homeActive = computed(() => view.path === '/home/discover' || view.path === '/visits')
 const showHeader = computed(
-  () => !view.path.startsWith('/users/') && !['/me/atlas', '/mates', '/home/friends'].includes(view.path),
+  () =>
+    !view.path.startsWith('/users/') && !['/me', '/me/atlas', '/mates', '/home/friends'].includes(view.path),
 )
 const selected = (path: string) => view.path === path || view.path.startsWith(path + '/')
 const pageKey = computed(

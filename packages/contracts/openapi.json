@@ -6719,6 +6719,64 @@
         }
       }
     },
+    "/api/v1/me/calendar": {
+      "get": {
+        "tags": [
+          "个人足迹"
+        ],
+        "summary": "Calendar Days",
+        "description": "Summarize the owner's local days, including entries without a map location.",
+        "operationId": "calendar_days_api_v1_me_calendar_get",
+        "parameters": [
+          {
+            "name": "since",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "Since"
+            }
+          },
+          {
+            "name": "until",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "Until"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CalendarDay"
+                  },
+                  "title": "Response Calendar Days Api V1 Me Calendar Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/me/life": {
       "get": {
         "tags": [
@@ -9377,6 +9435,42 @@
           "north"
         ],
         "title": "Bounds"
+      },
+      "CalendarDay": {
+        "properties": {
+          "day": {
+            "type": "string",
+            "format": "date",
+            "title": "Day"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          },
+          "cover_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cover Id"
+          },
+          "has_voice": {
+            "type": "boolean",
+            "title": "Has Voice"
+          }
+        },
+        "type": "object",
+        "required": [
+          "day",
+          "count",
+          "cover_id",
+          "has_voice"
+        ],
+        "title": "CalendarDay"
       },
       "Candidate": {
         "properties": {

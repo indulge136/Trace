@@ -465,6 +465,59 @@ test('手机我的页按时间画出今日足迹，可查看高频路线并按�
   assert.deepEqual(errors, [])
 })
 
+test('足迹日历按天回放，能找回未标地点的记录并补记空白日期', opts, async (t) => {
+  const browser = await prepare(t)
+  const { page, context, errors } = await user(browser, '翻日记的人', 320)
+  await page.clock.setFixedTime(new Date('2024-03-03T13:35:00+08:00'))
+  await page.route('https://tile.openstreetmap.org/**', (route) => route.abort())
+  const place = await json(context, '/places', {
+    kind: 'place',
+    name: '晚自习' + randomUUID().slice(0, 6),
+    lat: 30.52,
+    lon: 114.35,
+  })
+  await json(context, '/records', {
+    body: '晚自习结束了',
+    timezone: 'Asia/Shanghai',
+    occurred_at: '2024-02-29T13:30:00Z',
+  })
+  const morning = await json(context, '/records', {
+    location_id: place.id,
+    body: '今天有早八',
+    timezone: 'Asia/Shanghai',
+    occurred_at: '2024-02-28T23:45:00Z',
+  })
+  await page.goto('/me')
+  await click(page, '足迹日历')
+  const calendar = page.getByRole('dialog', { name: '足迹日历' })
+  await click(calendar, '上个月')
+  await click(calendar, '2024-02-29，2 条足迹')
+  await page.waitForURL('**/me?date=2024-02-29')
+  await page.getByRole('link', { name: '回看这天' }).click()
+  const diary = page.locator('.day-replay')
+  await click(diary, '暂停回看')
+  await diary.locator('.replay-map .route-stop').waitFor()
+  assert.equal(await diary.locator('.original').getAttribute('href'), '/records/' + morning.id)
+  await click(diary, '下一条足迹')
+  await diary.getByText('晚自习结束了').waitFor()
+  assert.equal(await diary.locator('.replay-map').count(), 0)
+  await diary.locator('.original').click()
+  await page.waitForURL('**/records/*')
+  await click(page, '返回')
+  await diary.getByText('晚自习结束了').waitFor()
+  await click(diary, '返回')
+  await click(page, '2024-02-28，0 条足迹')
+  await page.getByRole('link', { name: '补记这天' }).click()
+  assert.equal(await page.getByLabel('记录时间').inputValue(), '2024-02-28T12:00')
+  await page.getByLabel('足迹内容').fill('补上昨天的日记')
+  await click(page, '仅自己保存')
+  await page.waitForURL('**/records/*')
+  await click(page, '返回')
+  await page.getByRole('button', { name: '2024-02-28，1 条足迹' }).waitFor()
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+  assert.deepEqual(errors, [])
+})
+
 test('好友头像直达分享地图，收回足迹和解除好友后更新主页可见范围', opts, async (t) => {
   const browser = await prepare(t)
   const author = await user(browser, '小桥', 1280)

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import {
   CalendarDays,
   ChevronLeft,
@@ -8,6 +9,7 @@ import {
   Footprints,
   List,
   MapPin,
+  Play,
   Plus,
   RotateCw,
   Route,
@@ -15,18 +17,22 @@ import {
 } from 'lucide-vue-next'
 import { api, ApiError, mediaUrl } from '@/api/client'
 import { useApp } from '@/store'
-import { localInput } from '@/time'
+import { isDay, localInput, shiftDay } from '@/time'
 import GeoMap from '@/components/GeoMap.vue'
 import Modal from '@/components/Modal.vue'
 import { buildTrail, frequencyColors, type FootprintData, type RouteMode } from '@/components/footprints'
 import { reactions } from './shared'
 import { hasExpired, useExpiry } from './expiry'
 import ReactionBar from './ReactionBar.vue'
+import DiaryDays from './DiaryDays.vue'
+import DiaryCalendar from './DiaryCalendar.vue'
 
 // Omit authorId for my own map. A friend's map uses only what they shared with me.
 const props = defineProps<{ authorId?: string }>()
 const emit = defineEmits<{ accessLost: [] }>()
 const app = useApp()
+const route = useRoute()
+const router = useRouter()
 const listPath = computed(() => (props.authorId ? '/day/' + props.authorId : '/me/records'))
 const title = computed(() => (props.authorId ? '分享给我' : '我的足迹'))
 const mode = ref<RouteMode>('today')
@@ -35,9 +41,34 @@ const days = ref(30)
 const currentDay = () => localInput(new Date(), app.me?.timezone).slice(0, 10)
 const today = ref(currentDay())
 const latestDay = ref('')
+const chosenDay = computed(() => {
+  const date = route.query.date
+  return !props.authorId && isDay(date) && date <= today.value ? date : ''
+})
+const displayedDay = computed(() => chosenDay.value || latestDay.value || today.value)
+const replayLink = computed(() => ({
+  path: '/me/day',
+  query: { date: displayedDay.value },
+  state: { playDiary: true },
+}))
+const weekStart = computed(() => {
+  const day = displayedDay.value
+  const recent = shiftDay(today.value, -6)
+  if (day >= recent) return recent
+  return shiftDay(day, -((new Date(day).getUTCDay() + 6) % 7))
+})
+function chooseDay(day: string) {
+  if (day > today.value || chosenDay.value === day) return
+  router.replace({ query: { ...route.query, date: day } })
+}
+const datedList = computed(() =>
+  chosenDay.value && mode.value === 'today'
+    ? { path: listPath.value, query: { date: chosenDay.value } }
+    : listPath.value,
+)
 const modeIcons = { today: MapPin, frequent: Flame, all: Route }
 const modes = computed(() => ({
-  today: latestDay.value && latestDay.value !== today.value ? '最近一天' : '今日足迹',
+  today: displayedDay.value === today.value ? '今日足迹' : chosenDay.value ? '当日足迹' : '最近一天',
   frequent: '高频路线',
   all: '全部路线',
 }))
@@ -46,7 +77,10 @@ const choosing = ref(false)
 const draft = ref({ since: '', until: '' })
 const rangeError = ref('')
 const range = computed(() => {
-  if (mode.value === 'today') return { since: today.value, until: today.value }
+  if (mode.value === 'today') {
+    const day = chosenDay.value || today.value
+    return { since: day, until: day }
+  }
   if (!days.value) return custom.value
   const start = new Date(today.value + 'T00:00:00Z')
   start.setUTCDate(start.getUTCDate() - days.value + 1)
@@ -73,7 +107,7 @@ const error = ref('')
 const active = ref('')
 // Sample records keep their real creation dates across restarts, including after midnight.
 const useLatestDay = computed(
-  () => !!props.authorId || (app.config.demo_enabled && app.me?.handle === 'trace_demo'),
+  () => !!props.authorId || (!chosenDay.value && app.config.demo_enabled && app.me?.handle === 'trace_demo'),
 )
 const query = computed(() => {
   const params = new URLSearchParams(range.value)
@@ -101,7 +135,7 @@ const summary = computed(() => {
   if (!trail.value || !data.value) return ''
   if (mode.value === 'today') {
     if (props.authorId && !latestDay.value) return ''
-    const day = latestDay.value || today.value
+    const day = displayedDay.value
     const label =
       day.slice(0, 4) === today.value.slice(0, 4) ? day.slice(5).replace('-', ' 月 ') + ' 日' : day
     return label + ' · ' + data.value.total + ' 条'
@@ -113,8 +147,12 @@ const emptyText = computed(() => {
   if (mode.value === 'frequent' && data.value?.points.length) return '这段时间还没有到访满 2 天的地点'
   if (props.authorId)
     return mode.value === 'today' ? '还没有收到带具体位置的分享' : '这段时间没有可显示的分享地点'
+  if (mode.value === 'today') {
+    if (data.value?.total) return '这天的 ' + data.value.total + ' 条足迹都没有标记地点'
+    return displayedDay.value === today.value ? '今天还没有足迹' : '这天还没有足迹'
+  }
   if (data.value?.total) return '这段时间的足迹还没有标记具体位置'
-  return mode.value === 'today' ? '今天还没有足迹' : '这段时间还没有足迹'
+  return '这段时间还没有足迹'
 })
 let request: AbortController | undefined
 async function load(background = false) {
@@ -188,12 +226,18 @@ onBeforeUnmount(() => {
       <h2>
         <RouterLink :to="listPath"><Footprints :size="19" />{{ title }}</RouterLink>
       </h2>
-      <span class="totals">{{ summary }}</span>
+      <DiaryCalendar
+        v-if="!authorId && mode === 'today'"
+        :today="today"
+        :day="displayedDay"
+        @choose="chooseDay"
+      />
+      <span v-else class="totals">{{ summary }}</span>
       <RouterLink v-if="authorId" class="together" :to="'/me/pair/' + authorId">
         <PanelsTopLeft :size="16" />两人回看
       </RouterLink>
       <slot name="action">
-        <RouterLink class="records-link" :to="listPath" aria-label="足迹列表"
+        <RouterLink class="records-link" :to="datedList" aria-label="足迹列表"
           ><List :size="16" />足迹列表<ChevronRight :size="15"
         /></RouterLink>
       </slot>
@@ -209,6 +253,14 @@ onBeforeUnmount(() => {
         <component :is="modeIcons[key]" :size="16" />{{ name }}
       </button>
     </div>
+    <DiaryDays
+      v-if="!authorId && mode === 'today'"
+      :start="weekStart"
+      :size="7"
+      :today="today"
+      :selected="displayedDay"
+      @choose="chooseDay"
+    />
     <div v-if="mode !== 'today'" class="period" role="group" aria-label="足迹日期范围">
       <button
         v-for="preset in presets"
@@ -226,13 +278,8 @@ onBeforeUnmount(() => {
         {{ custom.since }} 至 {{ custom.until }}
       </button>
     </div>
-    <div class="canvas" :class="{ vacant: authorId && data && !selected }" :aria-busy="!data && !error">
-      <GeoMap
-        v-if="trail && (!authorId || selected)"
-        :trail="trail"
-        :active="highlighted"
-        @select="active = $event"
-      />
+    <div class="canvas" :class="{ vacant: data && !selected }" :aria-busy="!data && !error">
+      <GeoMap v-if="trail && selected" :trail="trail" :active="highlighted" @select="active = $event" />
       <div v-if="error" role="alert" class="placeholder">
         <span>{{ error }}</span
         ><button class="btn sm" @click="load()"><RotateCw :size="15" />重试</button>
@@ -248,7 +295,19 @@ onBeforeUnmount(() => {
         >
           查看全部路线
         </button>
-        <RouterLink v-else-if="authorId || data?.total" class="btn sm" :to="listPath">查看记录</RouterLink>
+        <RouterLink
+          v-else-if="!authorId && mode === 'today' && data?.total"
+          class="btn sm primary"
+          :to="replayLink"
+          ><Play :size="14" fill="currentColor" /> 回看这天</RouterLink
+        >
+        <RouterLink v-else-if="authorId || data?.total" class="btn sm" :to="datedList">查看记录</RouterLink>
+        <RouterLink
+          v-else-if="mode === 'today' && displayedDay < today"
+          class="btn sm primary"
+          :to="{ path: '/record', query: { date: displayedDay } }"
+          ><Plus :size="16" />补记这天</RouterLink
+        >
         <RouterLink v-else class="btn sm primary" to="/record"><Plus :size="16" />记一条</RouterLink>
       </div>
     </div>
@@ -284,11 +343,26 @@ onBeforeUnmount(() => {
             }}</span>
           </span>
         </RouterLink>
-        <div v-if="trail.points.length > 1" class="stepper">
-          <button type="button" :disabled="selectedIndex === 0" aria-label="上一条足迹" @click="move(-1)">
+        <div v-if="trail.points.length > 1 || (!authorId && mode === 'today')" class="stepper">
+          <button
+            v-if="trail.points.length > 1"
+            type="button"
+            :disabled="selectedIndex === 0"
+            aria-label="上一条足迹"
+            @click="move(-1)"
+          >
             <ChevronLeft :size="18" />
           </button>
+          <RouterLink
+            v-if="!authorId && mode === 'today'"
+            :to="replayLink"
+            class="replay"
+            aria-label="回看这天"
+            title="回看这天"
+            ><Play :size="16" fill="currentColor"
+          /></RouterLink>
           <button
+            v-if="trail.points.length > 1"
             type="button"
             :disabled="selectedIndex === trail.points.length - 1"
             aria-label="下一条足迹"
@@ -614,7 +688,8 @@ time {
 .stepper {
   gap: 4px;
 }
-.stepper button {
+.stepper button,
+.stepper .replay {
   display: grid;
   place-items: center;
   width: 44px;
@@ -623,6 +698,17 @@ time {
   color: var(--brand);
   background: var(--bg);
   transition: background 0.16s;
+}
+.stepper .replay {
+  background: var(--brand);
+  color: white;
+  box-shadow: 0 3px 10px #0f834126;
+}
+.stepper .replay:hover {
+  background: var(--brand-strong);
+}
+.stepper .replay:active {
+  scale: 0.94;
 }
 .stepper button:enabled {
   background: var(--soft);
@@ -672,7 +758,8 @@ time {
     gap: 3px;
     padding-right: 6px;
   }
-  .stepper button {
+  .stepper button,
+  .stepper .replay {
     width: 40px;
     height: 40px;
   }

@@ -873,10 +873,10 @@ input[type='radio'] {
   .mobile-head + .app-main {
     padding-top: var(--mobile-top);
   }
-  .app-frame:has(.discover.is-strolling) :is(.mobile-head, .bottom-nav) {
+  .app-frame:has(.discover.is-strolling, .day-replay) :is(.mobile-head, .bottom-nav) {
     display: none;
   }
-  .app-main:has(.discover.is-strolling) {
+  .app-main:has(.discover.is-strolling, .day-replay) {
     padding-block: env(safe-area-inset-top) env(safe-area-inset-bottom);
   }
   .page {

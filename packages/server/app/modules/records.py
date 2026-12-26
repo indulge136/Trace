@@ -472,6 +472,15 @@ def shared_with(stmt, viewer_id):
     )
 
 
+def local_date_window(stmt, since: day_type, until: day_type):
+    # Narrow the indexed UTC range first. Each record's local date is checked after conversion.
+    if since > day_type.min:
+        stmt = stmt.where(Record.occurred_at >= datetime.combine(since - timedelta(days=1), time.min, UTC))
+    if until < day_type.max:
+        stmt = stmt.where(Record.occurred_at <= datetime.combine(until + timedelta(days=1), time.max, UTC))
+    return stmt
+
+
 def query_rows(
     db,
     viewer,
@@ -499,6 +508,8 @@ def query_rows(
         stmt = stmt.where(Record.kind == kind)
     if author_id:
         stmt = stmt.where(Record.author_id == author_id)
+    if date:
+        stmt = local_date_window(stmt, date, date)
     if node_id:
         column = Record.location_id if scope == "mine" else Record.display_location_id
         stmt = stmt.where(column.in_(descendant_ids(db, node_id)))
@@ -674,11 +685,7 @@ def routes(
     )
     if not mine:
         stmt = shared_with(stmt, actor.id)
-    # Use the author/time index for a UTC window wide enough for every record's local offset.
-    if since > day_type.min:
-        stmt = stmt.where(Record.occurred_at >= datetime.combine(since - timedelta(days=1), time.min, UTC))
-    if until < day_type.max:
-        stmt = stmt.where(Record.occurred_at <= datetime.combine(until + timedelta(days=1), time.max, UTC))
+    stmt = local_date_window(stmt, since, until)
     total = 0
     points = []
     latest_day = None

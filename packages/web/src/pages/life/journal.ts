@@ -12,10 +12,7 @@ export type Spot = Location & { entries: Entry[]; minutes: number; days: number 
 export const dayOf = (entry: Entry) => entry.occurred_at.slice(0, 10)
 export const within = (entry: Entry, range: Period) =>
   dayOf(entry) >= range.since && dayOf(entry) <= range.until
-export const dayLength = 86400000
-export function shift(day: string, by: number) {
-  return new Date(Date.parse(day) + by * dayLength).toISOString().slice(0, 10)
-}
+export { dayLength, shiftDay as shift } from '@/time'
 export function dateLabel(day: string) {
   return day.slice(5, 7).replace(/^0/, '') + '月' + Number(day.slice(8)) + '日'
 }

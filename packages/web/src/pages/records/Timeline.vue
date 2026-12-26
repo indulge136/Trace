@@ -7,6 +7,7 @@ import {
   ChevronRight,
   Footprints,
   Map,
+  Play,
   Plus,
   Search,
   PanelsTopLeft,
@@ -21,7 +22,7 @@ import Avatar from '@/components/Avatar.vue'
 import RecordCard from '@/components/RecordCard.vue'
 import GeoMap from '@/components/GeoMap.vue'
 import FootprintMap from './FootprintMap.vue'
-import { buildTrail } from '@/components/footprints'
+import { buildDayTrail } from '@/components/footprints'
 import { hasExpired, useExpiry } from './expiry'
 const view = useRoute(),
   app = useApp()
@@ -51,28 +52,7 @@ const chosenFriend = computed(() =>
 const records = computed(() =>
   items.value.filter((r) => !groupIds.value || groupIds.value.includes(r.author.id)),
 )
-const trail = computed(() => {
-  const points = records.value.flatMap((r) => {
-    const p = r.place
-    if (!p || p.kind !== 'place' || p.lat == null || p.lon == null) return []
-    return [
-      {
-        id: r.id,
-        place_id: p.id,
-        name: p.name,
-        lat: p.lat,
-        lon: p.lon,
-        occurred_at: r.occurred_at,
-        media_id: r.media_ids[0] ?? null,
-        body: r.body,
-        reactions: r.my_reaction
-          ? [r.my_reaction]
-          : (r.recipients ?? []).flatMap((user) => user.reaction ?? []),
-      },
-    ]
-  })
-  return buildTrail({ points, segments: segments.value }, 'today')
-})
+const trail = computed(() => buildDayTrail(records.value, segments.value))
 let revision = 0,
   timer = 0,
   refresh = 0
@@ -231,6 +211,12 @@ onBeforeUnmount(() => {
           /></RouterLink>
         </template>
       </FootprintMap>
+      <RouterLink
+        v-if="mine && dayMode && records.length"
+        class="btn"
+        :to="{ path: '/me/day', query: { date }, state: { playDiary: true } }"
+        ><Play :size="16" />回看这天</RouterLink
+      >
       <RouterLink
         v-if="!mine && author && !chosenFriend"
         :to="{ path: '/me/pair/' + author, query: { date: date || undefined } }"

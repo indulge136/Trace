@@ -41,7 +41,7 @@ const props = defineProps<{
   active?: string
   followActive?: boolean
   trail?: Trail
-  playback?: { leg?: Leg; progress: number; running: boolean; reduced: boolean }
+  playback?: { leg?: Leg; progress: number; running: boolean; reduced: boolean; overview: boolean }
   cityTrail?: Trail
   selectable?: boolean
   center?: [number, number]
@@ -105,8 +105,7 @@ let fittedRadius = false
 let lastZoom = 0
 const appeared = new Set<string>()
 
-// Only the paired viewer supplies a playback head. On a frame change, update just
-// the incoming path and the person, leaving markers, tiles and gestures intact.
+// During playback update only the moving path and traveler between stops.
 let advance: ((progress: number) => L.LatLng) | undefined
 let head: L.LatLng | undefined
 const travelerPosition = ref('')
@@ -135,17 +134,42 @@ function advanceTraveler() {
 function followTraveler(animate: boolean) {
   const playback = props.playback
   if (!map || !playback) return
+  if (playback.overview && located.value.length > 1) {
+    map.flyToBounds(L.latLngBounds(located.value.map(coords)), {
+      paddingTopLeft: [36, 46],
+      paddingBottomRight: [70, 48],
+      maxZoom: 15.5,
+      animate: animate && !playback.reduced,
+      duration: 0.55,
+    })
+    return
+  }
   const leg = playback.leg
   const stop = leg?.from ?? located.value.find((p) => p.id === props.active)
   if (!stop) return
+  const size = map.getSize()
+  const padding = L.point(Math.min(160, size.x * 0.48), Math.min(126, size.y * 0.72))
   let center = L.latLng(coords(stop))
-  let zoom = 15.5
+  let zoom = size.y < 250 ? 14.5 : 15
   if (leg) {
     const bounds = L.latLngBounds(coords(leg.from), coords(leg.to))
     center = bounds.getCenter()
-    // Frame the crossing, then come back down to street level on arrival.
-    const padding = L.point(155, Math.min(124, map.getSize().y * 0.74))
     zoom = Math.min(15, map.getBoundsZoom(bounds, false, padding))
+  } else {
+    // Keep the last short hop in view, with more room around the new stop.
+    const previous = props.trail?.legs.find((segment) => segment.to.id === stop.id)?.from
+    if (previous) {
+      const extended = L.latLng(
+        stop.lat + (stop.lat - previous.lat) * 0.35,
+        stop.lon + (stop.lon - previous.lon) * 0.35,
+      )
+      const bounds = L.latLngBounds(coords(previous), extended)
+      const contextZoom = map.getBoundsZoom(bounds, false, padding)
+      if (contextZoom >= 12.75) {
+        center = bounds.getCenter()
+        zoom = Math.min(15.5, contextZoom)
+      }
+    }
   }
   if (animate && !playback.reduced) map.flyTo(center, zoom, { duration: 0.34 })
   else map.setView(center, zoom, { animate: false })
@@ -697,11 +721,17 @@ watch(
 )
 watch(() => props.playback?.progress, advanceTraveler)
 watch(
-  [() => props.playback?.leg, () => props.active, () => props.playback?.running],
-  ([leg, id, running], [previousLeg, previousId, wasRunning]) => {
+  [
+    () => props.playback?.leg,
+    () => props.active,
+    () => props.playback?.running,
+    () => props.playback?.overview,
+  ],
+  ([leg, id, running, overview], [previousLeg, previousId, wasRunning, wasOverview]) => {
     if (!props.playback || !map) return
     if (id !== previousId && leg === previousLeg) draw()
-    if (leg !== previousLeg || id !== previousId) followTraveler(!!running || !!wasRunning)
+    if (leg !== previousLeg || id !== previousId || overview !== wasOverview)
+      followTraveler(!!running || !!wasRunning)
     else if (running && leg) followTraveler(true)
     else if (!running && wasRunning) map.stop()
   },

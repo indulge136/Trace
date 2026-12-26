@@ -1,15 +1,14 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { Bookmark, Footprints, MapPin, MessageCircle } from 'lucide-vue-next'
+import { Bookmark, ChevronRight, Footprints, MapPin, MessageCircle } from 'lucide-vue-next'
 import type { components } from '../../../../contracts/schema'
 import { mediaUrl } from '@/api/client'
 import { buildTrail, trailThrough, type RoutePoint } from '@/components/footprints'
 import Avatar from '@/components/Avatar.vue'
-import GeoMap from '@/components/GeoMap.vue'
 import { reactionIcon } from '@/components/reactions'
 import { reactions } from './shared'
 import ReactionBar from './ReactionBar.vue'
-import PairTraveler from './PairTraveler.vue'
+import ReplayMap from './ReplayMap.vue'
 
 type SharedMoment = components['schemas']['SharedMoment']
 const props = defineProps<{
@@ -65,32 +64,6 @@ const nextLeg = computed(() => {
   if (next?.author_id !== props.user.id) return
   return route.value.legs.find((leg) => leg.to.id === next.id)
 })
-const incoming = computed(() => (!props.reduced && props.progress > 0 ? nextLeg.value : undefined))
-// Start walking once the camera has framed the segment. Smooth the first and
-// last few steps without requiring a separate timer in either map.
-const playback = computed(() => {
-  const t = incoming.value ? Math.max(0, (props.progress - 0.22) / 0.78) : 0
-  return {
-    leg: incoming.value,
-    progress: t * t * (3 - 2 * t),
-    running: props.playing,
-    reduced: props.reduced,
-  }
-})
-const pose = computed(() => {
-  if (incoming.value) return 'walking'
-  const text = [current.value?.body, current.value?.name].join(' ')
-  if (
-    /吃|饭|餐|面包|甜品|奶茶|小笼包|可颂|咖啡|过早|火锅|烤肉|夜宵|食堂|汉堡|烧烤|小吃|粥|蛋糕|饮品|料理/.test(
-      text,
-    )
-  )
-    return 'eating'
-  if (/休息|午睡|睡觉|打盹|午休|躺|宿舍|回家|酒店|书房|图书馆|书店|看书|书签/.test(text)) return 'resting'
-  if (/玩|球|游乐|桌游|游戏|公园|广场|拍照|相机|展览|音乐|演出|唱歌|电影|聚会|夜景|日落|晚霞|江滩/.test(text))
-    return 'playing'
-  return 'standing'
-})
 </script>
 
 <template>
@@ -107,24 +80,19 @@ const pose = computed(() => {
       @pointerdown.capture="emit('pause')"
       @keydown.capture="emit('pause')"
     >
-      <GeoMap
+      <ReplayMap
         v-if="trail.points.length"
         :trail="trail"
         :active="stale ? undefined : current?.id"
-        :playback="playback"
-        :frame="0"
-        instant-zoom
+        :next-leg="nextLeg"
+        :progress="progress"
+        :playing="playing"
+        :paused="paused"
+        :reduced="reduced"
+        :overview="index === day.moments.length - 1"
+        :own="own"
         @select="emit('select', $event)"
-      >
-        <template #traveler>
-          <PairTraveler
-            :pose="pose"
-            :own="own"
-            :paused="paused"
-            :left="!!incoming && incoming.from.lon > incoming.to.lon"
-          />
-        </template>
-      </GeoMap>
+      />
       <div v-else class="map-empty">
         <span><Footprints :size="23" /></span
         >{{
@@ -136,6 +104,14 @@ const pose = computed(() => {
                 ? '这天没有留下足迹'
                 : '这天没有分享给我的足迹'
         }}
+        <button
+          v-if="!current && items[0]"
+          class="skip-to"
+          type="button"
+          @click="emit('select', items[0].id)"
+        >
+          快进到 {{ items[0].occurred_at.slice(11, 16) }} <ChevronRight :size="15" />
+        </button>
       </div>
     </div>
     <div class="instant" v-if="current" :key="current.id" @pointerdown="emit('pause')">
@@ -262,6 +238,19 @@ header > span {
     linear-gradient(155deg, var(--surface), var(--lane-pale));
   color: var(--muted);
   font-size: 14px;
+}
+.skip-to {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 42px;
+  background: var(--surface);
+  color: var(--brand-strong);
+  padding-inline: 16px;
+  font-weight: 700;
+  box-shadow: var(--shadow);
+  border-radius: 24px;
 }
 .map-empty span {
   display: grid;

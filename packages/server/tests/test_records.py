@@ -243,6 +243,34 @@ def test_daily_route_separates_cities_after_access_checks(make_user):
     assert day["segments"] == [[records[0], records[3]], [records[4]]]
 
 
+def test_calendar_counts_unmapped_days_by_record_timezone_and_limits_photos_to_owner(client, make_user):
+    author = make_user("journal_owner")
+    other = make_user("journal_reader")
+    connect(author, other)
+    path = API + "/me/calendar?since=2024-02-29&until=2024-02-29"
+    cover = photo(author)
+    day = {"timezone": "Asia/Shanghai", "occurred_at": "2024-02-28T17:00:00Z"}
+    moment = create(author, "/records", media_ids=[cover], **day)
+    create(author, "/records", body="这天没有标地点", **day)
+    create(author, "/records", body="前一天", timezone="UTC", occurred_at=day["occurred_at"])
+    create(
+        author, "/records", voice_pcm=b64encode(bytes(16000)).decode(),
+        timezone="America/Los_Angeles", occurred_at="2024-03-01T03:11:00Z",
+    )
+    assert client.get(path).status_code == 401
+    assert other.get(path).json() == []
+    assert author.get(path).json() == [
+        {"day": "2024-02-29", "count": 3, "cover_id": cover, "has_voice": True},
+    ]
+    assert len(author.get(API + "/records/day?date=2024-02-29").json()["items"]) == 3
+    assert author.delete(API + "/records/" + moment["id"]).is_success
+    assert author.get(path).json() == [
+        {"day": "2024-02-29", "count": 2, "cover_id": None, "has_voice": True},
+    ]
+    assert author.get(API + "/me/calendar?since=2024-02-01&until=2024-01-01").status_code == 422
+    assert author.get(API + "/me/calendar?since=2024-01-01&until=2024-03-01").status_code == 422
+
+
 def test_my_routes_use_inclusive_local_dates_and_exact_owner_locations(client, make_user):
     owner, friend = make_user("walker"), make_user("reader")
     friend_id = connect(owner, friend)

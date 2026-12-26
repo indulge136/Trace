@@ -1,6 +1,7 @@
 """Compact, owner-only journal for the life map and period recaps."""
 
 from collections import defaultdict
+from datetime import date
 from typing import Literal
 from zoneinfo import ZoneInfo
 
@@ -8,8 +9,8 @@ from fastapi import APIRouter, Query
 from pydantic import AwareDatetime, BaseModel
 from sqlalchemy import select
 
-from app.core import Actor, DB, Place, Record, blocked_ids, utc
-from app.modules.records import Recipient
+from app.core import Actor, DB, Place, Record, blocked_ids, fail, utc
+from app.modules.records import Recipient, local_date_window
 from app.modules.social.relationships import friend_list
 
 router = APIRouter(tags=["个人足迹"])
@@ -40,6 +41,41 @@ class LifeEntry(BaseModel):
 class JournalPage(BaseModel):
     items: list[LifeEntry]
     after: str | None
+
+
+class CalendarDay(BaseModel):
+    day: date
+    count: int
+    cover_id: str | None
+    has_voice: bool
+
+
+@router.get("/me/calendar")
+def calendar_days(db: DB, actor: Actor, since: date, until: date) -> list[CalendarDay]:
+    """Summarize the owner's local days, including entries without a map location."""
+    if not 0 <= (until - since).days < 42:
+        fail(422, "请选择连续 1 到 42 天")
+    stmt = (
+        select(Record.occurred_at, Record.timezone, Record.media_ids, Record.voice_ms)
+        .where(Record.author_id == actor.id, Record.status == "active")
+        .order_by(Record.occurred_at.desc(), Record.id)
+    )
+    stmt = local_date_window(stmt, since, until)
+    days: dict[date, CalendarDay] = {}
+    with db.execute(stmt.execution_options(yield_per=128)) as rows:
+        for occurred, timezone, media_ids, voice_ms in rows:
+            day = utc(occurred).astimezone(ZoneInfo(timezone)).date()
+            if not since <= day <= until:
+                continue
+            if day not in days:
+                days[day] = CalendarDay(day=day, count=0, cover_id=None, has_voice=False)
+            entry = days[day]
+            entry.count += 1
+            if media_ids and not entry.cover_id:
+                entry.cover_id = media_ids[0]
+            if voice_ms:
+                entry.has_voice = True
+    return [days[day] for day in sorted(days)]
 
 
 def locations(db, rows, owner):

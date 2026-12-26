@@ -17,7 +17,7 @@ import {
 import { api, mediaUrl, requestKey } from '@/api/client'
 import { useApp } from '@/store'
 import type { Audience, FeedRecord, Group, Place, Topic, User } from '@/types'
-import { localZone, localInput, instant } from '@/time'
+import { isDay, localZone, localInput, instant } from '@/time'
 import { allPages, localTime, permissions, type Draft } from './shared'
 import { choices, contentFields, durations, fieldKeys, quickRecord, type RecordField } from './quickRecord'
 import PhotoInput from '@/components/PhotoInput.vue'
@@ -35,6 +35,10 @@ const draft = ref<Draft>(),
   version = ref<number>()
 // Existing records and drafts retain their own fields, media and audience.
 const restoring = Boolean(source.value || route.query.draft)
+const calendarZone = app.me?.timezone || localZone
+const date = route.query.date
+const backfill =
+  !restoring && isDay(date) && date < localInput(new Date(), calendarZone).slice(0, 10) ? date : ''
 const defaults = quickRecord(restoring ? null : app.me?.settings?.quick_record)
 let canPrefillLocation = !restoring && defaults.show_location
 const expanded = ref(false)
@@ -42,7 +46,12 @@ const compact = computed(
   () => !expanded.value && (defaults.shown.length < fieldKeys.length || defaults.photo_limit < 9),
 )
 function visible(field: RecordField) {
-  return expanded.value || defaults.shown.includes(field) || (field === 'location' && !!route.query.node_id)
+  return (
+    expanded.value ||
+    defaults.shown.includes(field) ||
+    (field === 'location' && !!route.query.node_id) ||
+    (field === 'time' && !!backfill)
+  )
 }
 const photoOnly = computed(
   () => visible('photo') && !visible('text') && !visible('voice') && !visible('location'),
@@ -76,7 +85,7 @@ const form = reactive({
   media: [] as string[],
   topics: defaults.topics.map((name): Topic => ({ name })),
   review: defaults.review,
-  at: localTime(),
+  at: backfill ? backfill + 'T12:00' : localTime(),
   visibility: defaults.visibility,
   duration: defaults.share_duration,
   recipients: [] as string[],
@@ -99,7 +108,7 @@ const label = computed(() => {
     ? '分享给' + activePeople.value[0].display_name
     : '分享给 ' + activePeople.value.length + ' 位好友'
 })
-const timezone = ref(localZone),
+const timezone = ref(backfill ? calendarZone : localZone),
   originalTime = ref('')
 const occurred = computed(() => {
   if (!form.at) return null
@@ -383,7 +392,7 @@ async function submit(saveDraft = false, confirmed = false) {
 <template>
   <section class="page editor">
     <header class="page-title">
-      <h1>{{ source ? '编辑足迹' : '记足迹' }}</h1>
+      <h1>{{ source ? '编辑足迹' : backfill ? '补记足迹' : '记足迹' }}</h1>
       <div class="row links">
         <RouterLink to="/me/journey?mode=quick" class="btn sm"><Route :size="16" />记录方式</RouterLink>
         <RouterLink v-if="visible('drafts')" to="/me/drafts" class="btn sm"
@@ -422,6 +431,7 @@ async function submit(saveDraft = false, confirmed = false) {
           <template
             v-if="
               visible('shortcuts') &&
+              !backfill &&
               !source &&
               !draft &&
               !place &&

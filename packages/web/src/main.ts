@@ -11,7 +11,13 @@ import visits from './pages/visits/routes'
 
 const router = createRouter({
   history: createWebHistory(),
-  scrollBehavior(_to, _from, saved) {
+  scrollBehavior(to, from, saved) {
+    if (
+      to.path === from.path &&
+      to.query.date !== from.query.date &&
+      (to.path === '/me' || to.path.startsWith('/users/'))
+    )
+      return false
     return saved || { top: 0 }
   },
   routes: [
@@ -28,6 +34,11 @@ const router = createRouter({
     { path: '/home/friends', component: () => import('./pages/records/Timeline.vue') },
     { path: '/day/:userId', component: () => import('./pages/records/Timeline.vue') },
     { path: '/me/records', component: () => import('./pages/records/Timeline.vue') },
+    {
+      path: '/me/day',
+      component: () => import('./pages/records/DayReplay.vue'),
+      meta: { title: '日记回放' },
+    },
     {
       path: '/me/pair/:id',
       component: () => import('./pages/records/PairDay.vue'),

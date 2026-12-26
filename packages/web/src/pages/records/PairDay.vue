@@ -20,6 +20,7 @@ import { localInput } from '@/time'
 import { reactions } from './shared'
 import { useExpiry } from './expiry'
 import PairLane from './PairLane.vue'
+import { usePlayback } from './usePlayback'
 
 type PairDay = components['schemas']['PairDay']
 type Moment = components['schemas']['SharedMoment']
@@ -29,22 +30,12 @@ const app = useApp()
 const me = app.me!
 const uid = String(route.params.id)
 const replay = ref<PairDay>()
-const cursor = ref(0)
+const { cursor, max, playing, reduced, elapsed, progress, playhead, pause, seek, start, stepBack } =
+  usePlayback(() => replay.value?.moments.length ?? 0)
 const active = computed(() => replay.value?.moments[cursor.value])
-const max = computed(() => Math.max(0, (replay.value?.moments.length ?? 0) - 1))
-const playing = ref(false)
-const motion = window.matchMedia('(prefers-reduced-motion: reduce)')
-const reduced = ref(motion.matches)
 const saving = ref(false)
 const error = ref('')
 const today = () => localInput(new Date(serverNow()), me.timezone).slice(0, 10)
-// Give every stop some reading time, even if two records have identical timestamps.
-// One playhead drives the clock, range input, both routes and their little hikers.
-const dwell = 760
-const travel = 1540
-const elapsed = ref(0)
-const progress = computed(() => Math.max(0, (elapsed.value - dwell) / travel))
-const playhead = computed(() => cursor.value + progress.value)
 const instant = computed(() => {
   if (!active.value) return 0
   const from = Date.parse(active.value.occurred_at)
@@ -67,51 +58,11 @@ const bounds = computed(() => {
   }
 })
 const percent = computed(() => (max.value ? (playhead.value / max.value) * 100 + '%' : '0%'))
-let singleStep = false
-let playback = 0
-let started = 0
 let poll = 0
 let request: AbortController | undefined
 
-function pause() {
-  cancelAnimationFrame(playback)
-  playing.value = false
-}
-function seek(position: number) {
-  pause()
-  const value = Math.min(max.value, Math.max(0, position))
-  cursor.value = Math.floor(value)
-  const portion = value - cursor.value
-  elapsed.value = portion ? dwell + portion * travel : 0
-}
 function jump(id: string) {
   seek(replay.value?.moments.findIndex((item) => item.id === id) ?? -1)
-}
-function tick(now: number) {
-  if (!playing.value || document.hidden) return pause()
-  const passed = Math.max(0, now - started)
-  if (passed >= dwell + travel) {
-    elapsed.value = 0
-    cursor.value = Math.min(cursor.value + 1, max.value)
-    if (singleStep || cursor.value === max.value) return pause()
-    started = now
-  } else elapsed.value = passed
-  playback = requestAnimationFrame(tick)
-}
-function start(step = false) {
-  pause()
-  if (cursor.value === max.value) seek(0)
-  singleStep = step
-  if (step) elapsed.value = Math.max(dwell, elapsed.value)
-  started = performance.now() - elapsed.value
-  playing.value = true
-  playback = requestAnimationFrame(tick)
-}
-function stepBack() {
-  seek(progress.value ? cursor.value : cursor.value - 1)
-}
-function motionChanged() {
-  reduced.value = motion.matches
 }
 function choose(date: string | null) {
   if (!date) return
@@ -191,14 +142,11 @@ useExpiry(
 )
 watch([() => route.query.date, () => route.query.moment], () => load(), { immediate: true })
 onMounted(() => {
-  motion.addEventListener('change', motionChanged)
   poll = window.setInterval(refresh, 20000)
   window.addEventListener('focus', refresh)
   document.addEventListener('visibilitychange', refresh)
 })
 onBeforeUnmount(() => {
-  pause()
-  motion.removeEventListener('change', motionChanged)
   request?.abort()
   clearInterval(poll)
   window.removeEventListener('focus', refresh)

@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
+import { isDay } from '@/time'
 import {
   Check,
   ChevronLeft,
@@ -33,9 +35,11 @@ import './life.css'
 
 const app = useApp()
 const { today, entries, loading, error, load } = useJournal()
-const unit = ref<'week' | 'month' | 'year'>('week')
+const month = useRoute().query.month
+const fromCalendar = typeof month === 'string' && isDay(month + '-01') && month + '-01' <= today
+const unit = ref<'week' | 'month' | 'year'>(fromCalendar ? 'month' : 'week')
 const labels = { week: '周报', month: '月报', year: '年报' }
-const date = ref(today)
+const date = ref(fromCalendar ? month + '-01' : today)
 function chooseDate(event: Event) {
   const input = event.target as HTMLInputElement
   if (input.value && input.validity.valid) date.value = input.value

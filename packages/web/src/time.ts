@@ -1,5 +1,18 @@
 export const localZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Shanghai'
 
+export function isDay(value: unknown): value is string {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value) || value.startsWith('0000'))
+    return false
+  const date = new Date(value + 'T00:00:00Z')
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value
+}
+
+export const dayLength = 86400000
+// ISO day keys are UTC dates, so DST transitions never change their spacing.
+export function shiftDay(day: string, by: number) {
+  return new Date(Date.parse(day) + by * dayLength).toISOString().slice(0, 10)
+}
+
 export function localInput(value: string | Date, timeZone = localZone): string {
   const parts = new Intl.DateTimeFormat('sv-SE', {
     timeZone,
