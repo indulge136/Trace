@@ -385,13 +385,10 @@ input[type='radio'] {
   scrollbar-width: thin;
   z-index: 1000;
 }
-.brand,
-.mobile-label {
+.brand {
   color: #21934c;
   font: 1000 35px/1 var(--display);
   letter-spacing: -1.85px;
-}
-.brand {
   display: flex;
   width: fit-content;
   align-items: center;
@@ -539,6 +536,14 @@ input[type='radio'] {
   font-size: 14px;
   min-height: 42px;
   color: var(--muted);
+}
+.mailbox {
+  gap: 10px;
+}
+.mailbox.router-link-active {
+  background: var(--soft);
+  color: var(--brand-strong);
+  font-weight: 700;
 }
 .account {
   display: flex;
@@ -697,6 +702,11 @@ input[type='radio'] {
     padding-inline: 16px;
   }
 }
+@media (min-width: 900px) {
+  .app-frame .only-mobile {
+    display: none;
+  }
+}
 @media (min-width: 900px) and (max-height: 750px) {
   .side-nav {
     padding-block: 18px 10px;
@@ -753,6 +763,10 @@ input[type='radio'] {
     border-bottom-color: transparent;
   }
   .mobile-head > .icon-btn {
+    width: 44px;
+    height: 44px;
+    max-height: 100%;
+    border: 0;
     margin-left: -6px;
   }
   .mobile-head > a:last-child {
@@ -783,14 +797,87 @@ input[type='radio'] {
     gap: 12px;
   }
   .mobile-label {
-    font-size: 23px;
-    letter-spacing: -1px;
-  }
-  .mobile-label.detail-title {
     color: var(--ink);
     font-size: 17px;
-    letter-spacing: normal;
+    font-weight: 780;
+    white-space: nowrap;
   }
+  .app-frame.focused {
+    --mobile-bottom: 0px;
+  }
+  .app-frame.focused .notice {
+    bottom: calc(80px + env(safe-area-inset-bottom));
+  }
+  .app-frame .only-desktop,
+  .mobile-head:has(+ .app-main .mobile-toolbar) :is(.mobile-label, .mobile-sign) {
+    display: none;
+  }
+  /* Keep the page's title and actions in the same row as the shared back control. */
+  .app-main .mobile-toolbar {
+    position: fixed;
+    inset: 0 max(14px, env(safe-area-inset-right)) auto max(58px, env(safe-area-inset-left));
+    z-index: 1101;
+    margin: 0;
+    min-height: 0;
+    height: var(--mobile-top);
+    display: flex;
+    flex-wrap: nowrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+  }
+  .app-main .mobile-toolbar > :is(h1, strong) {
+    min-width: 0;
+    font-size: 18px;
+    line-height: 1.45;
+    font-weight: 800;
+    letter-spacing: normal;
+    margin-right: auto;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .app-main .mobile-toolbar > :is(.row, .btn, .soc-btn, .soc-icon, small) {
+    flex: none;
+    white-space: nowrap;
+  }
+  .app-main .mobile-toolbar .row {
+    gap: 6px;
+    flex-wrap: nowrap;
+  }
+  .app-main .mobile-toolbar :is(.btn, .soc-btn, .soc-icon) {
+    min-height: 38px;
+    font-size: 13px;
+    gap: 4px;
+    padding-inline: 10px;
+  }
+  .app-main .mobile-toolbar .soc-icon {
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 0;
+    color: var(--brand-strong);
+  }
+  .app-main .mobile-toolbar :is(.btn, .soc-btn):not(.primary) {
+    border-color: transparent;
+    color: var(--brand-strong);
+    background: var(--soft);
+  }
+  .app-main .mobile-toolbar :is(.btn, .soc-btn):active {
+    transform: scale(0.965);
+  }
+  .app-main .mobile-toolbar h1::after,
+  .app-main .mobile-toolbar h1 span::after {
+    width: min(98%, 6em);
+    left: 1%;
+    height: 0.27em;
+    bottom: 2px;
+  }
+  .mobile-head:not(.home-head) {
+    background: linear-gradient(100deg, #f3fff6 0%, #fff 64%);
+    box-shadow: 0 2px 10px #112d1d05;
+  }
+
   .mobile-switch a {
     position: relative;
     min-width: 46px;
@@ -842,7 +929,23 @@ input[type='radio'] {
     color: var(--brand);
     font-weight: 700;
   }
+  .bottom-nav .selected:not(.newpost) span::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: -3px -13px;
+    border-radius: 22px;
+    background: var(--soft);
+    animation: nav-mark 0.23s ease-out;
+  }
+  @keyframes nav-mark {
+    from {
+      opacity: 0.2;
+      transform: scaleX(0.45);
+    }
+  }
   .bottom-nav span {
+    isolation: isolate;
     display: grid;
     place-items: center;
     position: relative;
@@ -860,9 +963,9 @@ input[type='radio'] {
   .bottom-nav .newpost span {
     width: 46px;
     height: 46px;
-    background: var(--leaf);
+    background: linear-gradient(145deg, #39bb6e, #12854b);
     color: white;
-    border-radius: 50%;
+    border-radius: 17px 17px 17px 8px;
     box-shadow:
       0 0 0 4px white,
       0 5px 14px #19804227;
@@ -896,13 +999,21 @@ input[type='radio'] {
     gap: 13px;
   }
 }
-@media (max-width: 760px) {
-  /* Stacked playback keeps the top back button and needs room for both maps. */
-  .app-main:has(.paired) {
-    padding-bottom: env(safe-area-inset-bottom);
+@media (max-width: 380px) {
+  .app-main .mobile-toolbar {
+    left: 51px;
+    right: 10px;
+    gap: 5px;
   }
-  .app-main:has(.paired) + .bottom-nav {
+  .app-main .mobile-toolbar h1 {
+    font-size: 17px;
+  }
+  .app-main .mobile-toolbar .row .btn svg {
     display: none;
+  }
+  .app-main .mobile-toolbar :is(.btn, .soc-btn) {
+    font-size: 12px;
+    padding-inline: 8px;
   }
 }
 @media (max-width: 349px) {

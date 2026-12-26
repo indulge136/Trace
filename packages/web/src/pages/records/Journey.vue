@@ -56,7 +56,7 @@ function start() {
 </script>
 <template>
   <section class="page stack journey">
-    <header class="page-title">
+    <header class="page-title mobile-toolbar">
       <h1>记录方式</h1>
       <div class="row links">
         <RouterLink v-if="selected === 'quick'" class="btn sm" to="/me/journey?mode=photos"

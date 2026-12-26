@@ -124,7 +124,8 @@ onBeforeUnmount(() => {
 </script>
 <template>
   <section class="page entry">
-    <header class="page-title" :class="{ own: mine }">
+    <header class="page-title" :class="{ own: mine, 'mobile-toolbar': mine }">
+      <h1 v-if="mine" class="only-mobile">帖子详情</h1>
       <button class="btn sm desktop-back" @click="back"><ChevronLeft :size="17" />返回</button
       ><RouterLink v-if="mine" to="/record" class="btn sm"><Footprints :size="17" />再记一条</RouterLink>
     </header>

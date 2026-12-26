@@ -66,9 +66,11 @@ async function save(draft: boolean) {
 </script>
 <template>
   <section class="page stack visits">
-    <RouterLink class="v-link" :to="url">‹ 委托详情</RouterLink>
+    <RouterLink class="v-link only-desktop" :to="url">‹ 委托详情</RouterLink>
     <template v-if="task"
-      ><h1>{{ task.status === 'revision' ? '补充报告' : '现场报告' }}</h1>
+      ><header class="mobile-toolbar">
+        <h1>{{ task.status === 'revision' ? '补充报告' : '现场报告' }}</h1>
+      </header>
       <p>
         {{ task.place.name }} · {{ answers.filter((a) => a.body.trim()).length }} / {{ answers.length }} 题 ·
         {{ count }} / 9 张图

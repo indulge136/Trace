@@ -88,7 +88,7 @@ async function submit() {
 
 <template>
   <section class="page stack">
-    <header class="page-title">
+    <header class="page-title mobile-toolbar">
       <h1>提个问题</h1>
       <RouterLink to="/me/questions" class="btn sm">我的问答</RouterLink>
     </header>

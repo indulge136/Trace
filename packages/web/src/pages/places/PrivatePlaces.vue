@@ -53,7 +53,7 @@ onBeforeUnmount(() => generation++)
 
 <template>
   <section class="page stack">
-    <header class="page-title">
+    <header class="page-title mobile-toolbar">
       <h1>私人地点簿</h1>
       <button class="btn primary" @click="picker?.openCreate(q.trim())">
         <Plus :size="17" />添加私人地点

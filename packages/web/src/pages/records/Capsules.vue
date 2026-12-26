@@ -114,12 +114,12 @@ async function discard(c: Envelope) {
 </script>
 <template>
   <section class="page stack letters">
-    <header class="between">
-      <RouterLink class="muted" to="/me">‹ 我的</RouterLink>
+    <header class="between mobile-toolbar">
+      <RouterLink class="muted only-desktop" to="/me">‹ 我的</RouterLink>
+      <h1>地点时光胶囊</h1>
       <small><LockKeyhole :size="14" /> 仅自己可见</small>
     </header>
     <div class="intro stack">
-      <h1>地点时光胶囊</h1>
       <small v-if="app.config.demo_enabled">展示账号由多人共用。请用独立账号写私人信件。</small>
       <p>给未来的自己写封信，等某一天，或等你再回到这里。</p>
       <button v-if="!writing" class="btn primary" @click="writing = true">

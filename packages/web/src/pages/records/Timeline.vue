@@ -286,7 +286,7 @@ onBeforeUnmount(() => {
 </script>
 <template>
   <section class="page timeline">
-    <header class="page-title">
+    <header class="page-title" :class="{ 'mobile-toolbar': !friendsHome }">
       <h1>{{ mine ? '我的足迹' : friendsHome ? '好友动态' : '好友足迹' }}</h1>
       <div class="row wrap shortcuts">
         <RouterLink v-if="!mine" class="btn sm atlas-link" to="/me/atlas"

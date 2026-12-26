@@ -28,7 +28,7 @@ onMounted(async () => {
 </script>
 <template>
   <section class="page">
-    <header class="page-title">
+    <header class="page-title mobile-toolbar">
       <h1>草稿箱</h1>
       <RouterLink class="btn primary" to="/record"><FilePenLine :size="17" />写新足迹</RouterLink>
     </header>

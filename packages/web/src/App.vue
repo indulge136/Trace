@@ -42,6 +42,7 @@ const navigation = computed(() =>
   }),
 )
 const homeActive = computed(() => view.path === '/home/discover' || view.path === '/visits')
+const unreadLabel = computed(() => (app.unread > 99 ? '99+' : app.unread))
 const showHeader = computed(
   () =>
     !view.path.startsWith('/users/') && !['/me', '/me/atlas', '/mates', '/home/friends'].includes(view.path),
@@ -72,7 +73,12 @@ async function refresh() {
   }
 }
 function back() {
-  history.state?.back ? router.back() : router.replace('/')
+  if (history.state?.back) return router.back()
+  if (view.path.startsWith('/visits/')) return router.replace('/visits')
+  if (view.path.startsWith('/mates/')) return router.replace('/mates')
+  if (view.path.startsWith('/conversations/')) return router.replace('/inbox?tab=chats')
+  if (view.path.startsWith('/me/')) return router.replace('/me')
+  router.replace('/')
 }
 onMounted(() => {
   window.addEventListener('focus', refresh)
@@ -84,7 +90,7 @@ onBeforeUnmount(() => {
 })
 </script>
 <template>
-  <div class="app-frame">
+  <div class="app-frame" :class="{ focused: view.meta.focused }">
     <CaptureRuntime />
     <aside class="side-nav">
       <RouterLink class="brand" to="/"><img class="logo" src="/trace.svg" alt="" />Trace</RouterLink>
@@ -110,6 +116,11 @@ onBeforeUnmount(() => {
         </div>
         <span v-if="app.config.sample" class="sample-label small muted">展示环境 · 含虚构样例</span>
         <template v-if="app.me">
+          <RouterLink class="minor mailbox" to="/inbox" aria-label="消息"
+            ><MessageCircleMore :size="18" />消息<b v-if="app.unread" class="count">{{
+              unreadLabel
+            }}</b></RouterLink
+          >
           <RouterLink v-if="app.me.role === 'admin'" class="minor" to="/admin"
             ><ShieldCheck :size="17" />管理中心</RouterLink
           >
@@ -134,19 +145,17 @@ onBeforeUnmount(() => {
       <div v-if="homeActive" id="discovery-actions"></div>
       <RouterLink v-if="homeActive" to="/inbox" class="messages-link" aria-label="消息" title="消息">
         <MessageCircleMore :size="25" />
-        <b v-if="app.unread" class="count" aria-live="polite">{{ app.unread > 99 ? '99+' : app.unread }}</b>
+        <b v-if="app.unread" class="count" aria-live="polite">{{ unreadLabel }}</b>
       </RouterLink>
       <div v-else-if="view.path === '/me/life' || view.path === '/me/recap'" class="mobile-switch">
         <RouterLink to="/me/life">人生地图</RouterLink>
         <RouterLink to="/me/recap">足迹回忆</RouterLink>
       </div>
-      <span v-else class="mobile-label" :class="{ 'detail-title': view.path.startsWith('/records/') }">{{
-        view.meta.title || (view.path.startsWith('/records/') ? '帖子详情' : 'Trace')
-      }}</span>
-      <RouterLink v-if="!homeActive && app.me" to="/me" aria-label="我的"
-        ><Avatar :user="app.me" :size="32"
-      /></RouterLink>
-      <RouterLink v-else-if="!homeActive && view.path !== '/login'" to="/login" class="mobile-sign"
+      <span v-else class="mobile-label">{{ view.meta.title || 'Trace' }}</span>
+      <RouterLink
+        v-if="!homeActive && !app.me && !['/login', '/register'].includes(view.path)"
+        to="/login"
+        class="mobile-sign"
         >登录</RouterLink
       >
     </header>
@@ -155,7 +164,7 @@ onBeforeUnmount(() => {
         ><component :is="Component" :key="pageKey"
       /></RouterView>
     </main>
-    <nav class="bottom-nav" aria-label="移动导航">
+    <nav v-if="!view.meta.focused" class="bottom-nav" aria-label="移动导航">
       <RouterLink
         v-for="nav in items"
         :key="nav.path"

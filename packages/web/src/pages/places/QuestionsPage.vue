@@ -54,7 +54,7 @@ watch([current, () => app.me?.id], () => load(), { immediate: true })
 
 <template>
   <section class="page stack">
-    <header class="page-title">
+    <header class="page-title mobile-toolbar">
       <h1>我的问答</h1>
       <RouterLink class="btn primary" to="/questions/new"><Plus :size="17" />提问</RouterLink>
     </header>

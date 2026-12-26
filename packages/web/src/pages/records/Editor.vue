@@ -391,7 +391,7 @@ async function submit(saveDraft = false, confirmed = false) {
 </script>
 <template>
   <section class="page editor">
-    <header class="page-title">
+    <header class="page-title mobile-toolbar">
       <h1>{{ source ? '编辑足迹' : backfill ? '补记足迹' : '记足迹' }}</h1>
       <div class="row links">
         <RouterLink to="/me/journey?mode=quick" class="btn sm"><Route :size="16" />记录方式</RouterLink>
@@ -827,6 +827,24 @@ async function submit(saveDraft = false, confirmed = false) {
 }
 .actions .btn {
   min-height: 50px;
+}
+@media (max-width: 899px) {
+  .editor {
+    padding-bottom: 12px;
+  }
+  .editor .actions {
+    position: sticky;
+    bottom: 0;
+    z-index: 10;
+    padding: 14px 0 calc(10px + env(safe-area-inset-bottom));
+    background: linear-gradient(transparent, var(--bg) 18%);
+  }
+  .actions .btn {
+    min-height: 46px;
+  }
+  .editor :is(input, textarea, select, button) {
+    scroll-margin-block: 72px 95px;
+  }
 }
 .preview-body {
   white-space: pre-wrap;

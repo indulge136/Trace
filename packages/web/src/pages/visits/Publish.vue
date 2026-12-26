@@ -116,8 +116,8 @@ async function next() {
 </script>
 <template>
   <form class="page visits stack" @submit.prevent="next">
-    <RouterLink class="v-link" to="/visits">‹ 帮我看看</RouterLink>
-    <h1>发起求助</h1>
+    <RouterLink class="v-link only-desktop" to="/visits">‹ 帮我看看</RouterLink>
+    <header class="mobile-toolbar"><h1>发起求助</h1></header>
     <ol class="v-steps" aria-label="发布进度">
       <li
         v-for="(s, i) in ['地点与时间', '现场问题', '互助方式']"

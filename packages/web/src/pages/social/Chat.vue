@@ -199,11 +199,10 @@ async function close() {
 }
 @media (max-width: 899px) {
   .chat {
-    height: clamp(
-      252px,
-      calc(100dvh - 246px - env(safe-area-inset-bottom) - env(safe-area-inset-top)),
-      740px
-    );
+    height: max(232px, calc(100dvh - var(--mobile-top) - 32px - env(safe-area-inset-bottom)));
+  }
+  .soc-view:has(.chat) {
+    padding-block: 16px;
   }
   .composer {
     padding: 10px;

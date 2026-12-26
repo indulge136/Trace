@@ -46,7 +46,7 @@ onUnmounted(() => clearTimeout(timer))
 
 <template>
   <section class="page stack">
-    <header class="page-title">
+    <header class="page-title mobile-toolbar">
       <h1>搜索</h1>
       <div v-if="active.id === 'places'" class="row">
         <RouterLink v-if="app.me" class="btn sm" to="/me/places">私人地点簿</RouterLink>

@@ -122,8 +122,9 @@ function locate() {
 </script>
 <template>
   <section class="page stack visits">
-    <div class="between">
-      <RouterLink class="v-link" :to="back">‹ {{ admin ? '争议队列' : '帮我看看' }}</RouterLink
+    <div class="between mobile-toolbar">
+      <strong class="only-mobile">{{ admin ? '互助争议' : '互助详情' }}</strong>
+      <RouterLink class="v-link only-desktop" :to="back">‹ {{ admin ? '争议队列' : '帮我看看' }}</RouterLink
       ><button class="v-link" @click="load()">刷新</button>
     </div>
     <template v-if="t">
