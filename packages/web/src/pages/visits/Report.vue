@@ -6,6 +6,7 @@ import { type Visit, type Answer, useWrite, sources, format } from '@/api/visits
 import { localInput, instant } from '@/time'
 import { useApp } from '@/store'
 import PhotoInput from '@/components/PhotoInput.vue'
+import { zoneLabel } from './timing'
 const app = useApp(),
   route = useRoute(),
   router = useRouter(),
@@ -76,7 +77,8 @@ async function save(draft: boolean) {
         {{ count }} / 9 张图
       </p>
       <div class="v-note">
-        请如实记录你看到的情况。不可偷拍，请裁掉人脸和个人信息。<br />{{ task.timezone }} · 交付截止
+        请如实记录你看到的情况。不可偷拍，请裁掉人脸和个人信息。<br />{{ zoneLabel(task.timezone) }} ·
+        交付截止
         {{ format(task.next_action_at, task.timezone) }}
         <p v-if="task.revision?.reason">
           补充原因：{{ task.revision.reason }}。首版及照片已保留，补充时无需再次到场。

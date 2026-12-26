@@ -19,6 +19,7 @@ import { useApp } from '@/store'
 import { instant } from '@/time'
 import GeoMap, { type Viewport } from '@/components/GeoMap.vue'
 import VisitPlace from './VisitPlace.vue'
+import { zoneLabel } from './timing'
 import TripPlanner from './TripPlanner.vue'
 import DiscoveryLayout from '../places/DiscoveryLayout.vue'
 import { useSpotList } from '../places/useSpotList'
@@ -432,7 +433,7 @@ function deadline(t: Visit) {
         </h2>
         <p class="small muted">
           <Clock3 :size="13" /> {{ observation(t) }} 观察 ·
-          {{ t.timezone === 'Asia/Shanghai' ? '北京时间' : t.timezone }}
+          {{ zoneLabel(t.timezone) }}
           <span v-if="t.questions.some((x) => x.evidence === 'photo_or_detail')"> · 需图或说明</span>
         </p>
         <button
