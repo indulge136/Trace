@@ -3,6 +3,8 @@ import { ref, computed, watch, onUnmounted } from 'vue'
 import { api, mediaUrl } from '@/api/client'
 import type { Place, Page } from '@/types'
 import { useAtlas, front, stamp } from './state'
+import MapSearch from '@/components/MapSearch.vue'
+import type { POI } from '@/api/maps'
 import GeoMap from '@/components/GeoMap.vue'
 const a = useAtlas()
 const p = a.target.place
@@ -29,6 +31,12 @@ watch(query, (q) => {
   }, 240)
 })
 onUnmounted(() => clearTimeout(timer))
+function suggest(poi:POI) {
+  query.value=poi.name
+  city.value=poi.city
+  coords.value=[poi.lat,poi.lon]
+  custom.value=true
+}
 function add(id?: string) {
   const trip = a.target.trip
   const visit = a.target.visit
@@ -96,6 +104,7 @@ function add(id?: string) {
     <label class="field"
       >地点名称<input v-model="query" maxlength="80" placeholder="搜索地点或输入自己的地名"
     /></label>
+    <MapSearch :query="query" nearby @choose="suggest" />
     <template v-if="!custom">
       <button v-for="m in matches.slice(0, 8)" :key="m.id" class="between" @click="add(m.id)">
         {{ m.name }}<span class="chip">加入想去</span>
@@ -105,7 +114,7 @@ function add(id?: string) {
     <template v-else>
       <label>城市（可选）<input v-model="city" maxlength="60" placeholder="例如 武汉" /></label>
       <div style="height: 230px">
-        <GeoMap selectable :center="coords" @pick="(point) => (coords = point)" />
+        <GeoMap selectable :points="coords ? [{id: 'here',name: query || '所选位置',lat:coords[0],lon:coords[1],symbol:'♥'}] : []" :center="coords" @pick="(point) => (coords = point)" />
       </div>
       <small>{{
         coords

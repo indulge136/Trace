@@ -26,6 +26,204 @@
         }
       }
     },
+    "/api/v1/maps/search": {
+      "post": {
+        "tags": [
+          "地图"
+        ],
+        "summary": "Search",
+        "operationId": "search_api_v1_maps_search_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/app__modules__maps__Search"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/maps/geocode": {
+      "post": {
+        "tags": [
+          "地图"
+        ],
+        "summary": "Geocode",
+        "operationId": "geocode_api_v1_maps_geocode_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Address"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Point"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/maps/places/{place_id}": {
+      "post": {
+        "tags": [
+          "地图"
+        ],
+        "summary": "Business",
+        "operationId": "business_api_v1_maps_places__place_id__post",
+        "parameters": [
+          {
+            "name": "place_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Place Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/maps/address": {
+      "post": {
+        "tags": [
+          "地图"
+        ],
+        "summary": "Address",
+        "operationId": "address_api_v1_maps_address_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Point"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/maps/route": {
+      "post": {
+        "tags": [
+          "地图"
+        ],
+        "summary": "Leg",
+        "operationId": "leg_api_v1_maps_route_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Leg"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/visits": {
       "get": {
         "tags": [
@@ -193,7 +391,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Search"
+                "$ref": "#/components/schemas/app__modules__visits__schemas__Search"
               }
             }
           },
@@ -7712,6 +7910,22 @@
   },
   "components": {
     "schemas": {
+      "Address": {
+        "properties": {
+          "address": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 2,
+            "title": "Address"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "address"
+        ],
+        "title": "Address"
+      },
       "AliasInput": {
         "properties": {
           "aliases": {
@@ -9094,6 +9308,33 @@
           "user_id"
         ],
         "title": "Invite"
+      },
+      "Leg": {
+        "properties": {
+          "start": {
+            "$ref": "#/components/schemas/Point"
+          },
+          "end": {
+            "$ref": "#/components/schemas/Point"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "walking",
+              "bicycling",
+              "driving"
+            ],
+            "title": "Mode",
+            "default": "walking"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "start",
+          "end"
+        ],
+        "title": "Leg"
       },
       "MateSearch": {
         "properties": {
@@ -10890,13 +11131,33 @@
           "length_m": {
             "type": "integer",
             "title": "Length M"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "amap",
+              "demo"
+            ],
+            "title": "Source"
+          },
+          "duration_s": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration S"
           }
         },
         "type": "object",
         "required": [
           "items",
           "path",
-          "length_m"
+          "length_m",
+          "source"
         ],
         "title": "RoutePage"
       },
@@ -10960,16 +11221,67 @@
       "RouteSearch": {
         "properties": {
           "start_id": {
-            "type": "string",
-            "maxLength": 100,
-            "minLength": 1,
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Start Id"
           },
           "end_id": {
-            "type": "string",
-            "maxLength": 100,
-            "minLength": 1,
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "End Id"
+          },
+          "start_point": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Point"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "end_point": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Point"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "mode": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "walking",
+                  "driving",
+                  "bicycling",
+                  "demo"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mode"
           },
           "radius": {
             "type": "integer",
@@ -11017,86 +11329,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "start_id",
-          "end_id"
-        ],
         "title": "RouteSearch"
-      },
-      "Search": {
-        "properties": {
-          "lat": {
-            "type": "number",
-            "maximum": 90.0,
-            "minimum": -90.0,
-            "title": "Lat"
-          },
-          "lon": {
-            "type": "number",
-            "maximum": 180.0,
-            "minimum": -180.0,
-            "title": "Lon"
-          },
-          "radius": {
-            "type": "integer",
-            "maximum": 100000.0,
-            "minimum": 100.0,
-            "title": "Radius",
-            "default": 3000
-          },
-          "cursor": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Cursor"
-          },
-          "limit": {
-            "type": "integer",
-            "title": "Limit",
-            "default": 20
-          },
-          "place_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Place Id"
-          },
-          "at": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "At"
-          },
-          "q": {
-            "type": "string",
-            "maxLength": 80,
-            "title": "Q",
-            "default": ""
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "lat",
-          "lon"
-        ],
-        "title": "Search"
       },
       "SendText": {
         "properties": {
@@ -11910,6 +12143,29 @@
         ],
         "title": "Wish"
       },
+      "app__modules__maps__Search": {
+        "properties": {
+          "q": {
+            "type": "string",
+            "maxLength": 100,
+            "title": "Q",
+            "default": ""
+          },
+          "center": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Point"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "Search"
+      },
       "app__modules__social__library__Decision": {
         "properties": {
           "action": {
@@ -11975,6 +12231,81 @@
           "choice"
         ],
         "title": "Decision"
+      },
+      "app__modules__visits__schemas__Search": {
+        "properties": {
+          "lat": {
+            "type": "number",
+            "maximum": 90.0,
+            "minimum": -90.0,
+            "title": "Lat"
+          },
+          "lon": {
+            "type": "number",
+            "maximum": 180.0,
+            "minimum": -180.0,
+            "title": "Lon"
+          },
+          "radius": {
+            "type": "integer",
+            "maximum": 100000.0,
+            "minimum": 100.0,
+            "title": "Radius",
+            "default": 3000
+          },
+          "cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cursor"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit",
+            "default": 20
+          },
+          "place_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Place Id"
+          },
+          "at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "At"
+          },
+          "q": {
+            "type": "string",
+            "maxLength": 80,
+            "title": "Q",
+            "default": ""
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "lat",
+          "lon"
+        ],
+        "title": "Search"
       }
     }
   }

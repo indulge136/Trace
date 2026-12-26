@@ -1,4 +1,4 @@
-from sqlalchemy import func, select, text
+from sqlalchemy import func, or_, select, text
 
 from app.core import (
     MediaAsset,
@@ -17,6 +17,7 @@ from app.core import (
     utc,
 )
 
+from . import preview
 from .models import Claim, Event, Report, Task
 from .routing import offset
 from .service import ACTIVE, case_of, claim_of, enabled, unsafe
@@ -87,6 +88,17 @@ def view(db, t, user, detail=True, admin=False):
         "questions": [] if hidden else t.questions,
         "allowed_actions": actions,
     }
+    if not hidden and (poi := preview.location(t)):
+        # Keep the original place ID for the sample illustration only. Never
+        # attribute its reviews or address to the real shop.
+        result["place"].update(
+            name=poi["name"],
+            lat=poi["lat"],
+            lon=poi["lon"],
+            description=poi["address"],
+            sample_poi=poi["id"],
+            aliases=[],
+        )
     if detail and not hidden and not admin:
         attach_place_photos(db, [result], blocked_ids(db, user))
     if hidden or not detail or role == "visitor":
@@ -214,21 +226,41 @@ def listing(
                 ~Task.id.in_(select(Claim.task_id).where(Claim.helper_id == user.id)),
             )
     if place_id:
-        stmt = stmt.where(
-            Task.place_id.in_(descendant_ids(db, get_place(db, place_id).id))
-        )
+        selected = get_place(db, place_id)
+        match = Task.place_id.in_(descendant_ids(db, selected.id))
+        if selected.kind == "place" and preview.locations:
+            linked = [
+                key
+                for key, p in preview.locations.items()
+                if selected.provider == "amap" and p["id"] == selected.external_id
+            ]
+            match = or_(
+                match & Task.requester_id.not_in(preview.locations.keys()),
+                Task.requester_id.in_(linked),
+            )
+        stmt = stmt.where(match)
     if q:
-        stmt = stmt.where(
-            Place.name.contains(q, autoescape=True)
-            | Task.title.contains(q, autoescape=True)
-        )
+        name_match = Place.name.contains(q, autoescape=True)
+        if preview.locations:
+            matches = [key for key, p in preview.locations.items() if q in p["name"]]
+            name_match = or_(
+                name_match & Task.requester_id.not_in(preview.locations.keys()),
+                Task.requester_id.in_(matches),
+            )
+        stmt = stmt.where(name_match | Task.title.contains(q, autoescape=True))
     if at:
         stmt = stmt.where(Task.starts_at <= utc(at), Task.ends_at > utc(at))
     if near and db.get_bind().dialect.name == "postgresql":
-        stmt = stmt.where(
-            text("""ST_DWithin(ST_SetSRID(ST_MakePoint(lon, lat),4326)::geography,
-             ST_SetSRID(ST_MakePoint(:x, :y),4326)::geography, :radius)""")
-        ).params(x=near.lon, y=near.lat, radius=near.radius * 1.01)
+        nearby = text(
+            """ST_DWithin(ST_SetSRID(ST_MakePoint(lon, lat),4326)::geography,
+             ST_SetSRID(ST_MakePoint(:x, :y),4326)::geography, :radius)"""
+        )
+        # PostGIS only knows original sample coordinates. Check live POIs below.
+        if preview.locations:
+            nearby = or_(nearby, Task.requester_id.in_(preview.locations.keys()))
+        stmt = stmt.where(nearby).params(
+            x=near.lon, y=near.lat, radius=near.radius * 1.01
+        )
     stmt = (
         stmt.order_by(Task.ends_at, Task.created_at, Task.id)
         if scope == "open"

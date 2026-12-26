@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import { ref, reactive, watch } from 'vue'
+import { computed, ref, reactive, watch } from 'vue'
 import { ArrowDownUp, MapPin, Route } from 'lucide-vue-next'
 import { api } from '@/api/client'
+import MapSearch from '@/components/MapSearch.vue'
+import { modes, type POI } from '@/api/maps'
 import type { Trip } from '@/api/visits'
 import type { Place, Page } from '@/types'
 import Modal from '@/components/Modal.vue'
@@ -14,6 +16,9 @@ type Side = 'start' | 'end'
 const names = { start: '起点', end: '终点' }
 const selected = reactive({ start: props.trip?.start, end: props.trip?.end })
 const query = reactive({ start: selected.start?.name || '', end: selected.end?.name || '' })
+const mode = ref<Trip['mode']>(props.trip?.mode ?? (app.config.amap_services ? 'walking' : 'demo'))
+const online = computed(() => app.config.amap_services && mode.value !== 'demo')
+const sample = computed(() => app.config.visit_example)
 const radius = ref(props.trip?.radius ?? 500)
 const active = ref<Side>()
 const options = ref<Place[]>([])
@@ -25,10 +30,12 @@ const inputs = ref<HTMLInputElement[]>([])
 async function search(text: string) {
   const params = new URLSearchParams({ scope: 'public', limit: '100', q: text.trim() })
   const page = await api<Page<Place>>('/places?' + params)
-  return page.items.filter((p) => p.kind === 'place' && p.lat != null && p.lon != null)
+  return page.items.filter(
+    (p) => p.kind === 'place' && p.lat != null && p.lon != null && (!online.value || p.amap_linked),
+  )
 }
 watch(
-  () => [active.value, query.start, query.end],
+  () => [active.value, query.start, query.end, online.value],
   (_, __, cleanup) => {
     options.value = []
     error.value = ''
@@ -55,8 +62,11 @@ watch(
     })
   },
 )
-function choose(side: Side, p: Place) {
-  selected[side] = { id: p.id, name: p.name }
+function choose(side: Side, p: Place | POI) {
+  selected[side] =
+    'city' in p
+      ? { id: 'amap:' + p.id, name: p.name, point: { lat: p.lat, lon: p.lon } }
+      : { id: p.id, name: p.name }
   query[side] = p.name
   active.value = undefined
   if (side === 'start' && !selected.end) inputs.value[1]?.focus()
@@ -92,14 +102,23 @@ async function submit() {
     const start = await resolve('start')
     const end = await resolve('end')
     if (start.id === end.id) throw new Error('请选择不同的起点和终点')
-    emit('plan', { start, end, radius: radius.value })
+    emit('plan', { start, end, radius: radius.value, mode: mode.value })
   } catch (e) {
     error.value = (e as Error).message
   } finally {
     busy.value = false
   }
 }
+watch(online, (enabled) => {
+  if (enabled) selected.start = selected.end = undefined
+})
 function example() {
+  if (sample.value) {
+    choose('start', sample.value[0])
+    choose('end', sample.value[1])
+    radius.value = 500
+    return
+  }
   active.value = undefined
   selected.start = selected.end = undefined
   query.start = '江汉路小剧场'
@@ -133,10 +152,22 @@ function example() {
           <ArrowDownUp :size="18" />
         </button>
       </div>
+      <MapSearch
+        v-if="active && !selected[active] && online"
+        auto
+        :key="active"
+        :query="query[active]"
+        nearby
+        @choose="choose(active!, $event)"
+      />
       <div v-if="active && query[active].trim() && !selected[active]" class="results">
         <p v-if="loading" class="small muted">搜索中…</p>
         <p v-else-if="!options.length && !error" class="small muted">
-          未找到有坐标的公开地点，请换个关键词。
+          {{
+            app.config.amap_services && mode !== 'demo'
+              ? '输入两个字后自动搜索高德，请选择具体地点。'
+              : '未找到有坐标的公开地点，请换个关键词。'
+          }}
         </p>
         <button
           v-for="p in options"
@@ -157,16 +188,32 @@ function example() {
           >
         </button>
       </div>
-      <button v-if="app.config.sample" type="button" class="v-link example" :disabled="busy" @click="example">
-        试试江汉路小剧场 → 武汉天地街区
+      <button
+        v-if="app.config.sample && (!online || sample)"
+        type="button"
+        class="v-link example"
+        :disabled="busy"
+        @click="example"
+      >
+        {{ sample ? '试试 ' + sample[0].name + ' → ' + sample[1].name : '试试江汉路小剧场 → 武汉天地街区' }}
       </button>
+      <label v-if="app.config.amap_services" class="field"
+        >出行方式
+        <select v-model="mode" :disabled="busy">
+          <option v-for="(name, key) in modes" :key="key" :value="key">{{ name }}</option>
+          <option v-if="app.config.sample" value="demo">武汉示例路网</option>
+        </select>
+      </label>
       <label class="field"
         >距路线最远
         <select v-model.number="radius" :disabled="busy">
           <option v-for="r in [200, 500, 1000, 2000]" :key="r" :value="r">{{ r }} 米</option>
         </select>
       </label>
-      <p class="small muted">按武汉示例路网估算沿途距离，仅供选单参考。实际通行路线请以导航为准。</p>
+      <p class="small muted">
+        {{ mode === 'demo' ? '按武汉示例路网估算沿途距离。' : '将起终点坐标发送给高德规划路线。' }}
+        沿线距离仅供选单参考，请以实际导航为准。
+      </p>
       <p v-if="error" role="alert" class="v-warn">{{ error }}</p>
       <button type="submit" class="btn primary" :disabled="busy">
         <Route :size="18" />{{ busy ? '正在查找…' : '推荐沿途订单' }}

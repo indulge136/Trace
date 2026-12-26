@@ -150,7 +150,10 @@ function locate() {
               instant-zoom
             />
           </div>
-          <RouterLink v-if="mapCenter" class="v-link" :to="'/places/' + t.place.id">查看地点详情</RouterLink>
+          <p v-if="t.place.sample_poi" class="small muted">
+            高德地图 · {{ t.place.description }}<br />示例委托，配图仅作示意，未核实商家现场情况。
+          </p>
+          <RouterLink v-else-if="mapCenter" class="v-link" :to="'/places/' + t.place.id">查看地点详情</RouterLink>
         </template>
         <div class="v-note">
           <b><Clock3 :size="16" /> 观察 {{ fmt(t.starts_at) }} 至 {{ fmt(t.ends_at) }}</b>

@@ -1,5 +1,4 @@
 from datetime import timedelta
-from itertools import pairwise
 from typing import Literal
 
 from fastapi import APIRouter, Request
@@ -11,7 +10,7 @@ from app.core import DB, Actor, Viewer, check_version, fail, now, receipt, utc
 from . import schemas as dto
 from . import service as s
 from .models import Account, Entry, Task
-from .routing import length, plan
+from .routing import plan
 from .views import accessible, listing, role_for, view
 
 router = APIRouter(tags=["探店委托"])
@@ -75,7 +74,7 @@ def nearby(db: DB, viewer: Viewer, data: dto.Search):
 def along_route(db: DB, viewer: Viewer, data: dto.RouteSearch):
     if not s.enabled():
         fail(403, "暂未开放路线推荐")
-    path = plan(db, data)
+    route = plan(db, data)
     return {
         **listing(
             db,
@@ -87,10 +86,9 @@ def along_route(db: DB, viewer: Viewer, data: dto.RouteSearch):
             data.limit,
             data.cursor,
             route=data,
-            path=path,
+            path=route["path"],
         ),
-        "path": path,
-        "length_m": round(sum(length(a, b) for a, b in pairwise(path))),
+        **route,
     }
 
 

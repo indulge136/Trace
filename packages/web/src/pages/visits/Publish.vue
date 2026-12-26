@@ -3,10 +3,12 @@ import { ref, watch, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Plus, Trash2 } from 'lucide-vue-next'
 import PlacePicker from '@/components/PlacePicker.vue'
+import { useApp } from '@/store'
 import { api } from '@/api/client'
 import { types, useWrite, type Question } from '@/api/visits'
 import type { Place, Page } from '@/types'
 import { instant, localInput } from '@/time'
+const app = useApp()
 const route = useRoute(),
   router = useRouter(),
   { write, error, busy } = useWrite()
@@ -72,6 +74,8 @@ async function next() {
   try {
     if (place.value?.kind !== 'place' || place.value.scope !== 'public')
       throw Error('请选择公开的具体门店或景点')
+    if (app.config.amap_services && !place.value.amap_linked)
+      throw Error('请从高德搜索结果中选择具体门店或景点')
     const begin = instant(start.value, zone.value),
       finish = instant(end.value, zone.value),
       deadline = instant(due.value, zone.value)
@@ -120,7 +124,15 @@ async function next() {
     </div>
     <div v-if="step === 1" class="card stack">
       <h2>请人去哪里看看？</h2>
-      <PlacePicker v-model="place" public-only placeholder="选择门店或景点" />
+      <PlacePicker
+        v-model="place"
+        public-only
+        :amap-only="app.config.amap_services"
+        :placeholder="app.config.amap_services ? '高德搜索门店或景点' : '选择门店或景点'"
+      />
+      <p v-if="app.config.amap_services && place && !place.amap_linked" class="small muted">
+        该地点尚未关联高德。请点击上方地点，搜索并核对实际门店。
+      </p>
       <div v-if="related.length" class="v-note">
         <b>这里已有相关问答</b
         ><RouterLink
