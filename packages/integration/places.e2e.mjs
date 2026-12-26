@@ -313,9 +313,32 @@ test('发现按帖子展示和排序，支持地图预览、整卡跳转、互�
   await click(mobile, '返回')
   await far.waitFor()
   assert.equal(await mobile.getByRole('button', { name: '1 公里' }).getAttribute('aria-pressed'), 'true')
+
+  // 漫游只使用当前范围内的公开足迹。进入详情再返回时，应保留顺序、当前站和筛选。
+  const inRange = await cards.locator('a.summary').evaluateAll((links) => links.map((a) => a.pathname))
+  await click(mobile, '随心逛')
+  const walk = mobile.locator('.walk .illustration')
+  const first = await walk.getAttribute('href')
+  await click(mobile, '下一站')
+  const second = await walk.getAttribute('href')
+  assert.notEqual(first, second)
+  assert.ok(inRange.includes(first) && inRange.includes(second))
+  await walk.click()
+  await mobile.waitForURL('**' + second)
+  await click(mobile, '返回')
+  assert.equal(await walk.getAttribute('href'), second)
+  await click(mobile, '上一站')
+  assert.equal(await walk.getAttribute('href'), first)
+  await click(mobile, '列表')
+  await mobile.locator('.record-card.selected .summary[href="' + first + '"]').waitFor()
+  assert.equal(await mobile.getByRole('button', { name: '1 公里' }).getAttribute('aria-pressed'), 'true')
   await click(mobile, '500 米')
   await cat.waitFor()
   await far.waitFor({ state: 'detached' })
+  assert.equal(
+    await mobile.getByRole('button', { name: '随心逛' }).count(),
+    Number((await cards.count()) > 1),
+  )
   await click(mobile, '最新')
   await mobile.locator('.nearby-radius').waitFor({ state: 'detached' })
   assert.deepEqual(errors, [])

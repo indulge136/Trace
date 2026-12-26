@@ -130,6 +130,7 @@ onBeforeUnmount(() => {
         ><img class="logo" src="/trace.svg" alt="" />Trace</RouterLink
       >
       <button v-else class="icon-btn" aria-label="返回" @click="back"><ChevronLeft /></button>
+      <div v-if="homeActive" id="discovery-actions"></div>
       <RouterLink v-if="homeActive" to="/inbox" class="messages-link" aria-label="消息" title="消息">
         <MessageCircleMore :size="25" />
         <b v-if="app.unread" class="count" aria-live="polite">{{ app.unread > 99 ? '99+' : app.unread }}</b>

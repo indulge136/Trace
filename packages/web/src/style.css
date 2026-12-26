@@ -619,13 +619,22 @@ input[type='radio'] {
   padding-inline: 4px;
   font-size: 11px;
 }
+#discovery-actions {
+  margin-left: auto;
+}
+#discovery-actions:not(:empty) {
+  margin-right: 10px;
+}
 @media (min-width: 900px) {
   .home-head {
     position: fixed;
-    display: block;
+    display: flex;
     z-index: 100;
     top: 14px;
     right: 16px;
+    align-items: center;
+  }
+  .home-head .messages-link {
     border-radius: 50%;
     background: var(--surface);
     box-shadow: var(--shadow);
@@ -863,6 +872,12 @@ input[type='radio'] {
   }
   .mobile-head + .app-main {
     padding-top: var(--mobile-top);
+  }
+  .app-frame:has(.discover.is-strolling) :is(.mobile-head, .bottom-nav) {
+    display: none;
+  }
+  .app-main:has(.discover.is-strolling) {
+    padding-block: env(safe-area-inset-top) env(safe-area-inset-bottom);
   }
   .page {
     padding: 21px 16px 40px;

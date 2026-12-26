@@ -3,6 +3,9 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch 
 import { useRoute, useRouter } from 'vue-router'
 import {
   ArrowUpRight,
+  ArrowLeft,
+  Dices,
+  Shuffle,
   Compass,
   LocateFixed,
   Scan,
@@ -13,7 +16,7 @@ import {
 } from 'lucide-vue-next'
 import { api, mediaUrl } from '@/api/client'
 import { useApp } from '@/store'
-import type { DiscoveryPost, Place, Topic } from '@/types'
+import type { DiscoveryPost, Engagement, Place, Topic } from '@/types'
 import GeoMap, { type Viewport } from '@/components/GeoMap.vue'
 import DiscoveryLayout from './DiscoveryLayout.vue'
 import { useSpotList } from './useSpotList'
@@ -25,6 +28,8 @@ import type { Page } from './shared'
 import { countdown, freshLabel, markRead, readHistory, useMomentClock } from './freshness'
 import { hasExpired, useExpiry } from '../records/expiry'
 import { recordPreview } from '../records/shared'
+import { canVisit, chooseStops } from './stroll'
+import StreetWalk from './StreetWalk.vue'
 
 interface Discovery extends Page<DiscoveryPost> {
   range: Place | null
@@ -58,7 +63,73 @@ const defaultKind = computed(() => (nearby.value ? 'note' : 'all'))
 const hasFilters = computed(() => applied.value.kind !== defaultKind.value || applied.value.topics.length > 0)
 const nextRadius = computed(() => distances.find((meters) => meters > applied.value.radius))
 const rows = ref<DiscoveryPost[]>([])
+const busy = ref(false)
+const locating = ref(false)
 const read = shallowRef(readHistory(app.me?.id))
+const walkIds = ref<string[]>([])
+const candidates = computed(() => rows.value.filter(canVisit))
+const stops = computed(() => {
+  const byId = new Map(candidates.value.map((item) => [item.id, item]))
+  return walkIds.value.map((id) => byId.get(id)).filter((item) => !!item)
+})
+const walkRequested = computed(() => route.query.view === 'stroll')
+const walking = computed(() => walkRequested.value && stops.value.length > 0)
+const stop = computed(() => stops.value.find((item) => item.id === active.value) || stops.value[0])
+const walkCenter = computed<Viewport['center'] | undefined>(() => {
+  const place = stop.value?.place
+  return place ? [place.lat, place.lon] : undefined
+})
+const launch = ref<HTMLButtonElement>()
+const closeWalk = ref<HTMLButtonElement>()
+const playing = ref(false)
+
+function updateEngagement(id: string, state: Omit<Engagement, 'comment_count'>) {
+  const index = rows.value.findIndex((row) => row.id === id)
+  const row = rows.value[index]
+  if (row && row.kind !== 'question') rows.value[index] = { ...row, ...state }
+}
+function shuffleWalk() {
+  playing.value = false
+  const ids = chooseStops(candidates.value, walkIds.value, wasRead)
+  walkIds.value = ids
+  if (ids.length) active.value = ids[0]
+}
+function beginWalk() {
+  savePosition()
+  shuffleWalk()
+  router.push({ query: { ...route.query, view: 'stroll' }, state: { fromDiscovery: true } })
+}
+function endWalk() {
+  if (history.state?.fromDiscovery) router.back()
+  else router.replace({ query: { ...route.query, view: undefined } })
+}
+watch([walkRequested, candidates, busy], ([requested, items, loading]) => {
+  if (!requested || loading) return
+  if (items.length < 2) {
+    if (!locating.value && (!nearby.value || anchor.value)) endWalk()
+    return
+  }
+  if (stops.value.length < 2) shuffleWalk()
+  else active.value = stop.value.id
+})
+watch(walking, async (enabled) => {
+  if (enabled) {
+    await nextTick()
+    closeWalk.value?.focus({ preventScroll: true })
+  } else {
+    playing.value = false
+    await reveal(active.value)
+    launch.value?.focus({ preventScroll: true })
+  }
+})
+watch(
+  () => (walking.value ? stop.value?.id : undefined),
+  (id) => {
+    if (!id) return
+    read.value = markRead(app.me?.id, id, stop.value.version)
+    savePosition()
+  },
+)
 const clock = useMomentClock()
 // Public timestamps have 10-minute precision. The selected pin's countdown can
 // update more often without rebuilding markers or dismissing an open cluster.
@@ -67,8 +138,6 @@ function wasRead(post: DiscoveryPost) {
   return post.kind !== 'question' && read.value.get(post.id) === post.version
 }
 const cursor = ref<string | null>(null)
-const busy = ref(false)
-const locating = ref(false)
 const locationError = ref('')
 const error = ref('')
 // The radius stays anchored while the map moves. Only an explicit area search moves it.
@@ -197,7 +266,7 @@ async function load(more = false, preserve = false) {
         active.value = rows.value[0]?.id || points.value[0]?.id || ''
       await nextTick()
       if (signal.aborted) return
-      scrollTo(scroll)
+      if (!walkRequested.value) scrollTo(scroll)
     }
   } catch (e) {
     if (signal.aborted) return
@@ -336,6 +405,11 @@ function searchHere() {
   setAnchor({ center: view.center, label: '地图中心' }, nearby.value ? undefined : view)
 }
 function selectFromMap(id: string) {
+  if (walking.value) {
+    playing.value = false
+    active.value = id
+    return
+  }
   if (id === area.value?.id) router.push('/places/' + id)
   else {
     const post = rows.value.find((row) => row.id === id)
@@ -348,6 +422,7 @@ function resetZoom() {
   load()
 }
 function moved(view: Viewport) {
+  if (walking.value) return
   if (view.reset) {
     if (zoomView.value) resetZoom()
     else clearView()
@@ -397,6 +472,7 @@ onMounted(() => {
   const state = history.state?.traceDiscovery
   if (state && state.path === route.fullPath && state.user === (app.me?.id ?? null)) {
     active.value = state.id
+    if (walkRequested.value && Array.isArray(state.stops)) walkIds.value = state.stops
     restoreTop = state.scroll
     Object.assign(applied.value, state.filters)
     expanded.value = !!state.expanded
@@ -415,13 +491,16 @@ onMounted(() => {
 function remember(event: MouseEvent) {
   const id = (event.target as Element).closest<HTMLElement>('[data-spot]')?.dataset.spot
   if (id) highlight(id)
-  if (!(event.target as Element).closest('a, .engagement')) return
+  if ((event.target as Element).closest('a, .engagement')) savePosition()
+}
+function savePosition() {
   history.replaceState(
     {
       ...history.state,
       traceDiscovery: {
         path: route.fullPath,
         id: active.value,
+        stops: walking.value ? [...walkIds.value] : undefined,
         user: app.me?.id ?? null,
         scroll: list.value?.scrollTop ?? 0,
         filters: { ...applied.value, topics: applied.value.topics.map((t) => ({ name: t.name, id: t.id })) },
@@ -445,8 +524,22 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
+  <Teleport defer to="#discovery-actions">
+    <button
+      v-if="!walking && !pendingView && candidates.length > 1"
+      ref="launch"
+      class="walk-launch"
+      type="button"
+      :disabled="busy"
+      @click="beginWalk"
+    >
+      <Dices :size="18" />随心逛
+    </button>
+  </Teleport>
   <DiscoveryLayout
     v-model:expanded="expanded"
+    :strolling="walking"
+    @keydown.esc="walking && endWalk()"
     :mode="sort"
     :place-id="nodeId"
     :position-label="positionLabel"
@@ -462,6 +555,15 @@ onBeforeUnmount(() => {
     @sort="changeSort"
     @click.capture="remember"
   >
+    <template #walk-heading>
+      <div class="walk-bar">
+        <button ref="closeWalk" type="button" @click="endWalk"><ArrowLeft :size="18" />列表</button>
+        <strong>街角漫游</strong>
+        <button type="button" :disabled="candidates.length < 2" @click="shuffleWalk">
+          <Shuffle :size="16" />换一组
+        </button>
+      </div>
+    </template>
     <template #chips>
       <div v-if="nearby" class="radii" role="group" aria-label="附近范围">
         <button
@@ -486,21 +588,31 @@ onBeforeUnmount(() => {
     </template>
     <template #map>
       <GeoMap
-        :points="points"
+        :class="{ 'walk-map': walking }"
+        :points="walking ? points.filter((point) => walkIds.includes(point.id)) : points"
         follow-active
-        limit-pins
+        :limit-pins="!walking"
         :active="active"
-        :frame="frame"
-        :center="mapView?.center ?? anchor?.center"
-        :zoom="mapView?.zoom"
-        :origin="anchor?.center"
-        :radius-meters="nearby && anchor ? applied.radius : undefined"
+        :frame="walking ? undefined : frame"
+        :center="walking ? walkCenter : (mapView?.center ?? anchor?.center)"
+        :zoom="walking ? 15 : mapView?.zoom"
+        :origin="walking ? undefined : anchor?.center"
+        :radius-meters="!walking && nearby && anchor ? applied.radius : undefined"
         :moving="!!pendingView"
         @select="selectFromMap"
         @viewport="moved"
       />
     </template>
-    <div class="spot-list" ref="list" :aria-busy="busy">
+    <StreetWalk
+      v-if="walking"
+      v-model:playing="playing"
+      :stops="stops"
+      :current="stop"
+      @visit="active = $event"
+      @change="updateEngagement"
+      @shuffle="shuffleWalk"
+    />
+    <div v-show="!walking" class="spot-list" ref="list" :aria-busy="busy">
       <div v-if="zoomView" class="zoom-range between">
         <span role="status">{{ busy ? '正在查找这片区域…' : '当前地图范围' }}</span>
         <button @click="resetZoom"><Scan :size="15" />返回原范围</button>
@@ -565,6 +677,7 @@ onBeforeUnmount(() => {
         :selected="row.id === active"
         :read="wasRead(row)"
         :data-spot="row.id"
+        @change="updateEngagement(row.id, $event)"
         @mousemove="($event.movementX || $event.movementY) && highlight(row.id)"
         @focusin="highlight(row.id)"
       />
@@ -627,6 +740,64 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+.walk-launch {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 14px;
+  min-height: 44px;
+  color: var(--brand-strong);
+  isolation: isolate;
+  font-weight: 750;
+  font-size: 14px;
+}
+.walk-launch::before {
+  content: '';
+  position: absolute;
+  inset: 5px 0;
+  background: var(--soft);
+  border-radius: 24px;
+  z-index: -1;
+}
+.walk-launch svg {
+  transform: rotate(9deg);
+  transition: transform 0.24s;
+}
+.walk-launch:active svg,
+.walk-launch:hover svg {
+  transform: rotate(-18deg) scale(1.12);
+}
+.walk-map :deep(.pin-preview) {
+  display: none;
+}
+.walk-bar {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  padding: 3px 12px;
+  font-size: 17px;
+}
+.walk-bar button {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  min-height: 44px;
+  font-size: 14px;
+  font-weight: 650;
+  gap: 5px;
+  color: var(--brand-strong);
+}
+.walk-bar button:last-child {
+  justify-self: end;
+}
+@media (min-width: 900px) {
+  .walk-launch::before {
+    inset: 0;
+    background: var(--surface);
+    box-shadow: var(--shadow);
+  }
+}
 .radii {
   display: flex;
   margin-bottom: 12px;

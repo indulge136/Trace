@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { MapPin, LockKeyhole, Users, Images, ArrowUpRight, Timer, AudioLines } from 'lucide-vue-next'
-import type { DiscoveryPost } from '@/types'
+import type { DiscoveryPost, Engagement } from '@/types'
 import { mediaUrl } from '@/api/client'
 import Avatar from './Avatar.vue'
 import RecordActions from './RecordActions.vue'
 import PostKind from './PostKind.vue'
 import { recordTime } from '@/pages/records/shared'
+import { postDistance } from '@/pages/places/shared'
 import { dateTime } from '@/pages/social/common'
 import { countdown, freshLabel, useMomentClock } from '@/pages/places/freshness'
 
@@ -15,6 +16,7 @@ const props = withDefaults(
   { read: undefined },
 )
 const clock = useMomentClock()
+const emit = defineEmits<{ change: [state: Omit<Engagement, 'comment_count'>] }>()
 const recent = computed(() =>
   props.record.kind === 'question' || props.record.visibility !== 'public'
     ? ''
@@ -29,10 +31,7 @@ const target = computed(
 const time = computed(() =>
   props.record.kind === 'question' ? dateTime(props.record.created_at) : recordTime(props.record),
 )
-const distance = computed(() => {
-  const d = props.record.distance_m
-  return d == null ? '' : d < 1000 ? d + ' 米' : (d / 1000).toFixed(1) + ' 公里'
-})
+const distance = computed(() => postDistance(props.record.distance_m))
 </script>
 <template>
   <article
@@ -93,7 +92,7 @@ const distance = computed(() => {
       <RouterLink v-if="record.kind === 'question'" :to="target" class="answer"
         >去回答<ArrowUpRight :size="15"
       /></RouterLink>
-      <RecordActions v-else :record="record" />
+      <RecordActions v-else :record="record" @change="emit('change', $event)" />
     </footer>
   </article>
 </template>
@@ -417,13 +416,35 @@ header,
   .illustrated time:not(.recent) {
     display: none;
   }
+  .illustrated header:has(time.recent):not(:has(.audience)) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: 0;
+    line-height: 1.35;
+  }
+  .illustrated header:has(time.recent) .author {
+    position: relative;
+    padding-left: 40px;
+    max-width: 100%;
+  }
+  .illustrated header:has(time.recent) .portrait {
+    position: absolute;
+    top: 0;
+    left: 0;
+  }
   .illustrated time.recent {
-    max-width: 7.5em;
-    flex-shrink: 0;
+    grid-row: 2;
+    margin-left: 40px;
+  }
+  .illustrated header:has(time.recent) .post-kind {
+    grid-column: 2;
+    grid-row: 1 / 3;
   }
   .compact.illustrated header:has(time.recent) .author {
-    flex-shrink: 1;
-    margin-right: 0;
+    padding-left: 34px;
+  }
+  .compact.illustrated time.recent {
+    margin-left: 34px;
   }
   .author {
     margin-right: auto;

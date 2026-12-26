@@ -24,6 +24,7 @@ const props = defineProps<{
   busy: boolean
   locating: boolean
   hideLocation?: boolean
+  strolling?: boolean
   personal?: boolean
 }>()
 const emit = defineEmits<{
@@ -68,8 +69,9 @@ function finishSwipe(e: TouchEvent) {
 </script>
 
 <template>
-  <section class="discover" :class="{ 'is-expanded': expanded }">
-    <header class="discover-controls">
+  <section class="discover" :class="{ 'is-expanded': expanded && !strolling, 'is-strolling': strolling }">
+    <header v-if="strolling" class="walk-heading"><slot name="walk-heading" /></header>
+    <header v-else class="discover-controls">
       <div class="search-row">
         <slot name="search">
           <RouterLink to="/search" class="search-link" aria-label="搜索地点、足迹、问答与饭搭子">
@@ -113,10 +115,10 @@ function finishSwipe(e: TouchEvent) {
     </header>
     <div class="map-panel">
       <slot name="map" />
-      <button v-if="pending" class="map-query" :disabled="busy" @click="emit('search')">
+      <button v-if="pending && !strolling" class="map-query" :disabled="busy" @click="emit('search')">
         <RefreshCw :size="15" />搜索此区域
       </button>
-      <div class="map-tools" v-if="!hideLocation">
+      <div class="map-tools" v-if="!hideLocation && !strolling">
         <button aria-label="定位到我" title="定位到我" :disabled="locating" @click="emit('locate')">
           <LocateFixed :size="22" />
         </button>
@@ -127,6 +129,7 @@ function finishSwipe(e: TouchEvent) {
     </div>
     <div class="sheet">
       <button
+        v-if="!strolling"
         class="drag"
         :aria-expanded="expanded"
         :aria-label="expanded ? '收起帖子' : '展开帖子'"
@@ -160,6 +163,21 @@ function finishSwipe(e: TouchEvent) {
   padding: 22px 20px 0;
   border-bottom: 1px solid var(--line);
   background: var(--surface);
+}
+.walk-heading {
+  grid-area: 1 / 1;
+  background: var(--surface);
+}
+.is-strolling .sheet {
+  background: var(--surface);
+  border-radius: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+@media (max-width: 899px) and (min-height: 521px), (max-width: 539px) {
+  .discover.is-strolling {
+    grid-template-rows: auto minmax(120px, 1fr) minmax(0, 62%);
+  }
 }
 .search-row,
 .search-link,
@@ -357,6 +375,9 @@ function finishSwipe(e: TouchEvent) {
   scrollbar-color: #ccdace transparent;
 }
 @media (max-width: 899px) {
+  .discover.is-strolling {
+    height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  }
   .discover {
     height: calc(100dvh - var(--mobile-top) - var(--mobile-bottom) - env(safe-area-inset-bottom));
     grid-template-columns: minmax(0, 1fr);
