@@ -36,6 +36,10 @@ async function select(files: Pending[]) {
     emit('busy', false)
   }
 }
+function addPhoto(file: File) {
+  return select([{ file, key: requestKey(), index: props.modelValue.length }])
+}
+defineExpose({ addPhoto })
 function read(e: Event) {
   const target = e.target as HTMLInputElement
   const files = Array.from(target.files || []).map((file, i) => ({

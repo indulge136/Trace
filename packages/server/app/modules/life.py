@@ -109,11 +109,14 @@ def locations(db, rows, owner):
 
 
 @router.get("/me/life")
-def journal(db: DB, actor: Actor, after: str = "", limit: int = Query(400, ge=1, le=500)) -> JournalPage:
-    rows = db.scalars(
-        select(Record).where(Record.author_id == actor.id, Record.status == "active", Record.id > after)
-        .order_by(Record.id).limit(limit + 1)
-    ).all()
+def journal(
+    db: DB, actor: Actor, after: str = "", limit: int = Query(400, ge=1, le=500), place_id: str | None = None,
+) -> JournalPage:
+    stmt = select(Record).where(Record.author_id == actor.id, Record.status == "active", Record.id > after)
+    if place_id is not None:
+        # A revisit matches the owner's original location, never a shared city or a nearby address.
+        stmt = stmt.where(Record.location_id == place_id)
+    rows = db.scalars(stmt.order_by(Record.id).limit(limit + 1)).all()
     next_id = rows[limit - 1].id if len(rows) > limit else None
     rows = rows[:limit]
     places = locations(db, rows, actor.id)

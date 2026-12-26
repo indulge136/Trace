@@ -21,7 +21,7 @@ export function minutesLabel(value: number) {
   if (!value || value < 60) return value + ' 分钟'
   return Math.floor(value / 60) + ' 小时' + (minutes ? ' ' + minutes + ' 分钟' : '')
 }
-export function useJournal() {
+export function useJournal(placeId?: string) {
   const app = useApp()
   const today = localInput(new Date(), app.me?.timezone).slice(0, 10)
   const entries = shallowRef<Entry[]>([])
@@ -35,9 +35,9 @@ export function useJournal() {
       const rows: Entry[] = []
       let after = ''
       do {
-        const data = await api<Page>('/me/life?after=' + encodeURIComponent(after), {
-          signal: controller.signal,
-        })
+        const params = new URLSearchParams({ after })
+        if (placeId) params.set('place_id', placeId)
+        const data = await api<Page>('/me/life?' + params, { signal: controller.signal })
         rows.push(...data.items)
         after = data.after || ''
       } while (after)

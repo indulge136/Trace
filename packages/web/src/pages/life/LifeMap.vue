@@ -37,6 +37,7 @@ import {
   type Period,
   type Spot,
 } from './journal'
+import RevisitShelf from './RevisitShelf.vue'
 import './life.css'
 
 const route = useRoute()
@@ -206,6 +207,20 @@ const distance = computed(() => {
   return meters < 1000 ? Math.ceil(meters) + ' 米' : (meters / 1000).toFixed(1) + ' 公里'
 })
 const chosen = computed(() => spots.value.find((p) => p.id === active.value))
+// Anchor the later photo in the visible period. The reference can be from an earlier year.
+const oldPlaces = computed(() => {
+  const inView = chosen.value ? [chosen.value] : spots.value
+  const ids = new Set(inView.filter((p) => p.entries.some((e) => e.media_ids.length)).map((p) => p.id))
+  return spotsOf(
+    filtered.value.filter(
+      (entry) =>
+        entry.place &&
+        ids.has(entry.place.id) &&
+        entry.media_ids.length &&
+        dayOf(entry) <= period.value.until,
+    ),
+  )
+})
 const ranked = computed(() => spots.value.filter((p) => p.id !== active.value))
 const periods = computed(() =>
   [range.value, other.value].map((span) => {
@@ -449,6 +464,7 @@ watch(spots, () => {
           >这个地点的全部回忆</RouterLink
         >
       </article>
+      <RevisitShelf v-if="mode === 'places'" :places="oldPlaces" />
       <div v-if="ranked.length" class="card place-directory">
         <h2>
           {{

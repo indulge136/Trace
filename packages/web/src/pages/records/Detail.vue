@@ -27,6 +27,7 @@ import MateSuggestion from '@/components/MateSuggestion.vue'
 import Comments from './Comments.vue'
 import ReportButton from '@/components/ReportButton.vue'
 import PhotoViewer from '@/components/PhotoViewer.vue'
+import PlaceHistory from '../life/PlaceHistory.vue'
 const app = useApp(),
   route = useRoute(),
   router = useRouter()
@@ -192,6 +193,12 @@ onBeforeUnmount(() => {
       </div>
       <RecordActions :record="item" detail @comment="comments?.focus()" />
       <MateSuggestion v-if="item.visibility === 'public'" :record="item" />
+      <PlaceHistory
+        v-if="mine && item.place && item.media_ids.length"
+        :key="item.place.id"
+        :place-id="item.place.id"
+        :focus="item.id"
+      />
       <section v-if="mine && item.recipients?.length" class="stack">
         <h3>仅分享给</h3>
         <div class="row wrap">

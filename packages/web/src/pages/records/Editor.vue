@@ -21,6 +21,7 @@ import { isDay, localZone, localInput, instant } from '@/time'
 import { allPages, localTime, permissions, type Draft } from './shared'
 import { choices, contentFields, durations, fieldKeys, quickRecord, type RecordField } from './quickRecord'
 import PhotoInput from '@/components/PhotoInput.vue'
+import PhotoGuide from './PhotoGuide.vue'
 import Avatar from '@/components/Avatar.vue'
 import TopicInput from '@/components/TopicInput.vue'
 import PlacePicker from '@/components/PlacePicker.vue'
@@ -35,6 +36,9 @@ const draft = ref<Draft>(),
   version = ref<number>()
 // Existing records and drafts retain their own fields, media and audience.
 const restoring = Boolean(source.value || route.query.draft)
+const guide = !restoring && typeof route.query.revisit === 'string' && !!route.query.node_id
+const revisitPhoto = ref('')
+const photos = ref<InstanceType<typeof PhotoInput>>()
 const calendarZone = app.me?.timezone || localZone
 const date = route.query.date
 const backfill =
@@ -50,6 +54,7 @@ function visible(field: RecordField) {
     expanded.value ||
     defaults.shown.includes(field) ||
     (field === 'location' && !!route.query.node_id) ||
+    (field === 'photo' && guide) ||
     (field === 'time' && !!backfill)
   )
 }
@@ -381,7 +386,12 @@ async function submit(saveDraft = false, confirmed = false) {
           ? '足迹已公开'
           : '已' + label.value,
     )
-    await router.replace('/records/' + record.id)
+    const compare =
+      revisitPhoto.value && record.media_ids.length && record.location_id === route.query.node_id
+    await router.replace({
+      path: '/records/' + record.id,
+      state: compare ? { revisitPhoto: revisitPhoto.value } : undefined,
+    })
   } catch (e) {
     error.value = (e as Error).message
   } finally {
@@ -413,8 +423,16 @@ async function submit(saveDraft = false, confirmed = false) {
           placeholder="记下此刻的心情，或分享一个好去处…"
           aria-label="足迹内容"
         />
+        <PhotoGuide
+          v-if="guide && place && place.id === route.query.node_id && !form.media.length"
+          :place-id="place.id"
+          :disabled="listening || busy || uploading || locating"
+          @reference="revisitPhoto = $event"
+          @accept="photos?.addPhoto($event)"
+        />
         <PhotoInput
           v-if="visible('photo')"
+          ref="photos"
           v-model="form.media"
           :max="expanded ? 9 : defaults.photo_limit"
           @busy="uploading = $event"

@@ -7130,6 +7130,22 @@
               "default": 400,
               "title": "Limit"
             }
+          },
+          {
+            "name": "place_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Place Id"
+            }
           }
         ],
         "responses": {

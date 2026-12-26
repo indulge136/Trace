@@ -9370,6 +9370,7 @@ export interface operations {
             query?: {
                 after?: string;
                 limit?: number;
+                place_id?: string | null;
             };
             header?: never;
             path?: never;

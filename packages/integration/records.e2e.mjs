@@ -387,6 +387,94 @@ test('前台行程中断后重新计时，确认才产生私密记录', opts, as
   assert.deepEqual(errors, [])
 })
 
+test('老地方从单次足迹照着拍，只保存新照片，可跨年对照并导出', opts, async (t) => {
+  const browser = await prepare(t)
+  const { page, context, errors } = await user(browser, '巷口的树', 358)
+  await page.route('https://tile.openstreetmap.org/**', (route) => route.abort())
+  const place = await json(context, '/places', {
+    kind: 'place',
+    name: '拱桥' + randomUUID().slice(0, 6),
+    lat: 30.52,
+    lon: 114.35,
+  })
+  const photo = fileURLToPath(new URL('../server/app/sample_media/river.jpg', import.meta.url))
+  await page.goto('/record?node_id=' + place.id + '&date=2024-02-29')
+  await page.locator('input[type=file]').first().setInputFiles(photo)
+  await page.getByAltText('已选照片').waitFor()
+  await click(page, '仅自己保存')
+  await page.waitForURL('**/records/*')
+  const original = await page.getByAltText('查看足迹照片').getAttribute('src')
+  const invite = page.getByRole('region', { name: '老地方' })
+  await invite.getByRole('button').click()
+  const compare = page.getByRole('dialog', { name: '老地方', exact: true })
+  assert.equal(await compare.getByRole('slider').count(), 0)
+  await compare.getByRole('link', { name: '照着拍' }).click()
+  await page.waitForURL('**/record?**')
+  await page.getByRole('button', { name: '查看参考照' }).waitFor()
+  assert.equal(await page.getByAltText('已选照片').count(), 0)
+
+  // A solid green live frame makes any baked-in reference pixels detectable.
+  await page.evaluate(() => {
+    navigator.mediaDevices.getUserMedia = async () => {
+      const camera = document.createElement('canvas')
+      camera.width = 640
+      camera.height = 360
+      const ctx = camera.getContext('2d')
+      const stream = camera.captureStream(20)
+      window.cameraTrack = stream.getVideoTracks()[0]
+      const refresh = () => {
+        ctx.fillStyle = '#11cc11'
+        ctx.fillRect(0, 0, camera.width, camera.height)
+        if (window.cameraTrack.readyState === 'live') requestAnimationFrame(refresh)
+      }
+      refresh()
+      return stream
+    }
+  })
+  await click(page, '照着拍')
+  const camera = page.getByRole('dialog', { name: '照着拍' })
+  await camera.getByRole('slider').press('End')
+  await click(camera, '拍下这一张')
+  const shot = camera.getByAltText('刚拍的照片')
+  await shot.evaluate((img) => img.decode())
+  assert.equal(await page.evaluate(() => window.cameraTrack.readyState), 'ended')
+  assert.equal(await camera.getByRole('slider').inputValue(), '0')
+  await click(camera, '使用新照片')
+  await page.getByAltText('已选照片').waitFor()
+  await click(page, '仅自己保存')
+  await page.waitForURL('**/records/*')
+  const saved = page.getByAltText('查看足迹照片')
+  await saved.evaluate((img) => img.decode())
+  assert.equal(await saved.count(), 1)
+  assert.notEqual(await saved.getAttribute('src'), original)
+  const pixel = await saved.evaluate((img) => {
+    const canvas = document.createElement('canvas')
+    const ctx = canvas.getContext('2d')
+    ctx.drawImage(img, 0, 0, 1, 1)
+    return [...ctx.getImageData(0, 0, 1, 1).data]
+  })
+  assert.ok(pixel[1] > 195 && pixel[0] < 25 && pixel[2] < 25)
+  await page.goto('/me/life')
+  await invite.getByRole('button', { name: new RegExp(place.name) }).click()
+  const slider = compare.getByRole('slider')
+  await slider.press('ArrowRight')
+  assert.equal(await slider.inputValue(), '51')
+  await compare.getByText('2024.02.29', { exact: true }).waitFor()
+  await click(compare, '生成对照卡')
+  const poster = page.getByRole('dialog', { name: '老地方对照卡' })
+  const save = poster.getByRole('link', { name: '保存对照卡' })
+  const first = await save.getAttribute('href')
+  assert.equal(await poster.getByLabel('显示地点名称').isChecked(), false)
+  await poster.getByLabel('对照卡题字').fill('桥边的树又长高了')
+  await poster.getByLabel('显示地点名称').check()
+  const image = poster.getByAltText('对照卡预览')
+  const updated = await save.getAttribute('href')
+  assert.notEqual(updated, first)
+  assert.equal(updated, await image.getAttribute('src'))
+  await image.evaluate((img) => img.decode())
+  assert.deepEqual(errors, [])
+})
+
 test('手机我的页按时间画出今日足迹，可查看高频路线并按日期展开全部路线', opts, async (t) => {
   const browser = await prepare(t)
   const { page, context, me, errors } = await user(browser, '沿河散步', 375)

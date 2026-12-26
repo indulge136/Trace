@@ -22,6 +22,7 @@ import MateSuggestion from '@/components/MateSuggestion.vue'
 import PlacePicker from '@/components/PlacePicker.vue'
 import { placeKind, type PlaceDetails, update } from './shared'
 import PlaceCover from './PlaceCover.vue'
+import PlaceHistory from '../life/PlaceHistory.vue'
 import Modal from '@/components/Modal.vue'
 import PublicResults from './PublicResults.vue'
 import { hasExpired, useExpiry } from '../records/expiry'
@@ -302,6 +303,11 @@ onUnmounted(() => {
       <section class="place-stream stack" :key="current.key">
         <div v-if="current.key === 'now'" class="live-heading row"><Radio :size="17" />近 24 小时发布</div>
         <h2 v-if="isPrivate">我的回忆</h2>
+        <PlaceHistory
+          v-if="app.me && current.key === 'mine' && !search.trim()"
+          :key="place.id"
+          :place-id="place.id"
+        />
         <form class="row lookup" @submit.prevent="runSearch">
           <input
             v-model="search"

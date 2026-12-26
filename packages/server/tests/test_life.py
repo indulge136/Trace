@@ -42,8 +42,14 @@ def test_private_journal_pagination_and_local_days(client, make_user):
     assert moment["place"]["city"] == "长沙" and moment["place"]["area"] == "岳麓区"
     assert moment["place"]["id"] == place["id"]
     assert moment["shared_with"] == {partner_id: "listener"}
+    exact = owner.get(API + "/me/life", params={"place_id": place["id"]}).json()
+    assert exact == {"items": [moment], "after": None}
+    assert not owner.get(API + "/me/life", params={"place_id": area["id"]}).json()["items"]
+    assert not partner.get(API + "/me/life", params={"place_id": place["id"]}).json()["items"]
     with SessionLocal.begin() as db:
         db.get(Record, shared["id"]).expires_at = now() - timedelta(minutes=1)
     assert owner.delete(API + "/records/" + stop["id"]).is_success
+    private_id = rows[stop["id"]]["place"]["id"]
+    assert not owner.get(API + "/me/life", params={"place_id": private_id}).json()["items"]
     latest = owner.get(API + "/me/life").json()["items"]
     assert len(latest) == 1 and not latest[0]["shared_with"]
