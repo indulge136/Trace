@@ -12,6 +12,7 @@ import GeoMap from './GeoMap.vue'
 const props = defineProps<{
   modelValue: Place | null
   publicOnly?: boolean
+  amapOnly?: boolean
   privateOnly?: boolean
   parentOnly?: boolean
   modalOnly?: boolean
@@ -86,9 +87,10 @@ async function load(token: number) {
   try {
     if (!creating.value) {
       const items = await lookup(search.value.trim())
-      if (token === sequence) results.value = items
+      if (token === sequence) results.value = props.amapOnly ? items.filter((p) => p.amap_linked) : items
       return
     }
+    if (props.amapOnly) return
     const name = data.name.trim()
     const [named, nearby] = await Promise.all([
       name ? lookup(name) : [],
@@ -169,6 +171,7 @@ function close() {
 function suggest(item: POI) {
   if (!app.requireLogin()) return
   openCreate(item.name)
+  if (props.amapOnly) parent.value = null
   source.value = item
   data.description = item.address
   pick([item.lat, item.lon])
@@ -313,12 +316,15 @@ async function create() {
         <input
           v-model="search"
           type="search"
-          :placeholder="parentOnly ? '查找上级地区' : '搜索城市、区域或地点'"
+          :placeholder="
+            amapOnly ? '输入城市和店名，自动搜索高德' : parentOnly ? '查找上级地区' : '搜索城市、区域或地点'
+          "
           autofocus
         />
       </div>
       <slot name="quick" />
-      <MapSearch v-if="!parentOnly" :query="search" nearby @choose="suggest" />
+      <MapSearch v-if="!parentOnly" :query="search" :auto="amapOnly" nearby @choose="suggest" />
+      <p v-if="amapOnly" class="small muted">输入两个字后自动向高德搜索。也可以选择下方已关联的地点。</p>
       <div class="options" :aria-busy="loading">
         <button v-for="p in results" :key="p.id" type="button" class="result" @click="choose(p)">
           <span
@@ -333,16 +339,26 @@ async function create() {
           <span class="pill">{{ p.scope === 'private' ? '私人' : label[p.kind] }}</span>
         </button>
         <p v-if="loading" class="muted">正在查找…</p>
-        <p v-else-if="!results.length" class="muted">
+        <p v-else-if="!results.length && !amapOnly" class="muted">
           {{ search.trim() ? '没有找到这个名称，可以直接补录。' : '还没有收录，可以直接添加。' }}
         </p>
       </div>
-      <button type="button" class="btn primary" @click="openCreate(search.trim())">
+      <button v-if="!amapOnly" type="button" class="btn primary" @click="openCreate(search.trim())">
         <Plus :size="18" />{{
           privateOnly ? '添加私人地点' : parentOnly ? '添加城市或区域' : '添加地点、区域或城市'
         }}
       </button>
     </div>
+    <form v-else-if="amapOnly && source" class="stack" @submit.prevent="create">
+      <h3>{{ source.name }}</h3>
+      <p class="small muted">{{ source.address }}</p>
+      <div class="mini-map"><GeoMap :points="marker" :center="mapCenter" /></div>
+      <p class="small muted">确认后会将此高德地点加入公共目录。同一门店只收录一次。</p>
+      <div class="row">
+        <button class="btn" type="button" :disabled="busy" @click="creating = false">返回</button>
+        <button class="btn primary grow" type="submit" :disabled="busy">确认使用此地点</button>
+      </div>
+    </form>
     <form v-else class="stack" @submit.prevent="create">
       <div v-if="choices.length > 1" class="type-options">
         <button

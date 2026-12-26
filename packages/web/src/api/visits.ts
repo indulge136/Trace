@@ -18,7 +18,7 @@ export type Question = Schemas['Question']
 export type Answer = Omit<Schemas['Answer'], 'media_ids'> & { media_ids: string[] }
 type Nested = 'place' | 'reward' | 'reports' | 'revision' | 'decision' | 'dispute' | 'timeline' | 'draft'
 export type Visit = Omit<Schemas['TaskView'], Nested> & {
-  place: Place
+  place: Place & { sample_poi?: string }
   reward: { amount: number; status: string }
   draft?: Answer[]
   reports?: { edition: number; answers: Answer[]; submitted_at: string }[]

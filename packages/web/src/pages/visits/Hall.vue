@@ -414,7 +414,9 @@ function deadline(t: Visit) {
         <div class="between">
           <div class="row wrap small muted">
             <span class="v-tag">{{ statusLabel[t.status] }}</span>
-            <span>{{ t.questions.length }} 个问题</span>
+            <span v-if="t.place.sample_poi">高德地点 · 示例单</span>
+            <span v-else-if="t.place.description?.endsWith('（示例地点）')">示例地点</span>
+            <span v-else>{{ t.questions.length }} 个问题</span>
             <span v-if="['open', 'claimed', 'observing'].includes(t.status)">· {{ deadline(t) }}</span>
           </div>
           <strong class="v-amount">{{ t.reward.amount }} <small>模拟积分</small></strong>

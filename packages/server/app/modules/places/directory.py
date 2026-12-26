@@ -80,7 +80,10 @@ def hierarchy(db: DB, place: Place) -> list[dict]:
 
 
 def detail(db: DB, place: Place) -> dict:
-    return {**place_dict(place), "path": hierarchy(db, place)}
+    result = {**place_dict(place), "path": hierarchy(db, place)}
+    if place.provider == "amap" and place.scope == "public":
+        result["amap_linked"] = True
+    return result
 
 
 def find_places(
@@ -167,6 +170,13 @@ def create_place(body: NewPlace, db: DB, actor: Actor, request: Request):
         if ticket:
             ticket.resource_id = found.id
         return detail(db, get_place(db, found.id))
+    if body.provider == "amap":
+        from app.modules.maps import verified_place
+
+        if body.kind != "place":
+            fail(422, "高德地点必须为具体门店或景点")
+        poi = verified_place(body.external_id, body.name)
+        body.lat, body.lon = poi["lat"], poi["lon"]
     place = Place(
         name=body.name,
         kind=body.kind,
@@ -203,10 +213,7 @@ def place_detail(place_id: str, db: DB, viewer: Viewer):
         .where(Place.parent_id == place.id, Place.status == "active", Place.scope == "public")
         .order_by(Place.name, Place.id)
     )
-    result = {**detail(db, place), "children": [place_dict(c) for c in children]}
-    if place.provider == "amap" and place.scope == "public":
-        result["amap_linked"] = True
-    return result
+    return {**detail(db, place), "children": [place_dict(c) for c in children]}
 
 
 @router.patch("/places/{place_id}")
@@ -225,6 +232,8 @@ def update_place(place_id: str, body: UpdatePlace, db: DB, actor: Actor, request
         place.parent_id = parent
         db.flush()
         check_record_locations(db, place.id)
+    original_name = place.name
+    original_point = (place.lat, place.lon)
     if body.name is not None:
         place.name = body.name
     if "description" in edited:
@@ -233,6 +242,10 @@ def update_place(place_id: str, body: UpdatePlace, db: DB, actor: Actor, request
         place.aliases = unique_aliases(place.name, body.aliases)
     if edited.intersection({"lat", "lon", "point"}):
         place.lat, place.lon = body.lat, body.lon
+    if place.provider == "amap" and (
+        place.name != original_name or (place.lat, place.lon) != original_point
+    ):
+        place.provider = place.external_id = None
     if place.scope == "public":
         db.add(
             DirectoryAction(

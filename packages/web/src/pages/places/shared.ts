@@ -4,7 +4,6 @@ import type { Place, Topic, User } from '@/types'
 export type { Page } from '@/types'
 
 export interface PlaceDetails extends Place {
-  amap_linked?: boolean
   children: Place[]
   version: number
 }

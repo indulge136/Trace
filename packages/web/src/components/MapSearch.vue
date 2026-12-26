@@ -5,24 +5,34 @@ import { useApp } from '@/store'
 import { post } from '@/api/client'
 import type { Point, POI } from '@/api/maps'
 
-const props = defineProps<{ query: string; nearby?: boolean }>()
+const props = defineProps<{ query: string; nearby?: boolean; auto?: boolean }>()
 const emit = defineEmits<{ choose: [poi: POI] }>()
 const app = useApp()
 const items = ref<POI[]>([])
 const pending = ref(false)
 const message = ref('')
 let seq = 0
+let timer = 0
 function choose(item: POI) {
   emit('choose', item)
   reset()
 }
 function reset() {
+  clearTimeout(timer)
   seq++
   pending.value = false
   items.value = []
   message.value = ''
 }
-watch(() => props.query, reset)
+watch(
+  () => props.query,
+  (q) => {
+    reset()
+    if (props.auto && app.config.amap_services && q.trim().length >= 2)
+      timer = window.setTimeout(() => search(), 550)
+  },
+  { immediate: true },
+)
 onBeforeUnmount(reset)
 async function search(near = false) {
   reset()

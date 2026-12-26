@@ -17,8 +17,9 @@ from app.core import (
     utc,
 )
 from app.media import bind_media
+from app.modules import maps
 
-from . import rewards
+from . import preview, rewards
 from .models import Case, Claim, Event, Report, Task
 
 ACTIVE = {"claimed", "observing", "revision", "submitted"}
@@ -161,6 +162,17 @@ def publish(db, actor, data, task_id=None):
     place = get_place(db, data.place_id)
     if place.kind != "place":
         fail(422, "请选择公开的具体地点")
+    if (
+        task_id is None
+        and maps.online()
+        and (
+            place.provider != "amap"
+            or not place.external_id
+            or place.lat is None
+            or place.lon is None
+        )
+    ):
+        fail(422, "请从高德搜索结果中选择门店或景点")
     cutoff = utc(data.ends_at) - MIN15
     if now() >= cutoff:
         fail(422, "请给接单人预留至少 15 分钟")
@@ -225,13 +237,15 @@ def check_in(db, t, user, data, stamp):
     c.checked_in_at = stamp
     c.proximity = "现场细节核对"
     p = db.get(Place, t.place_id)
-    if all(x is not None for x in (p.lat, p.lon, data.lat, data.lon, data.accuracy)):
+    poi = preview.location(t)
+    lat, lon = (poi["lat"], poi["lon"]) if poi else (p.lat, p.lon)
+    if all(x is not None for x in (lat, lon, data.lat, data.lon, data.accuracy)):
         c.proximity = (
             "定位精度不足"
             if data.accuracy > 100
             else (
                 "定位在附近"
-                if distance_m(p.lat, p.lon, data.lat, data.lon) <= 200
+                if distance_m(lat, lon, data.lat, data.lon) <= 200
                 else "定位距离较远"
             )
         )

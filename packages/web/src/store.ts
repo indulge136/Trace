@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
+import type { POI } from './api/maps'
 import type { User } from './types'
 import { api, ApiError, invalidateAccount } from './api/client'
 
@@ -11,7 +12,15 @@ export const useApp = defineStore('app', () => {
   const unread = ref(0)
   const message = ref('')
   const warning = ref(false)
-  const config = ref({ sample: false, demo_enabled: false, tile_url: '', visits_enabled: false, amap_key: '', amap_services: false })
+  const config = ref({
+    sample: false,
+    demo_enabled: false,
+    tile_url: '',
+    visits_enabled: false,
+    amap_key: '',
+    amap_services: false,
+    visit_example: null as [POI, POI] | null,
+  })
   const promptText = ref('')
   let timer = 0
   let confirmCallback: ((value: boolean) => void) | undefined

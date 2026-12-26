@@ -305,6 +305,8 @@ onMounted(() => {
     zoomAnimation: !props.instantZoom && !app.config.amap_key,
     attributionControl: false,
     maxZoom: 19,
+    // Keep pinch gestures within the zoom range supported by the basemap.
+    bounceAtZoomLimits: !app.config.amap_key,
     minZoom: app.config.amap_key ? 3 : 2,
     zoomSnap: 0.25,
     scrollWheelZoom: !props.trail && !props.selectable,

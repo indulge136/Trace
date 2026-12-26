@@ -153,3 +153,67 @@ def test_quota_and_invalid_response(client, enabled, monkeypatch):
     assert client.post("/api/v1/maps/search", json={"q": "公园"}).status_code == 429
     monkeypatch.setattr(maps, "fetch", lambda *a, **kw: b"not json")
     assert client.post("/api/v1/maps/search", json={"q": "公园"}).status_code == 503
+
+
+def test_public_amap_place_uses_verified_coordinates(make_user, enabled, monkeypatch):
+    client = make_user()
+    body = dict(
+        kind="place",
+        name="测试书店",
+        provider="amap",
+        external_id="B001",
+        lat=12,
+        lon=13,
+    )
+    monkeypatch.setattr(
+        maps,
+        "request_amap",
+        lambda *a, **kw: {
+            "pois": [
+                {"id": "B001", "name": "测试书店", "location": "114.295425,30.577561"},
+            ]
+        },
+    )
+    result = client.post("/api/v1/places", json=body)
+    assert result.status_code == 201
+    assert result.json()["lat"] == pytest.approx(30.58, abs=0.00001)
+    assert result.json()["amap_linked"]
+    assert (
+        client.post("/api/v1/places", json={**body, "external_id": "B002"}).status_code
+        == 422
+    )
+
+
+def test_preview_locations_are_scoped_and_batched(enabled, monkeypatch):
+    from app.modules.visits import preview
+
+    monkeypatch.setenv("TRACE_SAMPLE", "1")
+    requests = []
+
+    def lookup(path, **args):
+        ids = args["id"].split("|")
+        assert path == "v5/place/detail" and 1 <= len(ids) <= 10
+        requests.append(ids)
+        return {
+            "pois": [
+                dict(
+                    id=k,
+                    name="剧场",
+                    cityname="武汉市",
+                    location="114.295425,30.577561",
+                )
+                for k in reversed(ids)
+            ]
+        }
+
+    monkeypatch.setattr(maps, "request_amap", lookup)
+    monkeypatch.setattr(preview, "locations", {})
+    preview.load()
+    assert len(requests) == 3
+    assert len(preview.locations) == 23
+    assert preview.locations["observer-visit-preview-15"]["lat"] == pytest.approx(
+        30.58, abs=0.00001
+    )
+    monkeypatch.setattr(maps, "request_amap", lambda *a, **kw: maps.fail(503, "下线"))
+    preview.load()
+    assert not preview.locations

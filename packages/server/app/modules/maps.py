@@ -163,11 +163,15 @@ def search(data: Search):
             sortrule="distance",
         )
     result = request_amap("v5/place/" + ("around" if data.center else "text"), **params)
+    return {"items": parse_pois(result)}
+
+
+def parse_pois(result):
     items = []
     for p in result.get("pois") or []:
         try:
             lat, lon = from_amap(p["location"])
-            if not p.get("name") or not p.get("id"):
+            if not all(isinstance(p.get(k), str) and p[k] for k in ("name", "id")):
                 continue
             items.append(
                 {
@@ -183,7 +187,16 @@ def search(data: Search):
             )
         except (ValueError, TypeError, KeyError, AttributeError):
             continue
-    return {"items": items}
+    return items
+
+
+def verified_place(poi_id, name):
+    if not re.fullmatch(r"[A-Za-z0-9]{1,40}", poi_id):
+        fail(422, "高德地点编号无效")
+    for item in parse_pois(request_amap("v5/place/detail", id=poi_id)):
+        if item["id"] == poi_id and item["name"] == name:
+            return item
+    fail(422, "高德地点已变更或不存在，请重新搜索并选择")
 
 
 class Address(Input):

@@ -97,7 +97,8 @@ export function mountAMap(
         interactive: false,
         resizeEnable: true,
         dragEnable: false,
-        zoomEnable: false,
+        // Leaflet handles gestures. Disabling zoom here also blocks setZoomAndCenter.
+        zoomEnable: true,
         keyboardEnable: false,
       })
       map.on('move', sync).on('resize', resize)
