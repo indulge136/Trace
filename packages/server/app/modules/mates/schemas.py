@@ -1,3 +1,4 @@
+from datetime import date
 from typing import Annotated, Literal, Self
 
 from pydantic import (
@@ -9,7 +10,7 @@ from pydantic import (
     model_validator,
 )
 
-from .schedule import TimeRange, Window
+from .schedule import TimeRange, Window, ZonedTime
 
 
 class Input(BaseModel):
@@ -127,6 +128,20 @@ class MateSearch(Input):
         if sum((span.end_at - span.start_at).days for span in self.time_ranges) > 3660:
             raise ValueError("查询时间过长，请分段查找")
         return self
+
+
+class MealWeekQuery(ZonedTime):
+    filters: MateSearch = Field(default_factory=MateSearch)
+
+
+class MealDay(TimeRange):
+    day: date
+    counts: dict[MealType, int] = Field(default_factory=dict)
+
+
+class MealWeek(Input):
+    days: list[MealDay]
+    flexible_count: int
 
 
 class ReplyPatch(Input):

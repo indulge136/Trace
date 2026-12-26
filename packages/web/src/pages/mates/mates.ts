@@ -1,10 +1,17 @@
-import { instant, localInput, localZone } from '@/time'
+import { instant, localInput, localZone, shiftDay } from '@/time'
 export { instant, localInput, localZone } from '@/time'
 import type { FeedRecord, Place, Topic, User } from '@/types'
 
 export type Mode = 'online' | 'offline' | 'either'
 export const mealTypes = ['不限餐次', '早餐', '午餐', '下午茶', '晚餐', '夜宵'] as const
 export type MealType = (typeof mealTypes)[number]
+export const mealHours = {
+  早餐: ['08:00', '09:00'],
+  午餐: ['12:00', '13:00'],
+  下午茶: ['15:00', '16:30'],
+  晚餐: ['18:00', '19:30'],
+  夜宵: ['21:00', '22:30'],
+}
 export const mealStyles = [
   '只约这一顿',
   '长期饭搭子',
@@ -85,6 +92,7 @@ export interface MatePost {
   can_reply: boolean
   match_reasons?: string[]
   next_overlap?: Span
+  distance_m?: number | null
 }
 export interface Reply {
   id: string
@@ -127,9 +135,45 @@ export function timeLabel(minutes: number): string {
   return String(Math.floor(minutes / 60) % 24).padStart(2, '0') + ':' + String(minutes % 60).padStart(2, '0')
 }
 
+export function wholeDay(windows: Availability[]) {
+  const item = windows[0]
+  if (windows.length !== 1 || item.kind !== 'once') return
+  const start = localInput(item.start_at, item.timezone)
+  const day = start.slice(0, 10)
+  if (start.endsWith('T00:00') && localInput(item.end_at, item.timezone) === shiftDay(day, 1) + 'T00:00')
+    return day
+}
+
+// A day used as a search filter isn't a promise to be available for 24 hours.
+export function proposedWindows(windows: Availability[], meal: MealType): Availability[] {
+  const date = wholeDay(windows)
+  if (!date) return windows
+  if (meal === '不限餐次') return []
+  const timezone = windows[0].timezone
+  const [from, until] = mealHours[meal]
+  try {
+    const start_at = instant(date + 'T' + from, timezone)
+    if (Date.parse(start_at) <= Date.now()) return []
+    return [{ kind: 'once', start_at, end_at: instant(date + 'T' + until, timezone), timezone }]
+  } catch {
+    return []
+  }
+}
+
+export function spanLabel(span: Span, timezone = localZone) {
+  const start = localInput(span.start_at, timezone)
+  const end = localInput(span.end_at, timezone)
+  const from = start.slice(5).replace('-', '/').replace('T', ' ')
+  const until =
+    start.slice(0, 10) === end.slice(0, 10) ? end.slice(11) : end.slice(5).replace('-', '/').replace('T', ' ')
+  return from + '–' + until + (timezone === localZone ? '' : ' · ' + timezone)
+}
+
 export function windowLabel(window: Availability, repeated?: string): string {
   const zone = window.timezone === localZone ? '' : ' · ' + window.timezone
   if (window.kind === 'once') {
+    const date = wholeDay([window])
+    if (date) return date.replaceAll('-', '/') + ' 全天' + zone
     const from = localInput(window.start_at, window.timezone)
     const until = localInput(window.end_at, window.timezone)
     const same = until.slice(0, 10) === from.slice(0, 10)

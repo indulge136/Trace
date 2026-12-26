@@ -1,5 +1,6 @@
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
 
@@ -255,6 +256,39 @@ def test_meal_board_filters_and_separate_created_and_replied_history(make_user):
     assert mine(guest, scope="replied", collection="legacy") == {legacy["id"]}
     assert mine(guest, scope="replied", collection="meals") == {dinner["id"]}
     assert mine(guest, scope="replied") == {dinner["id"], legacy["id"]}
+
+
+def test_meal_week_matches_search_across_midnight_and_overlapping_slots(make_user):
+    host, viewer = make_user("week_host"), make_user("week_guest")
+    zone = "Asia/Shanghai"
+    tomorrow = core.now().astimezone(ZoneInfo(zone)) + timedelta(days=1)
+    start = tomorrow.replace(hour=23, minute=30, second=0, microsecond=0)
+    slots = [
+        dict(kind="once", timezone=zone, start_at=start.isoformat(),
+             end_at=(start + timedelta(hours=2)).isoformat()),
+        dict(kind="weekly", timezone=zone, iso_weekday=start.isoweekday(), start_minute=1410, duration_min=60),
+    ]
+    meal = create(host, body="一份热汤", meal_type="夜宵", windows=slots)
+    create(host, body="热汤再加一份", meal_type="夜宵", windows=slots,
+           expires_at=(start + timedelta(minutes=30)).isoformat())
+    create(host, body="热汤，时间商量", meal_type="晚餐")
+    create(host, body="吃凉面", meal_type="午餐", windows=slots)
+    create(host, body="热汤群", mode="offline", windows=slots)
+    create(viewer, body="自己煮热汤", meal_type="晚餐", windows=slots)
+    criteria = {"q": "热汤", "limit": 1}
+    week = create(viewer, MATES + "/week", timezone=zone, filters=criteria)
+    assert week["flexible_count"] == 1
+    assert len(week["days"]) == 7
+    for day in week["days"]:
+        window = {key: day[key] for key in ("start_at", "end_at")}
+        matches = search(viewer, q="热汤", meals_only=True, meal_type="夜宵", time_ranges=[window])
+        assert day["counts"].get("夜宵", 0) == len(matches)
+    assert week["days"][1]["counts"] == {"夜宵": 2}
+    assert week["days"][2]["counts"] == {"夜宵": 1}
+    assert viewer.put(API + "/blocks/" + meal["author"]["id"]).is_success
+    hidden = create(viewer, MATES + "/week", timezone=zone)
+    assert hidden["flexible_count"] == 0 and not any(day["counts"] for day in hidden["days"])
+    assert viewer.post(MATES + "/week", json={"timezone": "bad/tz"}).status_code == 422
 
 
 def test_meal_type_edits_are_versioned_and_online_invitations_are_rejected(make_user):

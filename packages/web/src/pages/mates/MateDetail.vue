@@ -2,14 +2,14 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ArrowLeft, MessageCircle, Pause, PencilLine, Play, RefreshCw, Square, Trash2 } from 'lucide-vue-next'
-import { api, requestKey } from '@/api/client'
+import { api, requestKey, serverNow } from '@/api/client'
 import { useApp } from '@/store'
 import Avatar from '@/components/Avatar.vue'
 import ContactButton from '@/components/ContactButton.vue'
 import ReportButton from '@/components/ReportButton.vue'
 import Modal from '@/components/Modal.vue'
 import MateCard from './MateCard.vue'
-import { shortDate } from './mates'
+import { shortDate, spanLabel } from './mates'
 import type { ListPage, MatePost, Reply } from './mates'
 
 const route = useRoute()
@@ -29,6 +29,26 @@ const topic = ref('')
 const editing = ref<Reply>()
 const parent = ref<Reply>()
 const continuing = computed(() => entry.value?.status === 'open' || entry.value?.status === 'paused')
+const starters = computed(() => {
+  const post = entry.value
+  if (!post?.meal_type) return []
+  const options = ['这顿饭可以算我一个吗？']
+  if (post.next_overlap)
+    options.push(spanLabel(post.next_overlap, app.me?.timezone) + ' 这个时段我有空，方便吗？')
+  const styles = post.preferences.map((t) => t.name)
+  if (styles.includes('随和不强求聊天') || styles.includes('慢热')) options.push('我也慢热，安静吃饭就挺好。')
+  if (styles.includes('长期饭搭子')) options.push('先约一顿试试，合得来再常约？')
+  if (styles.includes('刚来到这座城市')) options.push('欢迎来这儿！有想尝试的菜吗？')
+  if (styles.includes('各付各的')) options.push('各付各的挺好，店定了吗？')
+  if (post.meal_type === '下午茶') options.push('你想喝咖啡还是吃点甜的？')
+  options.push(post.node ? '具体在哪里碰面合适？' : '你更方便在哪一片吃？', '有什么想吃的菜吗？')
+  return options.slice(0, 3)
+})
+function useStarter(line: string) {
+  const text = comment.value.trim()
+  if (!text || starters.value.includes(text)) comment.value = line
+  else if (!text.includes(line) && text.length + line.length < 1000) comment.value = text + '\n' + line
+}
 const editorTitle = computed(() =>
   editing.value
     ? '编辑回应'
@@ -66,6 +86,16 @@ async function load(more = false, focusId = '') {
       rows.unshift(...specific.items)
     }
     if (id !== request) return
+    const match = history.state?.mealMatch
+    if (
+      match?.id === info.id &&
+      match.version === info.version &&
+      info.status === 'open' &&
+      Date.parse(match.end_at) > serverNow() &&
+      Date.parse(match.start_at) < Date.parse(match.end_at)
+    ) {
+      info.next_overlap = { start_at: match.start_at, end_at: match.end_at }
+    }
     entry.value = info
     threads.value = [...new Map(rows.map((row) => [row.id, row])).values()]
     cursor.value = replies.next_cursor
@@ -290,15 +320,20 @@ onBeforeUnmount(() => {
               # {{ t.name }}
             </button>
           </div>
-          <div v-if="entry.meal_type && !editing && !parent" class="row wrap starters">
+          <div
+            v-if="entry.meal_type && !editing && !parent"
+            class="starters"
+            role="group"
+            aria-label="选一句开场白"
+          >
             <button
               type="button"
-              v-for="line in ['这顿饭可以算我一个吗？', '我在附近，时间好商量。', '我比较慢热，安静吃也好。']"
+              v-for="line in starters"
               :key="line"
-              class="chip"
-              @click="comment = line"
+              :class="{ chosen: comment.includes(line) }"
+              @click="useStarter(line)"
             >
-              {{ line }}
+              <MessageCircle :size="15" />{{ line }}
             </button>
           </div>
           <textarea
@@ -334,6 +369,38 @@ onBeforeUnmount(() => {
   padding-top: 16px;
   margin-top: 18px;
   gap: 9px;
+}
+.starters {
+  display: grid;
+  gap: 7px;
+}
+.starters button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 43px;
+  text-align: left;
+  border-radius: 14px 14px 14px 4px;
+  padding: 8px 12px;
+  font-size: 14px;
+  line-height: 1.5;
+  background: #fff8e5;
+  color: #674111;
+  transition:
+    background 0.16s,
+    transform 0.16s;
+}
+.starters button svg {
+  flex: none;
+  opacity: 0.78;
+}
+.starters button:hover,
+.starters .chosen {
+  background: var(--soft);
+  color: var(--brand-strong);
+}
+.starters button:active {
+  transform: translateX(3px);
 }
 @media (max-width: 359px) {
   .tools.between > .row {

@@ -23,9 +23,19 @@ import MateCard from './MateCard.vue'
 import IntentButton from './IntentButton.vue'
 import { suggestedInterest } from './interest'
 import MealPicker from './MealPicker.vue'
+import MealWeek from './MealWeek.vue'
 import MealTags from './MealTags.vue'
-import { mealStyles, readMeal, queryRanges, readWindowsParam, windowLabel } from './mates'
-import type { Availability, ListPage, MatePost, ParsedIntent, MealType } from './mates'
+import {
+  localZone,
+  mealStyles,
+  readMeal,
+  queryRanges,
+  readWindowsParam,
+  windowLabel,
+  proposedWindows,
+  wholeDay,
+} from './mates'
+import type { Availability, ListPage, MatePost, ParsedIntent, MealType, Once } from './mates'
 
 interface Filters {
   meal: MealType
@@ -86,6 +96,25 @@ const filtered = computed(
     ),
 )
 let revision = 0
+const criteria = computed(() => {
+  const f = applied.value
+  return {
+    q: q.value.trim(),
+    node_id: f.place?.id,
+    center: f.nearby,
+    radius_m: f.nearby ? f.radius : null,
+    include_ancestor_posts: f.parents,
+    include_unspecified_location: f.anywhere,
+    topic_names: f.topics.map((t) => t.name),
+    topic_match: f.all ? 'all' : 'any',
+    preference_names: f.preferences.map((t) => t.name),
+    required_preference_names: f.required.map((t) => t.name),
+  } as const
+})
+function selectDay(meal: MealType, window?: Once) {
+  applied.value = { ...applied.value, meal, times: window ? [window] : [], minimum: 0, flexible: false }
+  applyRoute()
+}
 
 const selected = computed(() => {
   const f = applied.value
@@ -119,6 +148,7 @@ const selected = computed(() => {
 function creation() {
   if (!app.requireLogin()) return
   const f = applied.value
+  const windows = proposedWindows(f.times, f.meal)
   const names = f.topics.map((topic) => topic.name)
   if (!names.length && q.value && q.value === history.state?.suggestedTopic) names.push(q.value)
   router.push({
@@ -128,7 +158,7 @@ function creation() {
       meal: f.meal === '不限餐次' ? undefined : f.meal,
       topics: names,
       preferences: f.required.map((t) => t.name),
-      windows: f.times.length ? JSON.stringify(f.times) : undefined,
+      windows: windows.length ? JSON.stringify(windows) : undefined,
     },
   })
 }
@@ -312,21 +342,12 @@ async function load(more = false) {
             (cursor ? '&cursor=' + encodeURIComponent(cursor) : ''),
         )
       : await post<ListPage<MatePost>>('/mates/search', {
-          q: q.value.trim(),
+          ...criteria.value,
           mode: 'offline',
           meals_only: true,
           meal_type: f.meal === '不限餐次' ? undefined : f.meal,
           sort: sort.value,
           cursor,
-          node_id: f.place?.id,
-          center: f.nearby,
-          radius_m: f.nearby ? f.radius : null,
-          include_ancestor_posts: f.parents,
-          include_unspecified_location: f.anywhere,
-          topic_names: f.topics.map((t) => t.name),
-          topic_match: f.all ? 'all' : 'any',
-          preference_names: f.preferences.map((t) => t.name),
-          required_preference_names: f.required.map((t) => t.name),
           time_ranges: queryRanges(f.times),
           min_overlap_min: Number(f.minimum),
           include_flexible: f.flexible,
@@ -411,6 +432,13 @@ watch(() => [route.fullPath, app.me?.id], restore, { immediate: true })
           <MealTags compact v-model="applied.required" @update:model-value="applyRoute" />
           <div class="between filters">
             <IntentButton :text="q" @apply="openFilters" />
+            <MealWeek
+              :timezone="app.me?.timezone || localZone"
+              :filters="criteria"
+              :meal="applied.meal"
+              :selected="wholeDay(applied.times)"
+              @pick="selectDay"
+            />
             <button class="btn sm" @click="openFilters()">
               <SlidersHorizontal :size="16" />筛选{{ selected.length ? ' · ' + selected.length : '' }}
             </button>
@@ -613,7 +641,7 @@ h1 {
   grid-template-columns: minmax(0, 1fr) auto;
 }
 .filters {
-  gap: 12px;
+  gap: 8px;
 }
 .sorting h2 {
   font-size: 18px;
@@ -790,6 +818,16 @@ h1 {
   }
 }
 @media (max-width: 374px) {
+  .filters {
+    gap: 4px;
+  }
+  .filters :deep(.intent-trigger),
+  .filters > .btn {
+    gap: 3px;
+    padding-inline: 7px;
+    font-size: 12px;
+    white-space: nowrap;
+  }
   .search-field input {
     padding-left: 6px;
     font-size: 13px;

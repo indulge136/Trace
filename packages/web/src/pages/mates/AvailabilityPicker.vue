@@ -2,7 +2,7 @@
 import { computed, ref } from 'vue'
 import { CalendarClock, Check, Plus, X } from 'lucide-vue-next'
 import type { Availability, MealType } from './mates'
-import { instant, localInput, localZone, weekNames, windowLabel } from './mates'
+import { instant, localInput, localZone, mealHours, weekNames, windowLabel } from './mates'
 
 const props = defineProps<{ search?: boolean; timezone?: string; meal?: MealType }>()
 const windows = defineModel<Availability[]>({ required: true })
@@ -22,13 +22,6 @@ const issue = ref('')
 const minutes = (v: string) => Number(v.slice(0, 2)) * 60 + Number(v.slice(3))
 const hints = computed(() => props.search && windows.value.some((window) => window.kind === 'weekly'))
 
-const hours = {
-  早餐: ['08:00', '09:00'],
-  午餐: ['12:00', '13:00'],
-  下午茶: ['15:00', '16:30'],
-  晚餐: ['18:00', '19:30'],
-  夜宵: ['21:00', '22:30'],
-}
 function setDay(offset: number) {
   try {
     const today = localInput(new Date(), zone.value).slice(0, 10)
@@ -47,7 +40,7 @@ function setDay(offset: number) {
 function begin() {
   issue.value = ''
   if (props.meal && props.meal !== '不限餐次') {
-    const [a, b] = hours[props.meal]
+    const [a, b] = mealHours[props.meal]
     from.value = a
     to.value = b
     start.value = ''

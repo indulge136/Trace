@@ -92,6 +92,16 @@ test('无地点饭约、按时段和相处方式筛选、多人回应、私下�
     new URL(reader.url()).searchParams.getAll('required').sort(),
     ['刚来到这座城市', '随和不强求聊天'].sort(),
   )
+  // The test database can also contain other weekday dinners matching these styles.
+  await reader.getByRole('searchbox', { name: '搜索饭约' }).fill(term)
+  await click(reader, '饭点表')
+  const week = reader.getByRole('dialog', { name: '七天饭点表' })
+  await week
+    .getByRole('button', { name: /晚餐 1 条饭约/ })
+    .last()
+    .click()
+  await reader.locator('.mate-card .common-time').first().waitFor()
+  assert.ok(new URL(reader.url()).searchParams.has('windows'))
   await reader.getByRole('link', { name: title, exact: true }).click()
   await reader.waitForURL(url)
   await reader.locator('.detail-page').getByRole('heading', { name: title, exact: true }).waitFor()
@@ -99,6 +109,8 @@ test('无地点饭约、按时段和相处方式筛选、多人回应、私下�
   await click(reader, '收藏')
   await button(reader, '取消收藏').waitFor()
   await click(reader, '想一起吃')
+  await reader.getByRole('button', { name: /这个时段我有空/ }).click()
+  assert.match(await reader.getByLabel('公开回应内容').inputValue(), /19:00–22:00/)
   await click(reader, '这顿饭可以算我一个吗？')
   assert.equal(await reader.getByLabel('公开回应内容').inputValue(), '这顿饭可以算我一个吗？')
   await reader.getByLabel('公开回应内容').fill('我周三可以')

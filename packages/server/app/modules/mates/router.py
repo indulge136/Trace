@@ -25,12 +25,13 @@ from app.core import (
 
 from .interpret import ParseIntent, interpret
 from .models import MatePost, MateReply
-from .schemas import MateSearch, NewPost, NewReply, PostPatch, PostStatus, ReplyPatch
+from .schemas import MateSearch, MealWeek, MealWeekQuery, NewPost, NewReply, PostPatch, PostStatus, ReplyPatch
 from .service import (
     actual_status,
     find_matches,
     load_post,
     mate_dict,
+    meal_week,
     source_for,
     visible_roots,
 )
@@ -98,6 +99,11 @@ def create_mate(payload: NewPost, request: Request, db: DB, actor: Actor):
 @router.post("/mates/interpret")
 def suggest_conditions(payload: ParseIntent, db: DB):
     return interpret(db, payload)
+
+
+@router.post("/mates/week")
+def weekly_meals(payload: MealWeekQuery, db: DB, viewer: Viewer) -> MealWeek:
+    return meal_week(db, viewer, payload)
 
 
 @router.post("/mates/search")

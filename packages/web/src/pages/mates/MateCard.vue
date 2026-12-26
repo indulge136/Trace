@@ -13,11 +13,21 @@ import {
 import Avatar from '@/components/Avatar.vue'
 import FavoriteButton from '@/components/FavoriteButton.vue'
 import { mediaUrl } from '@/api/client'
+import { useApp } from '@/store'
 import { useExpiry } from '../records/expiry'
 import type { MatePost } from './mates'
-import { modeLabel, peopleText, shortDate, stateLabel, windowLabel } from './mates'
+import { modeLabel, peopleText, shortDate, spanLabel, stateLabel, windowLabel } from './mates'
+import { postDistance } from '../places/shared'
 
 const props = defineProps<{ entry: MatePost; detail?: boolean }>()
+const app = useApp()
+const target = computed(() => {
+  const { id, version, next_overlap: span } = props.entry
+  return {
+    path: '/mates/' + id,
+    state: { mealMatch: span ? { id, version, start_at: span.start_at, end_at: span.end_at } : null },
+  }
+})
 const source = shallowRef(props.entry.source_record)
 watch(
   () => props.entry.source_record,
@@ -60,7 +70,11 @@ const schedule = computed(() => {
 const reasons = computed(() => {
   const plain = [...props.entry.topics, ...props.entry.preferences].map((t) => t.name)
   return (props.entry.match_reasons || []).filter(
-    (s) => !plain.includes(s) && !['线上参与', '线下参与'].includes(s),
+    (s) =>
+      !plain.includes(s) &&
+      !['线上参与', '线下参与', '时间可商量'].includes(s) &&
+      !(props.entry.distance_m != null && s.startsWith('相距约')) &&
+      !(props.entry.next_overlap && s.startsWith('共同空闲')),
   )
 })
 </script>
@@ -87,7 +101,7 @@ const reasons = computed(() => {
     <div class="main">
       <component :is="detail ? 'h1' : 'h2'" class="intent">
         <template v-if="detail">{{ title }}</template>
-        <RouterLink v-else :to="'/mates/' + entry.id">{{ title }}</RouterLink>
+        <RouterLink v-else :to="target">{{ title }}</RouterLink>
       </component>
       <p v-if="description" class="desc">{{ description }}</p>
       <div class="meta row wrap">
@@ -98,14 +112,22 @@ const reasons = computed(() => {
           }}</span
         >
         <RouterLink v-if="entry.node" :to="'/places/' + entry.node.id"
-          ><MapPin :size="15" />{{ entry.node.name }}</RouterLink
+          ><MapPin :size="15" />{{ entry.node.name
+          }}<small v-if="entry.distance_m != null">约{{ postDistance(entry.distance_m) }}</small></RouterLink
         >
         <span v-else-if="entry.meal_type"><MapPin :size="15" />地点可商量</span>
         <span v-if="peopleText(entry)"><Users :size="15" />{{ peopleText(entry) }}</span>
       </div>
       <div v-if="entry.meal_type || schedule.length" class="times">
+        <div v-if="entry.next_overlap" class="common-time">
+          <CalendarClock :size="16" /><span>可约时段</span
+          ><b>{{ spanLabel(entry.next_overlap, app.me?.timezone) }}</b>
+        </div>
         <div v-if="!schedule.length"><CalendarClock :size="15" />时间可商量</div>
-        <div v-for="(item, index) in detail ? schedule : schedule.slice(0, 1)" :key="index">
+        <div
+          v-for="(item, index) in detail ? schedule : entry.next_overlap ? [] : schedule.slice(0, 1)"
+          :key="index"
+        >
           <CalendarClock :size="15" />{{ item }}
           <span v-if="!detail && schedule.length > 1">等 {{ schedule.length }} 段</span>
         </div>
@@ -130,7 +152,7 @@ const reasons = computed(() => {
       <RouterLink
         class="answer"
         :class="{ invite: !entry.responder_count && entry.status === 'open' && !entry.can_manage }"
-        :to="'/mates/' + entry.id"
+        :to="target"
       >
         <MessageCircle :size="17" />{{
           entry.responder_count
@@ -256,6 +278,29 @@ const reasons = computed(() => {
 .times {
   display: grid;
   gap: 8px;
+}
+.common-time {
+  background: #fff4d5;
+  color: #714200;
+  padding: 8px 11px;
+  border-radius: 13px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  width: fit-content;
+  line-height: 1.5;
+}
+.common-time span {
+  font-weight: 600;
+  margin-right: 3px;
+}
+.common-time b {
+  font-variant-numeric: tabular-nums;
+}
+.meta small {
+  white-space: nowrap;
+  margin-left: 2px;
+  color: var(--brand);
+  font-weight: 600;
 }
 .meta > span,
 .meta a,

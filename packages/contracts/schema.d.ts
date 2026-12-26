@@ -1437,6 +1437,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/mates/week": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Weekly Meals */
+        post: operations["weekly_meals_api_v1_mates_week_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/mates/search": {
         parameters: {
             query?: never;
@@ -3244,6 +3261,41 @@ export interface components {
              * @default 20
              */
             limit: number;
+        };
+        /** MealDay */
+        MealDay: {
+            /**
+             * Start At
+             * Format: date-time
+             */
+            start_at: string;
+            /**
+             * End At
+             * Format: date-time
+             */
+            end_at: string;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Counts */
+            counts?: {
+                [key: string]: number;
+            };
+        };
+        /** MealWeek */
+        MealWeek: {
+            /** Days */
+            days: components["schemas"]["MealDay"][];
+            /** Flexible Count */
+            flexible_count: number;
+        };
+        /** MealWeekQuery */
+        MealWeekQuery: {
+            /** Timezone */
+            timezone: string;
+            filters?: components["schemas"]["MateSearch"];
         };
         /** MembersInput */
         MembersInput: {
@@ -7526,6 +7578,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    weekly_meals_api_v1_mates_week_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MealWeekQuery"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MealWeek"];
                 };
             };
             /** @description Validation Error */

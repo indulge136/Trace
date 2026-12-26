@@ -4811,6 +4811,47 @@
         }
       }
     },
+    "/api/v1/mates/week": {
+      "post": {
+        "tags": [
+          "mates"
+        ],
+        "summary": "Weekly Meals",
+        "operationId": "weekly_meals_api_v1_mates_week_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MealWeekQuery"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MealWeek"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/mates/search": {
       "post": {
         "tags": [
@@ -10817,6 +10858,89 @@
         "additionalProperties": false,
         "type": "object",
         "title": "MateSearch"
+      },
+      "MealDay": {
+        "properties": {
+          "start_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Start At"
+          },
+          "end_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "End At"
+          },
+          "day": {
+            "type": "string",
+            "format": "date",
+            "title": "Day"
+          },
+          "counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "propertyNames": {
+              "enum": [
+                "早餐",
+                "午餐",
+                "下午茶",
+                "晚餐",
+                "夜宵",
+                "不限餐次"
+              ]
+            },
+            "type": "object",
+            "title": "Counts"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "start_at",
+          "end_at",
+          "day"
+        ],
+        "title": "MealDay"
+      },
+      "MealWeek": {
+        "properties": {
+          "days": {
+            "items": {
+              "$ref": "#/components/schemas/MealDay"
+            },
+            "type": "array",
+            "title": "Days"
+          },
+          "flexible_count": {
+            "type": "integer",
+            "title": "Flexible Count"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "days",
+          "flexible_count"
+        ],
+        "title": "MealWeek"
+      },
+      "MealWeekQuery": {
+        "properties": {
+          "timezone": {
+            "type": "string",
+            "title": "Timezone"
+          },
+          "filters": {
+            "$ref": "#/components/schemas/MateSearch"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "timezone"
+        ],
+        "title": "MealWeekQuery"
       },
       "MembersInput": {
         "properties": {
