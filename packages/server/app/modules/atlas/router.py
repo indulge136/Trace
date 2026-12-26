@@ -15,7 +15,7 @@ from app.core import (
 )
 from app.modules.social.relationships import lock_pair, pair_key
 
-from . import photos, trips
+from . import overlap, photos, trips
 from . import schemas as dto
 from .access import DEMO_ATLAS, access, close_pair, partner_id, update, visible
 from .models import Atlas, Interest, Spot
@@ -24,6 +24,7 @@ from .views import snapshot
 router = APIRouter(tags=["我们的地图册"])
 router.include_router(trips.router)
 router.include_router(photos.router)
+router.include_router(overlap.router)
 
 
 @router.get("/atlases")

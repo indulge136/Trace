@@ -7596,6 +7596,138 @@
         }
       }
     },
+    "/api/v1/atlases/{aid}/overlap": {
+      "get": {
+        "tags": [
+          "我们的地图册"
+        ],
+        "summary": "Read",
+        "operationId": "read_api_v1_atlases__aid__overlap_get",
+        "parameters": [
+          {
+            "name": "aid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Aid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Overlap"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "我们的地图册"
+        ],
+        "summary": "Choose",
+        "operationId": "choose_api_v1_atlases__aid__overlap_put",
+        "parameters": [
+          {
+            "name": "aid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Aid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Selection"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Overlap"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "我们的地图册"
+        ],
+        "summary": "Revoke",
+        "operationId": "revoke_api_v1_atlases__aid__overlap_delete",
+        "parameters": [
+          {
+            "name": "aid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Aid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Overlap"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/atlases": {
       "get": {
         "tags": [
@@ -8327,6 +8459,17 @@
             "type": "integer",
             "title": "Version"
           },
+          "public_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Public Id"
+          },
           "name": {
             "type": "string",
             "title": "Name"
@@ -8672,6 +8815,45 @@
           "north"
         ],
         "title": "Bounds"
+      },
+      "Candidate": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "day": {
+            "type": "string",
+            "format": "date",
+            "title": "Day"
+          },
+          "private": {
+            "type": "boolean",
+            "title": "Private"
+          },
+          "selected": {
+            "type": "boolean",
+            "title": "Selected"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "version",
+          "name",
+          "day",
+          "private",
+          "selected"
+        ],
+        "title": "Candidate"
       },
       "Center": {
         "properties": {
@@ -10025,6 +10207,45 @@
         ],
         "title": "Order"
       },
+      "Overlap": {
+        "properties": {
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "candidates": {
+            "items": {
+              "$ref": "#/components/schemas/Candidate"
+            },
+            "type": "array",
+            "title": "Candidates"
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          },
+          "partner_enabled": {
+            "type": "boolean",
+            "title": "Partner Enabled"
+          },
+          "matches": {
+            "items": {
+              "$ref": "#/components/schemas/SharedPlace"
+            },
+            "type": "array",
+            "title": "Matches"
+          }
+        },
+        "type": "object",
+        "required": [
+          "version",
+          "candidates",
+          "enabled",
+          "partner_enabled",
+          "matches"
+        ],
+        "title": "Overlap"
+      },
       "ParseIntent": {
         "properties": {
           "text": {
@@ -11331,6 +11552,25 @@
         "type": "object",
         "title": "RouteSearch"
       },
+      "Selection": {
+        "properties": {
+          "choices": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "maxProperties": 100,
+            "minProperties": 1,
+            "title": "Choices"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "choices"
+        ],
+        "title": "Selection"
+      },
       "SendText": {
         "properties": {
           "body": {
@@ -11345,6 +11585,60 @@
           "body"
         ],
         "title": "SendText"
+      },
+      "SharedPlace": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "lat": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lat"
+          },
+          "lon": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lon"
+          },
+          "mine": {
+            "type": "string",
+            "format": "date",
+            "title": "Mine"
+          },
+          "theirs": {
+            "type": "string",
+            "format": "date",
+            "title": "Theirs"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "lat",
+          "lon",
+          "mine",
+          "theirs"
+        ],
+        "title": "SharedPlace"
       },
       "StopInput": {
         "properties": {

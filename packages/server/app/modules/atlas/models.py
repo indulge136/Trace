@@ -79,3 +79,11 @@ class Entry(Entity, Base):
     photos: Mapped[list[str]] = mapped_column(JSON, default=list)
     pick: Mapped[str | None]
     caption: Mapped[str] = mapped_column(default="")
+
+
+class OverlapGrant(Entity, Base):
+    __tablename__ = "atlas_overlap_grants"
+    __table_args__ = (UniqueConstraint("atlas_id", "user_id"),)
+    atlas_id: Mapped[str] = mapped_column(ForeignKey("atlases.id"))
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"))
+    choices: Mapped[dict[str, int]] = mapped_column(JSON)

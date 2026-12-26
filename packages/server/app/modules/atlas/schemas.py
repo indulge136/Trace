@@ -97,6 +97,7 @@ class Membership(Item):
 
 
 class AtlasPlace(Item):
+    public_id: str | None = None
     name: str
     city: str
     lat: float | None

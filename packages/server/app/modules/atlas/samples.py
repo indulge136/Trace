@@ -5,16 +5,38 @@ from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
 
-from app.core import Place, now
+from app.core import Place, Record, now
 from app.modules.social.relationships import pair_key
 from app.samples import DEMO_ID, _photo, demo_available, shared_sample_friends
 
 from .access import DEMO_ATLAS
-from .models import Atlas, Entry, Interest, Plan, Spot, Stop, Trip
+from .models import Atlas, Entry, Interest, OverlapGrant, Plan, Spot, Stop, Trip
 
 
 def seed(db):
-    if not demo_available(db) or db.get(Atlas, DEMO_ATLAS):
+    if not demo_available(db):
+        return
+    seed_books(db)
+    atlas = db.get(Atlas, DEMO_ATLAS)
+    if not atlas or atlas.status != "active":
+        return
+    # Only the fictional partner opts in here, only for the original demo lines.
+    if db.scalar(select(OverlapGrant).filter_by(atlas_id=atlas.id, user_id=atlas.recipient_id)):
+        return
+    from app.sample_community import SHARED_TRAILS
+
+    lines = [e.text for entries in SHARED_TRAILS["linwan"].values() for e in entries]
+    rows = db.scalars(select(Record).where(
+        Record.author_id == atlas.recipient_id, Record.status == "active",
+        Record.body.in_(lines), Record.visibility == "selected",
+        Record.location_id == Record.display_location_id, Record.version == 1,
+    ))
+    db.add(OverlapGrant(atlas_id=atlas.id, user_id=atlas.recipient_id,
+                        choices={r.id: r.version for r in rows}))
+
+
+def seed_books(db):
+    if db.get(Atlas, DEMO_ATLAS):
         return
     partners = [user for user, _, _ in shared_sample_friends(db, {"linwan"})]
     if len(partners) != 1:

@@ -2189,6 +2189,25 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/atlases/{aid}/overlap": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read */
+        get: operations["read_api_v1_atlases__aid__overlap_get"];
+        /** Choose */
+        put: operations["choose_api_v1_atlases__aid__overlap_put"];
+        post?: never;
+        /** Revoke */
+        delete: operations["revoke_api_v1_atlases__aid__overlap_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/atlases": {
         parameters: {
             query?: never;
@@ -2465,6 +2484,8 @@ export interface components {
             id: string;
             /** Version */
             version: number;
+            /** Public Id */
+            public_id?: string | null;
             /** Name */
             name: string;
             /** City */
@@ -2579,6 +2600,24 @@ export interface components {
             south: number;
             /** North */
             north: number;
+        };
+        /** Candidate */
+        Candidate: {
+            /** Id */
+            id: string;
+            /** Version */
+            version: number;
+            /** Name */
+            name: string;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Private */
+            private: boolean;
+            /** Selected */
+            selected: boolean;
         };
         /** Center */
         Center: {
@@ -3030,6 +3069,19 @@ export interface components {
             /** Versions */
             versions: number[];
         };
+        /** Overlap */
+        Overlap: {
+            /** Version */
+            version: number;
+            /** Candidates */
+            candidates: components["schemas"]["Candidate"][];
+            /** Enabled */
+            enabled: boolean;
+            /** Partner Enabled */
+            partner_enabled: boolean;
+            /** Matches */
+            matches: components["schemas"]["SharedPlace"][];
+        };
         /** ParseIntent */
         ParseIntent: {
             /** Text */
@@ -3448,10 +3500,38 @@ export interface components {
              */
             q: string;
         };
+        /** Selection */
+        Selection: {
+            /** Choices */
+            choices: {
+                [key: string]: number;
+            };
+        };
         /** SendText */
         SendText: {
             /** Body */
             body: string;
+        };
+        /** SharedPlace */
+        SharedPlace: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Lat */
+            lat: number | null;
+            /** Lon */
+            lon: number | null;
+            /**
+             * Mine
+             * Format: date
+             */
+            mine: string;
+            /**
+             * Theirs
+             * Format: date
+             */
+            theirs: string;
         };
         /** StopInput */
         StopInput: {
@@ -8910,6 +8990,103 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_api_v1_atlases__aid__overlap_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                aid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Overlap"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    choose_api_v1_atlases__aid__overlap_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                aid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Selection"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Overlap"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    revoke_api_v1_atlases__aid__overlap_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                aid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Overlap"];
                 };
             };
             /** @description Validation Error */

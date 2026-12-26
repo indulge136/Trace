@@ -262,3 +262,66 @@ def test_sample_atlas_keeps_books(monkeypatch):
     with SessionLocal.begin() as db:
         seed(db)
         assert first == snapshot(db, DEMO_ATLAS)
+        from app.modules.atlas.overlap import result
+        from app.modules.atlas.models import OverlapGrant
+        from app.samples import DEMO_ID
+
+        atlas = db.get(Atlas, DEMO_ATLAS)
+        initial = result(db, atlas, DEMO_ID)
+        assert initial.partner_enabled and not initial.matches
+        picked = next(c for c in initial.candidates if c.name == "新华路街角面包房")
+        db.add(OverlapGrant(atlas_id=atlas.id, user_id=DEMO_ID, choices={picked.id: picked.version}))
+        db.flush()
+        assert result(db, atlas, DEMO_ID).matches[0].name == picked.name
+
+
+def test_overlap_explicit_choices_revocation_and_privacy(pair):
+    from app.core import Place, SessionLocal
+
+    a, b, c, root, _, _ = pair
+    url = root + "/overlap"
+    aid = get(a, "/me")["id"]
+    with SessionLocal.begin() as db:
+        db.add_all([
+            Place(id="park", name="同一座公园", kind="place"),
+            Place(id="coffee", name="另一家咖啡", kind="place"),
+            Place(id="secret", name="家", kind="place", scope="private", owner_id=aid),
+        ])
+
+    def record(client, site, day):
+        r = client.post(API + "/records", json={
+            "location_id": site, "body": "绝不共享我的正文",
+            "occurred_at": "2024-01-" + day + "T20:00:00Z", "timezone": "Asia/Shanghai",
+        })
+        assert r.status_code == 201
+        return r.json()["id"]
+
+    ra, rb = record(a, "park", "01"), record(b, "park", "08")
+    private = record(a, "secret", "04")
+    extra = record(a, "coffee", "09")
+    assert private not in str(get(a, url))
+    call(c, url, method="GET", status=404)
+    for bad in (private, rb):
+        call(a, url, {"choices": {bad: 1}}, "PUT", status=422, version=0)
+    left = {"choices": {ra: 1, extra: 1}}
+    right = {"choices": {rb: 1}}
+    assert not call(a, url, left, "PUT", version=0)["matches"]
+    assert "另一家咖啡" not in str(get(b, url))
+    both = call(b, url, right, "PUT", version=0)
+    assert len(both["matches"]) == 1
+    m = both["matches"][0]
+    assert m["mine"] == "2024-01-09" and m["theirs"] == "2024-01-02"
+    assert ra not in str(both) and "绝不共享" not in str(both) and extra not in str(both)
+    call(a, url, method="DELETE", version=1)
+    assert not get(b, url)["matches"]
+    call(a, url, left, "PUT", version=1, status=412)
+    assert call(a, url, left, "PUT", version=2)["matches"]
+    call(b, "/records/" + rb, {"body": "已更新"}, "PATCH", version=1)
+    assert not get(a, url)["matches"]
+    call(b, url, right, "PUT", status=422, version=1)
+    call(b, url, {"choices": {rb: 2}}, "PUT", version=1)
+    assert get(a, url)["matches"]
+    call(b, "/records/" + rb, method="DELETE", status=204)
+    assert not get(a, url)["matches"]
+    call(a, root + "/membership", method="DELETE", version=2)
+    call(a, url, method="GET", status=404)
