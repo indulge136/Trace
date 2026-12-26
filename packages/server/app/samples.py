@@ -14,14 +14,16 @@ from sqlalchemy.orm import Session
 
 from app.core import Favorite, Friendship, MediaAsset, Place, Record, User, blocked_ids, now, uid, utc
 from app.media import bind_media, path_for, save_image
-from app.modules.mates import MatePost, MateReply, resolve_topics
+from app.modules.mates import MatePost, MateReply, Topic, resolve_topics
 from app.modules.places import Answer, Question
 from app.modules.record_engagement import RecordComment, RecordLike
 from app.modules.records import Recipient
 from app.modules.social.accounts import password_hash
 from app.modules.social.models import Conversation, Group, GroupMember, Message
 from app.modules.social.relationships import friend_list, pair_key
-from app.sample_community import CHATS, GROUPS, INQUIRIES, INVITATIONS, JOURNALS, PROFILES, SHARED_TRAILS, TRAILS
+from app.sample_community import (
+    CHATS, GROUPS, INQUIRIES, INVITATIONS, JOURNALS, NEARBY_ENTRIES, PROFILES, SHARED_TRAILS, TRAILS,
+)
 from app.sample_sites import SITES
 
 MEDIA = Path(__file__).parent / "sample_media"
@@ -29,6 +31,7 @@ DEMO_ID = str(uuid5(NAMESPACE_URL, "https://github.com/indulge136/Trace#sample-a
 DEMO_HANDLE = "trace_demo"
 TRAIL_ID = str(uuid5(NAMESPACE_URL, "https://github.com/indulge136/Trace#sample-trails"))
 SHARED_TRAIL_ID = str(uuid5(NAMESPACE_URL, "https://github.com/indulge136/Trace#shared-trails"))
+NEARBY_ID = str(uuid5(NAMESPACE_URL, "https://github.com/indulge136/Trace#nearby-notes"))
 
 
 def demo_available(db: Session) -> bool:
@@ -602,6 +605,54 @@ def _trail_places(db: Session) -> dict[str, Place]:
     }
 
 
+def _seed_nearby(db: Session, instant: datetime) -> None:
+    if not demo_available(db) or db.get(Record, NEARBY_ID):
+        return
+    places = _trail_places(db)
+    anchor = places.get("兰陵路邮电巷")
+    if not anchor or not anchor.parent_id:
+        return
+
+    # On older installations only the original six authors have fixed handles.
+    # Match their authored examples too, so a visitor's handle alone is never sufficient.
+    authors = dict(db.execute(
+        select(User.handle, User.id).join(Record, Record.author_id == User.id).where(
+            User.handle.in_({entry.author for entry in NEARBY_ENTRIES}),
+            User.role == "user", User.status == "active",
+            Record.status == "active", Record.visibility == "public",
+            Record.body.in_([body for _, _, _, _, _, _, body, *_ in SPOTS]),
+        )
+    ).all())
+    topics = {
+        topic.name: {"name": topic.name, "id": topic.id}
+        for topic in db.scalars(select(Topic).where(
+            Topic.name.in_({entry.topic for entry in NEARBY_ENTRIES}), Topic.status == "active",
+        ))
+    }
+    marker = NEARBY_ID
+    for entry in NEARBY_ENTRIES:
+        author_id = authors.get(entry.author)
+        if not author_id or entry.place in places:
+            continue
+        place = Place(
+            kind="place", name=entry.place, parent_id=anchor.parent_id, lat=entry.lat, lon=entry.lon,
+            description="武汉市 · 江岸区（示例地点）",
+        )
+        db.add(place)
+        db.flush()
+        occurred = instant - timedelta(minutes=entry.minutes_ago)
+        record = Record(
+            id=marker or uid(), author_id=author_id, body=entry.text, visibility="public",
+            location_id=place.id, display_location_id=place.id, occurred_at=occurred, created_at=occurred,
+            topics=[topics[entry.topic]] if entry.topic in topics else [],
+        )
+        if entry.image:
+            record.media_ids = [_photo(db, entry.image, author_id, "record", record.id)]
+        db.add(record)
+        marker = None
+    db.flush()
+
+
 def _seed_trails(db: Session, instant: datetime) -> None:
     # Deletion is soft. The first inserted row remains the import marker after edits or removal.
     if not demo_available(db) or db.get(Record, TRAIL_ID):
@@ -751,6 +802,7 @@ def populate(db: Session) -> None:
         instant = now()
         _seed_trails(db, instant)
         _seed_shared_trails(db, instant)
+        _seed_nearby(db, instant)
         return
     if not db.scalar(select(User.id).limit(1)) and not db.scalar(select(Place.id).limit(1)):
         _seed_original(db)
@@ -785,3 +837,4 @@ def populate(db: Session) -> None:
     db.flush()
     _seed_trails(db, instant)
     _seed_shared_trails(db, instant)
+    _seed_nearby(db, instant)

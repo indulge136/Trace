@@ -9,7 +9,13 @@ import Avatar from './Avatar.vue'
 import PostKind from './PostKind.vue'
 import type { RouteStop, Trail } from './footprints'
 import { drawRoutes, stopIcon } from './routeLayer'
-export type Viewport = { center: [number, number]; zoom: number }
+export type Viewport = {
+  center: [number, number]
+  zoom: number
+  bounds?: { south: number; north: number; west: number; east: number }
+  zoomChanged?: boolean
+  reset?: boolean
+}
 type Pin = {
   id: string
   name: string
@@ -32,6 +38,8 @@ const props = defineProps<{
   selectable?: boolean
   center?: [number, number]
   origin?: [number, number]
+  radiusMeters?: number
+  limitPins?: boolean
   moving?: boolean
   zoom?: number
   instantZoom?: boolean
@@ -79,13 +87,23 @@ const coords = (p: Located): L.LatLngTuple => [p.lat, p.lon]
 let map: L.Map | undefined, pins: L.LayerGroup, observer: ResizeObserver | undefined
 let picked: L.CircleMarker | undefined
 let fitting = false
+let fittedRadius = false
+let lastZoom = 0
+
+// Leaflet keeps the longitude of the current world copy when crossing 180°.
+function onScreen(point: L.LatLngTuple): L.LatLngTuple {
+  if (!props.limitPins || !map) return point
+  const copies = Math.round((map.getCenter().lng - point[1]) / 360)
+  return [point[0], point[1] + 360 * copies]
+}
+
 function positionBubble() {
   const pin = selected.value
   if (!map || !pin) {
     bubble.value = undefined
     return
   }
-  const point = map.latLngToContainerPoint(coords(pin))
+  const point = map.latLngToContainerPoint(onScreen(coords(pin)))
   const size = map.getSize()
   if (point.x < 0 || point.y < 0 || point.x > size.x || point.y > size.y) {
     bubble.value = undefined
@@ -109,12 +127,29 @@ function positionBubble() {
     style: { left: left + 'px', top: Math.max(minTop, top) + 'px', width: width + 'px' },
   }
 }
-function viewChanged() {
-  if (!map || fitting || props.frame == null) return
+function viewChanged(reset = false) {
+  if (!map || fitting) return
+  if (props.limitPins) draw()
+  if (props.frame == null) return
   showPin.value = false
   grouped.value = []
   const center = map.getCenter().wrap()
-  emit('viewport', { center: [center.lat, center.lng], zoom: map.getZoom() })
+  const view: Viewport = { center: [center.lat, center.lng], zoom: map.getZoom() }
+  if (props.limitPins) {
+    if (!reset) fittedRadius = false
+    const bounds = map.getBounds()
+    const wholeWorld = bounds.getEast() - bounds.getWest() >= 360
+    view.bounds = {
+      south: bounds.getSouth(),
+      north: bounds.getNorth(),
+      west: wholeWorld ? -180 : bounds.getSouthWest().wrap().lng,
+      east: wholeWorld ? 180 : bounds.getNorthEast().wrap().lng,
+    }
+    view.zoomChanged = view.zoom !== lastZoom
+    view.reset = reset
+    lastZoom = view.zoom
+  }
+  emit('viewport', view)
 }
 function fit(allPins = false) {
   if (!map) return
@@ -122,7 +157,15 @@ function fit(allPins = false) {
   const all = [...located.value.map(coords), ...(props.tripPath ?? [])]
   const multiDay = props.trail && props.trail.mode !== 'today'
   fitting = true
-  if (props.center && (!allPins || !all.length))
+  fittedRadius = false
+  if (props.origin && props.radiusMeters && (allPins || !props.center || props.zoom == null)) {
+    const origin = L.latLng(props.origin)
+    const size = map.getSize()
+    const padding = L.point(Math.min(100, size.x / 4), Math.min(96, size.y / 3))
+    const zoom = map.getBoundsZoom(origin.toBounds(2 * props.radiusMeters), false, padding)
+    map.setView(origin, zoom, { animate: false })
+    fittedRadius = true
+  } else if (props.center && (!allPins || !all.length))
     map.setView(props.center, props.zoom ?? (props.selectable ? 16 : 14), { animate: false })
   else if (all.length)
     map.fitBounds(L.latLngBounds(all), {
@@ -134,7 +177,8 @@ function fit(allPins = false) {
   else map.setView([30.581, 114.298], 12, { animate: false })
   fitting = false
   positionBubble()
-  if (allPins) viewChanged()
+  if (allPins) viewChanged(true)
+  else lastZoom = map.getZoom()
 }
 function zoomToFrequent() {
   if (focusedArea.value) return fit(true)
@@ -146,6 +190,21 @@ function zoomToFrequent() {
     paddingBottomRight: [62, 40],
   })
 }
+
+// Keep the active card first, then use feed order within each visibility band.
+function visiblePins(pixels: Map<string, L.Point>, size: L.Point) {
+  const visible: Located[] = []
+  const edges: Located[] = []
+  for (const item of located.value) {
+    const { x, y } = pixels.get(item.id)!
+    if (x < 0 || y < 0 || x > size.x || y > size.y) continue
+    if (item.id === props.active) visible.unshift(item)
+    else if (y < 54 || x < 25 || x > size.x - 25) edges.push(item)
+    else visible.push(item)
+  }
+  return visible.concat(edges)
+}
+
 function draw() {
   if (!map) return
   pins.clearLayers()
@@ -189,10 +248,31 @@ function draw() {
     }
   }
   if (props.origin) {
-    L.circleMarker(props.origin, {
+    const origin = onScreen(props.origin)
+    if (props.radiusMeters) {
+      // A nearby photo can sit directly on top of the user's location.
+      if (!map.getPane('location')) {
+        const pane = map.createPane('location')
+        pane.style.zIndex = '610'
+        pane.style.pointerEvents = 'none'
+      }
+      L.circle(origin, {
+        className: 'nearby-radius',
+        radius: props.radiusMeters,
+        color: '#188547',
+        opacity: 0.8,
+        weight: 2,
+        fillColor: '#33aa5d',
+        fillOpacity: 0.1,
+        interactive: false,
+      }).addTo(pins)
+    }
+    L.circleMarker(origin, {
+      pane: props.radiusMeters ? 'location' : 'overlayPane',
+      className: props.radiusMeters ? 'nearby-origin' : '',
       color: '#fff',
       weight: 3,
-      radius: 7,
+      radius: props.radiusMeters ? 8 : 7,
       fillColor: '#2985e6',
       fillOpacity: 1,
       interactive: false,
@@ -201,13 +281,16 @@ function draw() {
   if (props.trail) drawRoutes(map, pins, props.trail)
   const groups: Located[][] = []
   const routeSpacing = { today: 40, frequent: 25, all: 10 }
-  const clusterDistance = props.trail ? routeSpacing[props.trail.mode] : map.getSize().x < 600 ? 46 : 60
-  const pixels = new Map(located.value.map((p) => [p.id, map!.latLngToLayerPoint(coords(p))]))
-  for (const item of located.value) {
+  const size = map.getSize()
+  const clusterDistance = props.trail ? routeSpacing[props.trail.mode] : size.x < 600 ? 46 : 60
+  const pixels = new Map(located.value.map((p) => [p.id, map!.latLngToContainerPoint(onScreen(coords(p)))]))
+  const limit = props.limitPins ? Math.min(24, Math.max(6, Math.floor((size.x * size.y) / 10500))) : Infinity
+  const candidates = props.limitPins ? visiblePins(pixels, size) : located.value
+  for (const item of candidates) {
     const pixel = pixels.get(item.id)!
     const near = groups.find((g) => pixels.get(g[0].id)!.distanceTo(pixel) < clusterDistance)
     if (near) near.push(item)
-    else groups.push([item])
+    else if (groups.length < limit) groups.push([item])
   }
   for (const group of groups) {
     const active = group.find((p) => p.id === props.active)
@@ -255,7 +338,13 @@ function draw() {
     wrap.className = 'pin-face' + (active ? ' focused' : '')
     if (first.author && first.kind) wrap.classList.add(first.kind)
     if (active) cluster.value = group
-    const fallback = first.symbol ?? (first.kind === 'question' ? '?' : first.name.slice(0, 1))
+    const fallback =
+      first.symbol ??
+      (first.kind === 'question'
+        ? '?'
+        : Array.from(first.name)
+            .slice(0, first.author ? 2 : 1)
+            .join(''))
     if (first.photo) {
       const img = new Image()
       img.alt = ''
@@ -270,10 +359,11 @@ function draw() {
       badge.textContent = String(group.length)
       wrap.append(badge)
     }
-    const marker = L.marker(coords(first), {
+    const marker = L.marker(onScreen(coords(first)), {
       title: first.name,
       alt: first.name,
       keyboard: true,
+      autoPanOnFocus: !props.limitPins,
       zIndexOffset: active ? 200 : 0,
       icon: L.divIcon({ className: 'trace-pin', html: wrap, iconSize: [50, 50], iconAnchor: [25, 54] }),
     }).addTo(pins)
@@ -309,6 +399,7 @@ onMounted(() => {
   map = L.map(root.value!, {
     zoomControl: false,
     zoomAnimation: !props.instantZoom,
+    trackResize: !props.limitPins,
     attributionControl: false,
     maxZoom: 19,
     minZoom: 2,
@@ -316,6 +407,7 @@ onMounted(() => {
     scrollWheelZoom: !props.trail && !props.selectable,
   })
   pins = L.layerGroup().addTo(map)
+  showPin.value = !props.radiusMeters && !props.moving
   fit()
   if (app.config.sample) {
     const layerMap = map
@@ -350,9 +442,9 @@ onMounted(() => {
         '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors',
       )
   }
-  map.on('zoomend', draw)
+  if (!props.limitPins) map.on('zoomend', draw)
   map.on('move zoom resize', positionBubble)
-  map.on('moveend', viewChanged)
+  map.on('moveend', () => viewChanged())
   map.on('click', ({ latlng }) => {
     showPin.value = !!grouped.value.length
     grouped.value = []
@@ -368,21 +460,34 @@ onMounted(() => {
     emit('pick', [latlng.lat, latlng.wrap().lng])
   })
   observer = new ResizeObserver(() => {
-    const prevSize = map?.getSize()
+    if (!map) return
+    const prevSize = map.getSize()
     fitting = true
-    map?.invalidateSize({ pan: !!props.trail })
-    if ((props.trail || props.albumLines) && map && prevSize && !prevSize.equals(map.getSize())) fit()
+    map.invalidateSize({ pan: !!props.trail || props.limitPins })
     fitting = false
+    if (!prevSize.equals(map.getSize())) {
+      if (props.trail || props.albumLines || fittedRadius) fit()
+      if (props.limitPins) draw()
+    }
     positionBubble()
   })
   observer.observe(root.value!)
   draw()
 })
 watch(
-  [located, () => props.frame, () => props.origin, () => props.tripPath, () => props.albumLines],
-  ([, frame], [, old]) => {
-    if (frame == null || frame !== old) {
-      showPin.value = !props.moving
+  [
+    located,
+    () => props.frame,
+    () => props.radiusMeters,
+    () => props.origin,
+    () => props.tripPath,
+    () => props.albumLines,
+  ],
+  ([, frame, radius, origin], [, oldFrame, oldRadius, oldOrigin]) => {
+    const recentered = radius && (origin?.[0] !== oldOrigin?.[0] || origin?.[1] !== oldOrigin?.[1])
+    if (frame == null || frame !== oldFrame || radius !== oldRadius || recentered) {
+      // Keep a manually zoomed viewport clear until the user selects or scrolls to a post.
+      showPin.value = !radius && !props.moving && !(props.limitPins && props.zoom != null)
       fit()
     }
     draw()
@@ -395,19 +500,20 @@ watch(
   },
 )
 watch(
-  () => props.active,
-  (id) => {
+  [() => props.active, () => props.frame, () => props.radiusMeters],
+  ([id, frame, radius], [oldId, oldFrame, oldRadius]) => {
+    // The first result of a viewport refresh must not pull the camera off the user's center.
+    if (id === oldId || (props.limitPins && (frame !== oldFrame || radius !== oldRadius))) return
     if (!props.moving || props.followActive) showPin.value = true
-    draw()
     const target = located.value.find((p) => p.id === id)
-    if (!target || !map) return
-    if (props.frame == null) {
+    if (!target || !map) return draw()
+    if (frame == null) {
       map.panInside(coords(target), { paddingTopLeft: [42, 50], paddingBottomRight: [72, 68] })
     } else if (props.followActive && !props.moving) {
       // Following a result must not start a new area search or move a pending one.
       fitting = true
       try {
-        map.panInside(coords(target), {
+        map.panInside(onScreen(coords(target)), {
           paddingTopLeft: [72, 70],
           paddingBottomRight: [72, 28],
           animate: false,
@@ -416,6 +522,7 @@ watch(
         fitting = false
       }
     }
+    draw()
   },
 )
 onBeforeUnmount(() => {
@@ -491,6 +598,9 @@ onBeforeUnmount(() => {
   </div>
 </template>
 <style scoped>
+:deep(.nearby-origin) {
+  filter: drop-shadow(0 1px 3px #1461bf60);
+}
 :deep(.trip-end) {
   display: grid;
   place-items: center;
@@ -759,6 +869,10 @@ onBeforeUnmount(() => {
   transition:
     transform 0.18s ease-out,
     box-shadow 0.18s ease-out;
+}
+:deep(.pin-face:is(.note, .review):not(:has(img))) {
+  font-size: 14px;
+  letter-spacing: 0.02em;
 }
 :deep(.pin-face img) {
   width: 100%;

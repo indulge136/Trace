@@ -77,6 +77,9 @@ class Merge(Input):
     target_id: str
 
 
+DiscoverySort = Literal["hot", "latest", "unanswered", "distance", "pending"]
+
+
 class Discovery(Input):
     node_id: str | None = None
     bounds: Bounds | None = None
@@ -84,7 +87,7 @@ class Discovery(Input):
     radius_m: int | None = Field(None, ge=1, le=250000)
     topic_ids: list[str] = Field(default_factory=list, max_length=20)
     kind: Literal["city", "area", "place", "review", "note", "all"] | None = None
-    sort: Literal["hot", "latest", "unanswered", "distance", "pending"] = "hot"
+    sort: DiscoverySort = "hot"
     q: str = Field("", max_length=200)
     cursor: str | None = None
     limit: int = Field(20, ge=1, le=100)
@@ -95,6 +98,16 @@ class Discovery(Input):
             raise ValueError("地图视野与半径筛选请任选一种")
         if (self.radius_m is not None or self.sort == "distance") and not self.center:
             raise ValueError("按距离查找需要中心点")
+        return self
+
+
+class DiscoveryFeed(Discovery):
+    sort: Literal[DiscoverySort, "nearby"] = "hot"
+
+    @model_validator(mode="after")
+    def validate_nearby(self):
+        if self.sort == "nearby" and (self.center is None or self.radius_m is None):
+            raise ValueError("查看附近需要中心点和搜索半径")
         return self
 
 

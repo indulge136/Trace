@@ -103,7 +103,7 @@ test('桌面发单、手机现场交付、验收与积分到账', async (t) => {
   await b.goto('/home/discover')
   await b.locator('.modes').waitFor()
   assert.deepEqual(await b.locator('.mobile-switch a').allTextContents(), ['发现', '亲友'])
-  assert.deepEqual(await b.locator('.modes button').allTextContents(), ['热门', '最新', '探店'])
+  assert.deepEqual(await b.locator('.modes button').allTextContents(), ['热门', '附近', '最新', '探店'])
   await b.locator('.modes').getByText('探店').click()
   await b.getByText('带娃早餐店入口探访').first().waitFor()
   for (const width of [360, 375, 390, 899, 900]) {

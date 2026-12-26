@@ -18,7 +18,7 @@ const time = computed(() =>
 )
 const distance = computed(() => {
   const d = props.record.distance_m
-  return d == null ? '' : d < 1000 ? d + ' m' : (d / 1000).toFixed(1) + ' km'
+  return d == null ? '' : d < 1000 ? d + ' 米' : (d / 1000).toFixed(1) + ' 公里'
 })
 </script>
 <template>
@@ -173,6 +173,8 @@ time {
 }
 .location small {
   margin-left: 3px;
+  color: var(--brand);
+  white-space: nowrap;
 }
 time {
   margin-right: auto;

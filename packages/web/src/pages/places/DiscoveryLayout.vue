@@ -16,14 +16,13 @@ import {
 import { useApp } from '@/store'
 
 const props = defineProps<{
-  mode: 'hot' | 'latest' | 'visits' | 'posted' | 'taken'
+  mode: 'hot' | 'nearby' | 'latest' | 'visits' | 'posted' | 'taken'
   placeId?: string
   positionLabel: string
   hasFilters: boolean
   pending: boolean
   busy: boolean
   locating: boolean
-  nearby?: boolean
   hideLocation?: boolean
   personal?: boolean
 }>()
@@ -39,7 +38,8 @@ const expanded = defineModel<boolean>('expanded', { required: true })
 const app = useApp()
 const router = useRouter()
 const tabs = computed(() => [
-  { id: 'hot', icon: props.nearby ? LocateFixed : Flame, label: props.nearby ? '距离最近' : '热门' },
+  { id: 'hot', icon: Flame, label: '热门' },
+  { id: 'nearby', icon: LocateFixed, label: '附近' },
   { id: 'latest', icon: Clock3, label: '最新' },
   ...(app.config.visits_enabled || props.mode === 'visits'
     ? [{ id: 'visits', icon: Store, label: '探店' }]
@@ -51,7 +51,10 @@ function switchMode(id: string) {
   expanded.value = false
   if (id === 'visits') router.push({ path: '/visits', query: { place_id: props.placeId || undefined } })
   else if (props.mode === 'visits')
-    router.replace({ path: '/home/discover', query: { sort: id, node_id: props.placeId || undefined } })
+    router.replace({
+      path: '/home/discover',
+      query: { sort: id, node_id: id === 'nearby' ? undefined : props.placeId || undefined },
+    })
   else emit('sort', id)
 }
 let startY = 0
@@ -73,7 +76,7 @@ function finishSwipe(e: TouchEvent) {
             <Search :size="19" /><span>搜索地点、足迹、问答…</span>
           </RouterLink>
         </slot>
-        <button class="choose-area" @click="emit('pick')">
+        <button class="choose-area" :title="positionLabel" @click="emit('pick')">
           <MapPin :size="17" /><span>{{ positionLabel }}</span
           ><ChevronDown :size="14" />
         </button>
@@ -151,6 +154,7 @@ function finishSwipe(e: TouchEvent) {
 .discover-controls {
   position: relative;
   z-index: 2;
+  container-type: inline-size;
   grid-column: 1;
   grid-row: 1;
   padding: 22px 20px 0;
@@ -228,7 +232,7 @@ function finishSwipe(e: TouchEvent) {
   gap: 6px;
 }
 .modes {
-  gap: 5px;
+  gap: 3px;
 }
 .modes button {
   font-size: 14px;
@@ -237,7 +241,7 @@ function finishSwipe(e: TouchEvent) {
   align-items: center;
   gap: 5px;
   min-height: 36px;
-  padding: 0 12px;
+  padding: 0 10px;
   border-radius: 22px;
   white-space: nowrap;
   transition:
@@ -258,6 +262,7 @@ function finishSwipe(e: TouchEvent) {
   stroke-width: 2.4;
 }
 .filter {
+  white-space: nowrap;
   font-size: 13px;
   color: var(--muted);
   gap: 6px;
@@ -369,7 +374,7 @@ function finishSwipe(e: TouchEvent) {
   }
   .modes button {
     min-height: 34px;
-    padding-inline: 11px;
+    padding-inline: 8px;
   }
   .map-panel {
     grid-row: 2;
@@ -485,12 +490,23 @@ function finishSwipe(e: TouchEvent) {
     gap: 5px;
   }
 }
-@media (max-width: 349px) {
+@container (max-width: 342px) {
+  .modes button {
+    padding-inline: 8px;
+  }
+  .modes button:not(.current) svg {
+    display: none;
+  }
+}
+@container (max-width: 282px) {
+  .modes button {
+    padding-inline: 7px;
+  }
   .modes button svg {
     display: none;
   }
-  .modes button {
-    padding-inline: 10px;
+  .filter {
+    gap: 3px;
   }
 }
 @media (max-width: 899px) and (max-height: 520px) {

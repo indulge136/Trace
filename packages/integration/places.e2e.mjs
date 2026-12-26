@@ -183,7 +183,7 @@ test('发现按帖子展示和排序，支持地图预览、整卡跳转、互�
   const discover = '/home/discover?node_id=' + city.id
   await mobile.goto(discover)
   const cards = mobile.locator('.discover .record-card')
-  const cat = cards.filter({ hasText: note.body })
+  const cat = mobile.locator('[data-spot="' + note.id + '"]')
   await cat.waitFor()
   assert.equal(await cards.count(), 2)
   assert.equal(await cards.first().locator('.summary').textContent(), review.body)
@@ -275,5 +275,48 @@ test('发现按帖子展示和排序，支持地图预览、整卡跳转、互�
     return list.scrollHeight - list.clientHeight - list.scrollTop <= 1
   })
   await selected(older[2])
+
+  // User zoom scopes the hot feed to the visible box. Regular panning still uses the explicit search above.
+  await click(mobile, '热门')
+  await mobile.locator('.spot-list[aria-busy="false"] .record-card').first().waitFor()
+  const zoomRequest = mobile.waitForRequest(
+    (r) => r.url().endsWith('/discovery/feed') && !!r.postDataJSON()?.bounds,
+  )
+  await mobile.locator('button[title="放大"]').click()
+  const viewport = (await zoomRequest).postDataJSON()
+  assert.equal(viewport.sort, 'hot')
+  assert.equal(viewport.node_id, city.id)
+  assert.ok(viewport.bounds.west < viewport.bounds.east && viewport.bounds.south < viewport.bounds.north)
+  await click(mobile, '返回原范围')
+  await cat.waitFor()
+
+  await mobile.context().grantPermissions(['geolocation'])
+  await mobile.context().setGeolocation({ latitude: garden.lat, longitude: garden.lon, accuracy: 10 })
+  const local = mobile.waitForRequest(
+    (r) => r.url().endsWith('/discovery/feed') && r.postDataJSON()?.sort === 'nearby',
+  )
+  await click(mobile, '附近')
+  const params = (await local).postDataJSON()
+  assert.equal(params.radius_m, 500)
+  assert.equal(params.kind, 'note')
+  assert.ok(!params.node_id && !params.bounds)
+  assert.deepEqual(params.center, { lat: garden.lat, lon: garden.lon })
+  await mobile.locator('.nearby-radius').waitFor()
+  await cat.waitFor()
+  const far = mobile.locator('[data-spot="' + neighbor.id + '"]')
+  assert.equal(await far.count(), 0)
+  await click(mobile, '1 公里')
+  await far.waitFor()
+  assert.equal(await mobile.locator('[data-spot="' + review.id + '"]').count(), 0)
+  await far.locator('.summary').click()
+  await mobile.waitForURL('**/records/' + neighbor.id)
+  await click(mobile, '返回')
+  await far.waitFor()
+  assert.equal(await mobile.getByRole('button', { name: '1 公里' }).getAttribute('aria-pressed'), 'true')
+  await click(mobile, '500 米')
+  await cat.waitFor()
+  await far.waitFor({ state: 'detached' })
+  await click(mobile, '最新')
+  await mobile.locator('.nearby-radius').waitFor({ state: 'detached' })
   assert.deepEqual(errors, [])
 })

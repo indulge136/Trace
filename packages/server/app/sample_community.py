@@ -51,6 +51,70 @@ PROFILES = [
 ]
 
 
+class NearbyEntry(NamedTuple):
+    author: str
+    place: str
+    lat: float
+    lon: float
+    minutes_ago: int
+    topic: str
+    text: str
+    image: int | None = None
+
+
+# Ten corners within 500 m of 兰陵路邮电巷 and two farther out.
+NEARBY_ENTRIES = [
+    NearbyEntry(
+        "example_yuan", "北苑宿舍门廊", 30.58755, 114.29136, 3, "猫",
+        "宿舍楼下这只小流浪猫，三个寝室给它起了三个名字。刚试了一下，全都答应了。", 5,
+    ),
+    NearbyEntry(
+        "example_mo", "小操场东看台", 30.58680, 114.29264, 7, "音乐",
+        "操场东边看台在凑人合唱！吉他带来了，还差一个敢唱第一句的。", 149,
+    ),
+    NearbyEntry(
+        "example_zhou", "邮电巷修车摊", 30.58638, 114.29142, 16, "骑行",
+        "试了一下新车铃，隔壁笼子里的八哥也跟着叮了一声。",
+    ),
+    NearbyEntry(
+        "example_mian", "青石里小花坛", 30.58810, 114.29330, 43, "赏花",
+        "蹲下来就是花海，站起来就一平米。", 104,
+    ),
+    NearbyEntry(
+        "example_song", "转角阅览室", 30.58540, 114.29330, 61, "读书",
+        "书里夹了张纸条：看完这页就去睡觉。往后翻了一页又有一张：怎么还不睡？", 120,
+    ),
+    NearbyEntry(
+        "example_cheng", "同安里晒场", 30.58740, 114.28859, 88, "散步",
+        "一排被子中间晾了一只毛绒虾，两个钳子一边一个夹子。",
+    ),
+    NearbyEntry(
+        "example_mian", "青年巷杂货铺", 30.59034, 114.29110, 147, "遛狗",
+        "摸完狗想走，听见老板对它说：你倒是留个人买东西啊。", 13,
+    ),
+    NearbyEntry(
+        "example_zhou", "铜铃巷石凳", 30.58427, 114.28900, 207, "散步",
+        "两个小朋友在这儿交换石头，还找了对方两片叶子。",
+    ),
+    NearbyEntry(
+        "example_cheng", "梧桐小院烘焙教室", 30.58886, 114.29610, 266, "烘焙",
+        "全班一起拍完照，没人认得自己做的那个了。", 54,
+    ),
+    NearbyEntry(
+        "example_yuan", "红砖墙拐角", 30.58323, 114.29382, 384, "街拍",
+        "路过三次才看明白，墙上那扇窗是画上去的。",
+    ),
+    NearbyEntry(
+        "example_song", "车站路社区棋桌", 30.59190, 114.28750, 461, "桌游",
+        "棋桌边立了块牌子，正面写着观棋不语，背面写着你来你下。",
+    ),
+    NearbyEntry(
+        "example_mo", "兰亭街公交站", 30.58130, 114.29800, 593, "音乐",
+        "等车听见有人吹口琴，旁边阿姨给他点了首歌。公交车一到，俩人一起上去了。",
+    ),
+]
+
+
 class Entry(NamedTuple):
     at: str
     place: str

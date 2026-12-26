@@ -2583,6 +2583,37 @@ export interface components {
              */
             limit: number;
         };
+        /** DiscoveryFeed */
+        DiscoveryFeed: {
+            /** Node Id */
+            node_id?: string | null;
+            bounds?: components["schemas"]["Bounds"] | null;
+            center?: components["schemas"]["Point"] | null;
+            /** Radius M */
+            radius_m?: number | null;
+            /** Topic Ids */
+            topic_ids?: string[];
+            /** Kind */
+            kind?: ("city" | "area" | "place" | "review" | "note" | "all") | null;
+            /**
+             * Sort
+             * @default hot
+             * @enum {string}
+             */
+            sort: "hot" | "latest" | "unanswered" | "distance" | "pending" | "nearby";
+            /**
+             * Q
+             * @default
+             */
+            q: string;
+            /** Cursor */
+            cursor?: string | null;
+            /**
+             * Limit
+             * @default 20
+             */
+            limit: number;
+        };
         /** DraftInput */
         DraftInput: {
             /** Source Record Id */
@@ -6230,7 +6261,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["Discovery"];
+                "application/json": components["schemas"]["DiscoveryFeed"];
             };
         };
         responses: {
