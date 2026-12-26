@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Images, MapPin } from 'lucide-vue-next'
+import { AudioLines, Images, MapPin } from 'lucide-vue-next'
 import type { Engagement, FeedRecord } from '@/types'
 import { mediaUrl } from '@/api/client'
 import PostKind from '@/components/PostKind.vue'
@@ -24,13 +24,23 @@ function update(record: FeedRecord, state: Omit<Engagement, 'comment_count'>) {
             loading="lazy"
             :alt="record.body ? '' : '查看足迹照片'"
           />
-          <p v-else>{{ record.body }}</p>
+          <p v-else>
+            <span v-if="record.voice_ms" class="audio"
+              ><AudioLines :size="18" />语音 · {{ Math.ceil(record.voice_ms / 1000) }} 秒</span
+            >
+            {{ record.body || (record.voice_ms ? '' : record.place?.name || '到此一游') }}
+          </p>
           <PostKind :kind="record.kind" />
           <span v-if="record.media_ids.length > 1" class="photos"
             ><Images :size="14" />{{ record.media_ids.length }}</span
           >
         </div>
-        <p v-if="record.media_ids.length && record.body" class="caption">{{ record.body }}</p>
+        <p v-if="record.media_ids.length && (record.body || record.voice_ms)" class="caption">
+          <span v-if="record.voice_ms" class="audio"
+            ><AudioLines :size="18" />语音 · {{ Math.ceil(record.voice_ms / 1000) }} 秒</span
+          >
+          {{ record.body }}
+        </p>
       </RouterLink>
       <div class="meta">
         <RouterLink v-if="record.place" class="at" :to="'/places/' + record.place.id"
@@ -143,6 +153,14 @@ function update(record: FeedRecord, state: Omit<Engagement, 'comment_count'>) {
 }
 .entry .caption {
   margin: 9px 11px 0;
+}
+.audio {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--brand);
 }
 .meta,
 .at {

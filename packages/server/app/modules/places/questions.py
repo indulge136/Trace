@@ -207,6 +207,7 @@ def search_questions(
                 Record.status == "active",
                 Record.author_id == viewer.id,
                 Record.visibility == "public",
+                Record.share_active,
                 Record.display_location_id.is_not(None),
                 Record.occurred_at >= now() - timedelta(days=30),
             )

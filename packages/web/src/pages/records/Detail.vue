@@ -1,9 +1,23 @@
 <script setup lang="ts">
 import { computed, ref, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { MapPin, PenLine, Trash2, CalendarDays, Footprints, ChevronLeft, NotebookPen } from 'lucide-vue-next'
+import {
+  MapPin,
+  PenLine,
+  Trash2,
+  CalendarDays,
+  Footprints,
+  ChevronLeft,
+  NotebookPen,
+  Clock3,
+  PanelsTopLeft,
+} from 'lucide-vue-next'
 import type { FeedRecord } from '@/types'
-import { api, mediaUrl, post } from '@/api/client'
+import { api, mediaUrl } from '@/api/client'
+import { localInput } from '@/time'
+import { markRead, countdown, useMomentClock } from '../places/freshness'
+import { useExpiry } from './expiry'
+import ReactionBar from './ReactionBar.vue'
 import { useApp } from '@/store'
 import { permissions, reactions, recordTime } from './shared'
 import Avatar from '@/components/Avatar.vue'
@@ -17,6 +31,7 @@ const app = useApp(),
   route = useRoute(),
   router = useRouter()
 const path = '/records/' + route.params.id
+const clock = useMomentClock()
 const item = ref<FeedRecord>(),
   error = ref(''),
   loading = ref(false),
@@ -32,6 +47,7 @@ async function load() {
   try {
     const result = await api<FeedRecord>(path)
     if (token !== generation) return
+    if (result.visibility === 'public') markRead(app.me?.id, result.id, result.version)
     item.value = result
     if (!result.media_ids.includes(photo.value)) photo.value = ''
     error.value = ''
@@ -43,15 +59,26 @@ async function load() {
     }
   }
 }
-async function act(type: 'delete' | 'private' | 'reaction', kind?: string) {
+useExpiry(
+  () => (item.value ? [item.value] : []),
+  () => {
+    const own = mine.value
+    generation++
+    item.value = undefined
+    photo.value = ''
+    if (own) void load()
+    else error.value = '这条分享已到期'
+  },
+)
+async function act(type: 'delete' | 'private') {
   if (!item.value || loading.value) return
   if (
-    type !== 'reaction' &&
     !(await app.confirm(
       type === 'delete' ? '确定删除这条足迹及关联图片吗？' : '收回后这条记录将仅自己可见。',
     ))
   )
     return
+  if (!item.value) return
   loading.value = true
   try {
     if (type === 'delete') {
@@ -59,14 +86,11 @@ async function act(type: 'delete' | 'private' | 'reaction', kind?: string) {
       router.replace('/me/records')
       return
     }
-    if (type === 'private')
-      await api(path + '/audience', {
-        method: 'PUT',
-        headers: { 'If-Match': String(item.value.version) },
-        body: JSON.stringify({ visibility: 'private', recipient_ids: [] }),
-      })
-    else if (item.value.my_reaction === kind) await api(path + '/reaction', { method: 'DELETE' })
-    else await post(path + '/reaction', { kind }, 'PUT')
+    await api(path + '/audience', {
+      method: 'PUT',
+      headers: { 'If-Match': String(item.value.version) },
+      body: JSON.stringify({ visibility: 'private', recipient_ids: [] }),
+    })
     await load()
   } catch (e) {
     app.toast((e as Error).message, 'error')
@@ -106,6 +130,14 @@ onBeforeUnmount(() => {
           <PostKind :kind="item.kind" /><ReportButton v-if="!mine" kind="record" :id="item.id" />
         </div>
       </header>
+      <div v-if="item.expires_at" class="timed">
+        <Clock3 :size="16" />
+        <span v-if="item.expired">分享已到期 · 已转为仅自己可见</span>
+        <span v-else>限时分享 · {{ countdown(item.expires_at, clock) }}</span>
+        <button v-if="!item.expired && mine" type="button" :disabled="loading" @click="act('private')">
+          提前结束
+        </button>
+      </div>
       <div
         v-if="item.media_ids.length"
         class="gallery"
@@ -118,7 +150,20 @@ onBeforeUnmount(() => {
           <img :src="mediaUrl(mid, item.media_ids.length > 1)" alt="查看足迹照片" />
         </button>
       </div>
-      <p class="body-text">{{ item.body }}</p>
+      <audio
+        v-if="item.voice_ms"
+        class="voice-clip"
+        :src="'/api/v1' + path + '/voice?v=' + item.version"
+        :aria-label="'语音足迹 · ' + Math.ceil(item.voice_ms / 1000) + ' 秒'"
+        controls
+        preload="none"
+      />
+      <p v-if="item.body || (!item.media_ids.length && !item.voice_ms)" class="body-text">
+        {{ item.body || (!item.media_ids.length ? '在这里留了个足迹' : '') }}
+      </p>
+      <small v-if="mine && item.duration_minutes != null" class="muted"
+        >停留 {{ item.duration_minutes }} 分钟</small
+      >
       <div v-if="item.kind === 'review'" class="experience">
         <div class="row wrap">
           <b><NotebookPen :size="16" /> 地点体验</b
@@ -138,28 +183,54 @@ onBeforeUnmount(() => {
       <section v-if="mine && item.recipients?.length" class="stack">
         <h3>仅分享给</h3>
         <div class="row wrap">
-          <span v-for="r in item.recipients" :key="r.id" class="row"
+          <RouterLink
+            v-for="r in item.recipients"
+            :key="r.id"
+            class="recipient row"
+            :to="{
+              path: '/me/pair/' + r.id,
+              query: {
+                date: localInput(item.occurred_at, app.me?.timezone).slice(0, 10),
+                moment: item.id,
+              },
+            }"
             ><Avatar :user="r" :size="28" />{{ r.display_name
-            }}<b v-if="r.reaction">· {{ reactions[r.reaction] }}</b></span
-          >
+            }}<b v-if="r.reaction">· {{ reactions[r.reaction] }}</b
+            ><PanelsTopLeft :size="15" aria-label="两人回看"
+          /></RouterLink>
         </div>
       </section>
-      <div v-if="!mine && item.visibility === 'selected'" class="row wrap">
-        <button
-          v-for="(name, key) in reactions"
-          :key="key"
-          class="chip"
-          :class="{ active: item.my_reaction === key }"
-          :aria-pressed="item.my_reaction === key"
-          @click="act('reaction', String(key))"
-        >
-          {{ item.my_reaction === key ? '已回应 · ' : '' }}{{ name }}
-        </button>
+      <div v-if="!mine && item.visibility === 'selected'" class="reply-block">
+        <div class="between">
+          <h3>回应一下</h3>
+          <RouterLink
+            class="replay"
+            :to="{
+              path: '/me/pair/' + item.author.id,
+              query: {
+                date: localInput(item.occurred_at, app.me?.timezone).slice(0, 10),
+                moment: item.id,
+              },
+            }"
+            ><PanelsTopLeft :size="16" />两人回看</RouterLink
+          >
+        </div>
+        <ReactionBar
+          :id="item.id"
+          :value="item.my_reaction"
+          @change="item.my_reaction = $event"
+          @unavailable="load"
+        />
       </div>
       <footer v-if="mine" class="row wrap controls">
         <RouterLink class="btn sm" :to="'/record?edit=' + item.id"
           ><PenLine :size="15" />编辑与分享</RouterLink
-        ><button class="btn sm" v-if="item.visibility !== 'private'" @click="act('private')">收回</button
+        ><button
+          class="btn sm"
+          v-if="item.visibility !== 'private' && !item.expires_at"
+          @click="act('private')"
+        >
+          收回</button
         ><RouterLink class="btn sm" :to="'/day/' + item.author.id + '?date=' + item.occurred_at.slice(0, 10)"
           ><CalendarDays :size="15" />查看这一天</RouterLink
         ><button type="button" class="icon-btn" aria-label="删除足迹" @click="act('delete')">
@@ -170,7 +241,7 @@ onBeforeUnmount(() => {
     <Comments
       v-if="item"
       ref="comments"
-      :key="item.id"
+      :key="item.id + ':' + item.visibility"
       :record="item"
       @count="item.comment_count = $event"
       @unavailable="load"
@@ -183,6 +254,48 @@ onBeforeUnmount(() => {
 <style scoped>
 .entry {
   max-width: 740px;
+}
+.voice-clip {
+  width: min(100%, 390px);
+  min-width: 0;
+  height: 48px;
+}
+.reply-block {
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+}
+.timed,
+.recipient,
+.replay {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--brand-strong);
+  font-size: 13px;
+  min-height: 44px;
+}
+.recipient,
+.timed {
+  background: var(--soft);
+  padding: 6px 11px;
+  border-radius: 15px;
+}
+.timed:has(button) {
+  padding-block: 0;
+}
+.timed button {
+  margin-left: auto;
+  min-height: 44px;
+  font-weight: 700;
+}
+.replay {
+  font-weight: 650;
+}
+.recipient:hover,
+.replay:hover,
+.timed button:hover {
+  color: var(--brand);
+  text-decoration: underline;
 }
 .entry small {
   display: block;

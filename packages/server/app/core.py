@@ -20,12 +20,14 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Index,
+    LargeBinary,
     UniqueConstraint,
     create_engine,
     event,
     or_,
     select,
 )
+from sqlalchemy.ext.hybrid import hybrid_property
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
 
 DATA_DIR = Path(os.getenv("TRACE_DATA_DIR", "data")).resolve()
@@ -156,10 +158,30 @@ class Record(Entity, Base):
     location_id: Mapped[str | None] = mapped_column(ForeignKey("places.id"))
     display_location_id: Mapped[str | None] = mapped_column(ForeignKey("places.id"))
     visibility: Mapped[str] = mapped_column(default="private")
+    share_duration: Mapped[str | None]
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    shared_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    duration_minutes: Mapped[int | None]
+    voice: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)
+    voice_ms: Mapped[int | None]
     media_ids: Mapped[list] = mapped_column(JSON, default=list)
     topics: Mapped[list] = mapped_column(JSON, default=list)
     experience: Mapped[dict] = mapped_column(JSON, default=dict)
     status: Mapped[str] = mapped_column(default="active")
+
+    @hybrid_property
+    def share_active(self):
+        """Gate both direct reads and bulk queries without relying on a cleanup worker."""
+        return self.expires_at is None or utc(self.expires_at) > now()
+
+    @share_active.inplace.expression
+    @classmethod
+    def _active_clause(cls):
+        return or_(cls.expires_at.is_(None), cls.expires_at > now())
+
+    @property
+    def current_visibility(self):
+        return self.visibility if self.share_active else "private"
 
 
 class MediaAsset(Entity, Base):

@@ -59,7 +59,7 @@ def source_for(db: Session, post: MatePost, viewer: User | None) -> dict | None:
     from app.modules.records import record_dict
 
     record = db.get(Record, post.source_record_id)
-    if not record or record.status != "active" or record.visibility != "public":
+    if not record or record.status != "active" or record.current_visibility != "public":
         return None
     if record.display_location_id != post.node_id:
         return None
@@ -152,6 +152,7 @@ def recent_topics(db: Session, viewer: User | None, now: datetime) -> set[str]:
             Record.author_id == viewer.id,
             Record.status == "active",
             Record.visibility == "public",
+            Record.share_active,
             Record.occurred_at >= now - timedelta(days=90),
             Record.occurred_at <= now,
         )

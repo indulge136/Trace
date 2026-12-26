@@ -1,20 +1,24 @@
 <script setup lang="ts">
 import { ref, onMounted, computed, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { api } from '@/api/client'
 import { useAtlas, type Entry, type Member } from './state'
 import type { User, Page } from '@/types'
 const a = useAtlas()
 const friends = ref<User[]>([]),
   archive = ref<Entry[]>([]),
-  friend = ref(''),
+  friend = ref(String(useRoute().query.invite || '')),
   q = ref('')
 const available = computed(() => friends.value.filter((f) => !a.members.some((m) => m.partner.id === f.id)))
+const canInvite = computed(() => available.value.some((f) => f.id === friend.value))
 let seq = 0
 async function search() {
   const key = ++seq
   try {
     const r = await api<Page<User>>('/friends?limit=100&q=' + encodeURIComponent(q.value))
-    if (key === seq) friends.value = r.items
+    if (key !== seq) return
+    friends.value = r.items
+    if (!canInvite.value) friend.value = ''
   } catch (e) {
     a.error = (e as Error).message
   }
@@ -97,12 +101,14 @@ async function erase(e: Entry) {
       </div>
       <input v-model="q" type="search" placeholder="查找好友昵称或用户号" />
       <select v-model="friend" required aria-label="选择好友">
-        <option value="">{{ available.length ? '选择一位好友' : '暂无可邀请的好友' }}</option>
+        <option value="">
+          {{ available.length ? '选择一位好友' : '暂无可邀请的好友' }}
+        </option>
         <option v-for="f in available" :key="f.id" :value="f.id">
           {{ f.display_name }} · @{{ f.handle }}
         </option>
       </select>
-      <button class="btn primary" :disabled="!friend || a.busy">发送邀请</button>
+      <button class="btn primary" :disabled="!canInvite || a.busy">发送邀请</button>
     </form>
     <div v-if="archive.length" class="card stack">
       <h3>已解除地图册 · 我的投稿</h3>

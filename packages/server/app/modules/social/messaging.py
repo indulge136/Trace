@@ -89,10 +89,10 @@ def notification_path(db, actor, item):
         if not can_read(db, row, actor):
             return None
         if kind == "record_comment":
-            if not comment or comment.status != "active" or comment.visibility != row.visibility:
+            if not comment or comment.status != "active" or comment.visibility != row.current_visibility:
                 return None
             return f"/records/{row.id}#comments"
-        if kind == "record_like" and not can_read(db, row, db.get(User, item.actor_id)):
+        if kind in ("reaction", "record_like") and not can_read(db, row, db.get(User, item.actor_id)):
             return None
         return f"/records/{row.id}"
     if kind in ("answer", "question"):

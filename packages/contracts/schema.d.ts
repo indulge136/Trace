@@ -1774,6 +1774,23 @@ export interface paths {
         patch: operations["edit_api_v1_records__id__patch"];
         trace?: never;
     };
+    "/api/v1/records/{id}/voice": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Record Voice */
+        get: operations["record_voice_api_v1_records__id__voice_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/records/{id}/audience": {
         parameters: {
             query?: never;
@@ -1846,6 +1863,23 @@ export interface paths {
         patch: operations["modify_draft_api_v1_record_drafts__id__patch"];
         trace?: never;
     };
+    "/api/v1/record-drafts/{id}/voice": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Draft Voice */
+        get: operations["draft_voice_api_v1_record_drafts__id__voice_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/record-drafts/{id}/publish": {
         parameters: {
             query?: never;
@@ -1857,6 +1891,23 @@ export interface paths {
         put?: never;
         /** Publish Draft */
         post: operations["publish_draft_api_v1_record_drafts__id__publish_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/life": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Journal */
+        get: operations["journal_api_v1_me_life_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1893,6 +1944,23 @@ export interface paths {
         put?: never;
         /** Add Comment */
         post: operations["add_comment_api_v1_records__id__comments_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/records/{id}/comments/{comment_id}/voice": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Voice Reply */
+        get: operations["voice_reply_api_v1_records__id__comments__comment_id__voice_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2189,6 +2257,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/pair-days/{uid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Pair Day */
+        get: operations["pair_day_api_v1_pair_days__uid__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/atlases/{aid}/moments/{rid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Remember */
+        put: operations["remember_api_v1_atlases__aid__moments__rid__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/atlases": {
         parameters: {
             query?: never;
@@ -2458,6 +2560,13 @@ export interface components {
             places: components["schemas"]["AtlasPlace"][];
             /** Trips */
             trips: components["schemas"]["AtlasBook"][];
+            /** Moments */
+            moments?: components["schemas"]["SharedMoment"][];
+            /** Crossings */
+            crossings?: [
+                components["schemas"]["SharedMoment"],
+                components["schemas"]["SharedMoment"]
+            ][];
         };
         /** AtlasPlace */
         AtlasPlace: {
@@ -2556,6 +2665,8 @@ export interface components {
              * @enum {string}
              */
             visibility: "private" | "selected" | "public";
+            /** Share Duration */
+            share_duration?: ("30m" | "2h" | "tonight" | "24h") | null;
             /** Display Location Id */
             display_location_id?: string | null;
             /** Recipient Ids */
@@ -2611,8 +2722,15 @@ export interface components {
         };
         /** CommentInput */
         CommentInput: {
-            /** Body */
+            /**
+             * Body
+             * @default
+             */
             body: string;
+            /** Media Ids */
+            media_ids?: string[];
+            /** Voice Pcm */
+            voice_pcm?: string | null;
         };
         /** Contribution */
         Contribution: {
@@ -2789,6 +2907,8 @@ export interface components {
              * @enum {string}
              */
             visibility: "private" | "selected" | "public";
+            /** Share Duration */
+            share_duration?: ("30m" | "2h" | "tonight" | "24h") | null;
             /** Display Location Id */
             display_location_id?: string | null;
             /** Recipient Ids */
@@ -2806,6 +2926,8 @@ export interface components {
              * @default
              */
             body: string;
+            /** Voice Pcm */
+            voice_pcm?: string | null;
             /** Media Ids */
             media_ids?: string[];
             /**
@@ -2829,6 +2951,13 @@ export interface components {
             /** User Id */
             user_id: string;
         };
+        /** JournalPage */
+        JournalPage: {
+            /** Items */
+            items: components["schemas"]["LifeEntry"][];
+            /** After */
+            after: string | null;
+        };
         /** Leg */
         Leg: {
             start: components["schemas"]["Point"];
@@ -2839,6 +2968,51 @@ export interface components {
              * @enum {string}
              */
             mode: "walking" | "bicycling" | "driving";
+        };
+        /** LifeEntry */
+        LifeEntry: {
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "note" | "review";
+            /**
+             * Occurred At
+             * Format: date-time
+             */
+            occurred_at: string;
+            /** Body */
+            body: string;
+            /** Media Ids */
+            media_ids: string[];
+            /** Topics */
+            topics: string[];
+            place: components["schemas"]["LifeLocation"] | null;
+            /** Duration Minutes */
+            duration_minutes: number | null;
+            /** Voice Ms */
+            voice_ms: number | null;
+            /** Shared With */
+            shared_with: {
+                [key: string]: string;
+            };
+        };
+        /** LifeLocation */
+        LifeLocation: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** City */
+            city: string | null;
+            /** Area */
+            area: string | null;
+            /** Lat */
+            lat: number | null;
+            /** Lon */
+            lon: number | null;
         };
         /** MateSearch */
         MateSearch: {
@@ -3060,6 +3234,25 @@ export interface components {
             ids: string[];
             /** Versions */
             versions: number[];
+        };
+        /** PairDay */
+        PairDay: {
+            partner: components["schemas"]["Person"];
+            /** Atlas Id */
+            atlas_id: string | null;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Previous */
+            previous: string | null;
+            /** Following */
+            following: string | null;
+            /** Moments */
+            moments: components["schemas"]["SharedMoment"][];
+            /** Segments */
+            segments: string[][];
         };
         /** ParseIntent */
         ParseIntent: {
@@ -3301,7 +3494,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "seen" | "like" | "laugh";
+            kind: "seen" | "like" | "laugh" | "pat" | "sticker" | "together";
         };
         /** ReadItems */
         ReadItems: {
@@ -3448,6 +3641,10 @@ export interface components {
             media_id: string | null;
             /** Body */
             body: string;
+            /** Reactions */
+            reactions?: string[];
+            /** Expires At */
+            expires_at?: string | null;
         };
         /** RouteSearch */
         RouteSearch: {
@@ -3484,6 +3681,36 @@ export interface components {
             /** Body */
             body: string;
         };
+        /** SharedMoment */
+        SharedMoment: {
+            /** Id */
+            id: string;
+            /** Author Id */
+            author_id: string;
+            /**
+             * Occurred At
+             * Format: date-time
+             */
+            occurred_at: string;
+            /** Body */
+            body: string;
+            /** Media Id */
+            media_id: string | null;
+            /** Expires At */
+            expires_at: string | null;
+            /** Reaction */
+            reaction: string | null;
+            /** Saved */
+            saved: boolean;
+            /** Place Id */
+            place_id: string | null;
+            /** Name */
+            name: string | null;
+            /** Lat */
+            lat: number | null;
+            /** Lon */
+            lon: number | null;
+        };
         /** StopInput */
         StopInput: {
             /** Name */
@@ -3502,6 +3729,10 @@ export interface components {
              * Format: date-time
              */
             departed_at: string;
+            /** Duration Minutes */
+            duration_minutes?: number | null;
+            /** Media Ids */
+            media_ids?: string[];
             /** Timezone */
             timezone: string;
             /**
@@ -6504,6 +6735,7 @@ export interface operations {
                 cursor?: string | null;
                 limit?: number;
                 topic_id?: string | null;
+                record_kind?: ("note" | "review") | null;
                 has_media?: boolean;
                 since?: string | null;
                 until?: string | null;
@@ -7687,6 +7919,8 @@ export interface operations {
                 q?: string;
                 visibility?: string | null;
                 topic_ids?: string;
+                recent?: boolean;
+                kind?: ("note" | "review") | null;
                 limit?: number;
                 cursor?: string | null;
             };
@@ -7934,6 +8168,35 @@ export interface operations {
                 content: {
                     "application/json": unknown;
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    record_voice_api_v1_records__id__voice_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
@@ -8207,6 +8470,35 @@ export interface operations {
             };
         };
     };
+    draft_voice_api_v1_record_drafts__id__voice_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     publish_draft_api_v1_record_drafts__id__publish_post: {
         parameters: {
             query?: never;
@@ -8225,6 +8517,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    journal_api_v1_me_life_get: {
+        parameters: {
+            query?: {
+                after?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JournalPage"];
                 };
             };
             /** @description Validation Error */
@@ -8357,6 +8681,36 @@ export interface operations {
                 content: {
                     "application/json": unknown;
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    voice_reply_api_v1_records__id__comments__comment_id__voice_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                comment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
@@ -8933,6 +9287,75 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    pair_day_api_v1_pair_days__uid__get: {
+        parameters: {
+            query?: {
+                day?: string | null;
+            };
+            header?: never;
+            path: {
+                uid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PairDay"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remember_api_v1_atlases__aid__moments__rid__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                aid: string;
+                rid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Wish"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

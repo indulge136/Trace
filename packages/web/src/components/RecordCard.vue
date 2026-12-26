@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { MapPin, LockKeyhole, Users, Images, ArrowUpRight } from 'lucide-vue-next'
+import { MapPin, LockKeyhole, Users, Images, ArrowUpRight, Timer, AudioLines } from 'lucide-vue-next'
 import type { DiscoveryPost } from '@/types'
 import { mediaUrl } from '@/api/client'
 import Avatar from './Avatar.vue'
@@ -8,8 +8,21 @@ import RecordActions from './RecordActions.vue'
 import PostKind from './PostKind.vue'
 import { recordTime } from '@/pages/records/shared'
 import { dateTime } from '@/pages/social/common'
+import { countdown, freshLabel, useMomentClock } from '@/pages/places/freshness'
 
-const props = defineProps<{ record: DiscoveryPost; compact?: boolean; selected?: boolean }>()
+const props = withDefaults(
+  defineProps<{ record: DiscoveryPost; compact?: boolean; selected?: boolean; read?: boolean }>(),
+  { read: undefined },
+)
+const clock = useMomentClock()
+const recent = computed(() =>
+  props.record.kind === 'question' || props.record.visibility !== 'public'
+    ? ''
+    : freshLabel(props.record.published_at, clock.value),
+)
+const remaining = computed(() =>
+  props.record.kind === 'question' ? '' : countdown(props.record.expires_at, clock.value),
+)
 const target = computed(
   () => (props.record.kind === 'question' ? '/questions/' : '/records/') + props.record.id,
 )
@@ -28,10 +41,14 @@ const distance = computed(() => {
   >
     <header>
       <RouterLink :to="'/users/' + record.author.id" class="author">
-        <Avatar :user="record.author" :size="compact ? 28 : 34" />
+        <span class="portrait" :class="{ unread: read === false && recent }"
+          ><Avatar :user="record.author" :size="compact ? 28 : 34"
+        /></span>
         <b>{{ record.author.display_name }}</b>
       </RouterLink>
-      <time :title="time">{{ compact && record.kind !== 'question' ? time.slice(5, 16) : time }}</time>
+      <time :title="time" :class="{ recent: !!recent }">{{
+        recent || (compact && record.kind !== 'question' ? time.slice(5, 16) : time)
+      }}</time>
       <span v-if="record.kind !== 'question' && record.visibility !== 'public'" class="audience">
         <LockKeyhole v-if="record.visibility === 'private'" :size="13" /><Users v-else :size="13" />
         {{ record.visibility === 'private' ? '仅自己' : '亲友' }}
@@ -39,7 +56,13 @@ const distance = computed(() => {
       <PostKind :kind="record.kind" />
     </header>
     <RouterLink :to="target" class="summary">
+      <span v-if="record.kind !== 'question' && record.voice_ms" class="sound"
+        ><AudioLines :size="17" />语音 · {{ Math.ceil(record.voice_ms / 1000) }} 秒</span
+      >
       <p v-if="record.body">{{ record.body }}</p>
+      <p v-else-if="!record.media_ids.length && (record.kind === 'question' || !record.voice_ms)">
+        {{ record.place ? '到过' + record.place.name : '记下此刻' }}
+      </p>
       <div v-if="record.media_ids.length" class="thumbs" :class="{ solo: record.media_ids.length === 1 }">
         <img
           v-for="id in record.media_ids.slice(0, compact ? 1 : 3)"
@@ -51,6 +74,7 @@ const distance = computed(() => {
         <span v-if="record.media_ids.length > 1"><Images :size="13" />{{ record.media_ids.length }}</span>
       </div>
     </RouterLink>
+    <span v-if="remaining" class="countdown"><Timer :size="13" />{{ remaining }}</span>
     <div class="meta" v-if="!compact && record.kind !== 'question'">
       <span v-for="topic in record.topics.slice(0, 3)" :key="topic.name">#{{ topic.name }}</span>
       <span v-if="record.my_reaction" class="muted">已回应</span>
@@ -93,6 +117,47 @@ const distance = computed(() => {
 .record-card:hover {
   border-color: #b1d5bd;
   box-shadow: 0 6px 20px #224d3110;
+}
+.portrait {
+  position: relative;
+  flex: none;
+}
+.portrait.unread::after {
+  content: '';
+  position: absolute;
+  inset: -1px -2px auto auto;
+  border: 2px solid white;
+  width: 7px;
+  height: 7px;
+  background: var(--leaf);
+  border-radius: 50%;
+}
+time.recent {
+  color: var(--brand);
+}
+.sound {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--brand-strong);
+  background: var(--soft);
+  padding: 4px 10px;
+  border-radius: 15px;
+  margin-bottom: 4px;
+}
+.countdown {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  width: fit-content;
+  color: #904013;
+  background: #fff0dd;
+  font-size: 12px;
+  font-weight: 650;
+  border-radius: 20px;
+  padding: 2px 8px;
 }
 .record-card.selected {
   border-color: var(--leaf);
@@ -349,8 +414,16 @@ header,
   }
 }
 @media (max-width: 375px) {
-  .illustrated time {
+  .illustrated time:not(.recent) {
     display: none;
+  }
+  .illustrated time.recent {
+    max-width: 7.5em;
+    flex-shrink: 0;
+  }
+  .compact.illustrated header:has(time.recent) .author {
+    flex-shrink: 1;
+    margin-right: 0;
   }
   .author {
     margin-right: auto;

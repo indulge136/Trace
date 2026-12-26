@@ -493,11 +493,13 @@ def test_sample_data_is_optional_and_reusable(client, make_user, monkeypatch):
     with core.SessionLocal.begin() as db:
         populate(db)
         assert db.query(core.User).count() == 44
-        assert db.query(core.Place).filter_by(kind="place").count() == 156
+        assert db.query(core.Place).filter_by(kind="place", scope="public").count() == 156
+        assert db.query(core.Place).filter_by(kind="place", scope="private", owner_id=DEMO_ID).count() == 4
         public = db.query(core.Record).filter_by(visibility="public").all()
-        assert len(public) == 265
+        assert len(public) == 268
+        assert sum(r.expires_at is None for r in public) == 265
         notes = [r for r in public if r.kind == "note"]
-        assert len(notes) == 212 and sum(bool(r.media_ids) for r in notes) == 99
+        assert len(notes) == 215 and sum(bool(r.media_ids) for r in notes) == 102
         authors = {u.id for u in db.query(core.User) if u.avatar_id and u.password_hash != "!"}
         assert len(authors) == 44
         assert authors == {r.author_id for r in public}
@@ -537,6 +539,13 @@ def test_sample_data_is_optional_and_reusable(client, make_user, monkeypatch):
     assert {u for r in mine for u in r["recipient_ids"]} == friends
     assert any(r["id"] == TRAIL_ID and r["visibility"] == "private" for r in mine)
     assert member.get(API + "/records/" + TRAIL_ID).status_code == 404
+    life = client.get(API + "/me/life").json()["items"]
+    assert {r["place"]["city"] for r in life if r["place"]} == {"武汉", "长沙", "南昌"}
+    assert sum(bool(r["duration_minutes"]) for r in life) >= 25
+    moments = client.get(API + "/pair-days/" + partner["id"]).json()["moments"]
+    mine_here = {r["place_id"] for r in moments if r["author_id"] == DEMO_ID}
+    theirs = {r["place_id"] for r in moments if r["author_id"] == partner["id"]}
+    assert mine_here & theirs and {"pat", "sticker"} <= {m["reaction"] for m in moments}
     inbox = client.get(API + "/records?scope=inbox&limit=100").json()["items"]
     assert len(inbox) == 66
     originals = {entry.text for key, entries in JOURNALS.items() if key != demo["handle"] for entry in entries}
@@ -614,10 +623,12 @@ def test_campus_preview_upgrades_existing_demo_without_claiming_a_visitors_handl
     assert close[0]["place"]["id"] == matches[0]["id"] and close[0]["distance_m"] == 0
     assert close[0]["comment_count"] and close[0]["media_ids"]
     assert {"晴川教学楼", "一食堂", "星野草坪"} <= {row["place"]["name"] for row in close}
-    assert len(added.intersection(row["id"] for row in close)) == 18
+    assert len(added.intersection(row["id"] for row in close if not row["expires_at"])) == 18
     wide = create(client, "/discovery/feed", radius_m=1000, **opts)["items"]
     posts = [row for row in wide if row["id"] in added]
-    assert len(added) == len(posts) == 26
+    assert len(added) == len(posts) == 29
+    assert sorted(row["share_duration"] for row in posts if row["expires_at"]) == ["24h", "2h", "2h"]
+    assert len({row["place"]["id"] for row in posts}) == 26
     assert any(row["place"]["name"] == "大学城图书馆" and row["distance_m"] > 500 for row in posts)
     authors = {row["author"]["id"] for row in posts}
     assert len(authors) == 8 and visitor["id"] not in authors
@@ -739,6 +750,42 @@ def test_profile_upgrade_preserves_visitors_revocations_and_edits(make_user, mon
         assert db.get(core.Record, samples.SHARED_TRAIL_ID).status == "deleted"
         assert {row.id for row in db.query(core.Record)} == original | added.keys()
     assert visitor.get(API + "/me").json()["display_name"] == "林晚"
+
+
+def test_life_upgrade_preserves_revocations_and_does_not_refresh_timed_posts(monkeypatch):
+    from datetime import UTC, datetime
+
+    from app import samples
+    from app.modules.records import revoke_pair
+
+    instant = datetime(2026, 1, 5, 10, tzinfo=UTC)
+    monkeypatch.setattr(samples, "now", lambda: instant)
+    monkeypatch.setenv("TRACE_SAMPLE", "1")
+    with core.SessionLocal.begin() as db, monkeypatch.context() as legacy:
+        legacy.setattr(samples, "_seed_life", lambda *_: None)
+        legacy.setattr(samples, "_seed_campus_moments", lambda *_: None)
+        samples.populate(db)
+        partner = db.query(core.User).filter_by(handle="linwan").one()
+        revoke_pair(db, samples.DEMO_ID, partner.id)
+        entry = db.query(core.Record).filter_by(author_id=samples.DEMO_ID, body=samples.TRAILS[2][0].text).one()
+        entry.version += 1
+        changed = entry.id
+        before = {r.id for r in db.query(core.Record)}
+    with core.SessionLocal.begin() as db:
+        samples.populate(db)
+        assert db.get(core.Record, changed).duration_minutes is None
+        new = [r for r in db.query(core.Record) if r.id not in before]
+        assert all(r.visibility != "selected" for r in new)
+        assert {core.utc(r.occurred_at).year for r in new if r.visibility == "private"} == {2024, 2025}
+        deadlines = {r.id: r.expires_at for r in new if r.expires_at}
+        assert len(deadlines) == 3
+        db.get(core.Record, samples.LIFE_ID).status = "deleted"
+    instant += timedelta(days=10)
+    with core.SessionLocal.begin() as db:
+        samples.populate(db)
+        assert db.get(core.Record, samples.LIFE_ID).status == "deleted"
+        assert len(before) + len(new) == db.query(core.Record).count()
+        assert {r.id: r.expires_at for r in db.query(core.Record) if r.expires_at} == deadlines
 
 
 def test_sample_import_skips_existing_installation(client, make_user, monkeypatch):

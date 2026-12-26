@@ -122,5 +122,10 @@ test('两人建立地图册、共同选点、弱网补传、选片成册并解�
   await b.getByText('下载照片 1').waitFor()
   await a.reload()
   await a.getByText('下载照片 2').waitFor()
+  // Losing the session in another tab must unmount the private map before rendering a guest page.
+  assert.ok((await a.request.post('/api/v1/auth/logout')).ok())
+  await a.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await a.waitForURL('**/login?redirect=**')
+  assert.equal(await a.locator('.atlas').count(), 0)
   assert.deepEqual(errors, [])
 })

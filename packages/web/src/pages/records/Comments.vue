@@ -1,8 +1,11 @@
 <script setup lang="ts">
 import { ref, onMounted, onBeforeUnmount, watch, nextTick } from 'vue'
 import { useRoute } from 'vue-router'
-import { Send, Trash2 } from 'lucide-vue-next'
-import { api, requestKey, ApiError } from '@/api/client'
+import { Send, Trash2, ImagePlus } from 'lucide-vue-next'
+import { api, requestKey, ApiError, mediaUrl } from '@/api/client'
+import PhotoInput from '@/components/PhotoInput.vue'
+import Modal from '@/components/Modal.vue'
+import VoiceReply from './VoiceReply.vue'
 import { useApp } from '@/store'
 import type { FeedRecord, Page, User } from '@/types'
 import Avatar from '@/components/Avatar.vue'
@@ -14,11 +17,19 @@ interface Comment {
   author: User
   created_at: string
   can_delete: boolean
+  media_ids: string[]
+  voice_ms: number | null
 }
 const props = defineProps<{ record: FeedRecord }>()
 const emit = defineEmits<{ count: [value: number]; unavailable: [] }>()
 const app = useApp(),
   route = useRoute()
+const media = ref<string[]>([])
+const voice = ref('')
+const photo = ref('')
+const attachment = ref(false)
+const uploading = ref(false)
+const recording = ref(false)
 const url = '/records/' + props.record.id + '/comments'
 const items = ref<Comment[]>([]),
   cursor = ref<string | null>(null),
@@ -30,7 +41,7 @@ const loading = ref(false),
   root = ref<HTMLElement>()
 let generation = 0,
   key = requestKey()
-watch(draft, () => (key = requestKey()))
+watch([draft, media, voice], () => (key = requestKey()))
 function onError(e: unknown) {
   if (e instanceof ApiError && e.status === 404) {
     items.value = []
@@ -48,6 +59,7 @@ async function load(more = false) {
     if (generation !== token) return
     const list = more ? [...items.value, ...result.items] : result.items
     items.value = Array.from(new Map(list.map((c) => [c.id, c])).values())
+    if (!items.value.some((item) => item.media_ids?.includes(photo.value))) photo.value = ''
     cursor.value = result.next_cursor
     emit('count', result.total)
   } catch (e) {
@@ -58,16 +70,30 @@ async function load(more = false) {
 }
 async function send() {
   const text = draft.value.trim()
-  if (!text || pending.value || !app.requireLogin()) return
+  if (
+    (!text && !media.value.length && !voice.value) ||
+    uploading.value ||
+    recording.value ||
+    pending.value ||
+    !app.requireLogin()
+  )
+    return
   pending.value = true
   failure.value = ''
   try {
     await api(url, {
       method: 'POST',
       headers: { 'Idempotency-Key': key },
-      body: JSON.stringify({ body: text }),
+      body: JSON.stringify({
+        body: text,
+        media_ids: media.value,
+        voice_pcm: voice.value || undefined,
+      }),
     })
     draft.value = ''
+    media.value = []
+    attachment.value = false
+    voice.value = ''
     await load()
   } catch (e) {
     onError(e)
@@ -88,12 +114,12 @@ async function remove(item: Comment) {
     pending.value = false
   }
 }
-function focus() {
+function focus(jump = false) {
+  input.value?.focus({ preventScroll: true })
   root.value?.scrollIntoView({
-    behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+    behavior: jump || window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
     block: 'start',
   })
-  input.value?.focus({ preventScroll: true })
 }
 defineExpose({ focus })
 watch(
@@ -119,7 +145,10 @@ onMounted(async () => {
   await load()
   if (route.hash === '#comments') {
     await nextTick()
-    focus()
+    // A full-size single photo may still be growing above a deep-linked thread.
+    const photo = root.value?.parentElement?.querySelector<HTMLImageElement>('.gallery.single img')
+    if (photo && !photo.complete) await photo.decode().catch(() => {})
+    if (route.hash === '#comments') requestAnimationFrame(() => focus(true))
   }
 })
 onBeforeUnmount(() => {
@@ -134,6 +163,22 @@ onBeforeUnmount(() => {
     </h2>
     <p v-if="record.visibility === 'selected'" class="muted small">每条评论仅足迹作者和评论者可见</p>
     <form v-if="app.me" @submit.prevent="send">
+      <div v-if="record.visibility === 'selected' && app.me.id !== record.author.id" class="reply-media">
+        <button
+          v-if="!media.length"
+          type="button"
+          class="btn sm"
+          :disabled="pending || uploading"
+          :aria-expanded="attachment"
+          @click="attachment = !attachment"
+        >
+          <ImagePlus :size="16" />{{ attachment ? '收起照片' : '回照片' }}
+        </button>
+        <VoiceReply v-model="voice" :disabled="pending" @busy="recording = $event" />
+        <fieldset v-if="attachment" :disabled="pending">
+          <PhotoInput v-model="media" :max="1" @busy="uploading = $event" />
+        </fieldset>
+      </div>
       <textarea
         ref="input"
         v-model="draft"
@@ -143,7 +188,11 @@ onBeforeUnmount(() => {
         :disabled="pending"
         @keydown.ctrl.enter.prevent="send"
       />
-      <button type="submit" class="btn primary" :disabled="pending || !draft.trim()">
+      <button
+        type="submit"
+        class="btn primary"
+        :disabled="pending || uploading || recording || (!draft.trim() && !media.length && !voice)"
+      >
         <Send :size="16" />发送
       </button>
     </form>
@@ -174,8 +223,23 @@ onBeforeUnmount(() => {
           <Trash2 :size="15" />
         </button>
       </div>
-      <p>{{ item.body }}</p>
+      <p v-if="item.body">{{ item.body }}</p>
+      <div class="media-items" v-if="item.media_ids?.length || item.voice_ms">
+        <button type="button" v-for="id in item.media_ids" :key="id" @click="photo = id">
+          <img :src="mediaUrl(id, true)" alt="查看照片回应" loading="lazy" />
+        </button>
+        <audio
+          v-if="item.voice_ms"
+          :src="'/api/v1' + url + '/' + item.id + '/voice'"
+          controls
+          preload="none"
+          :aria-label="item.author.display_name + '的语音，' + Math.ceil(item.voice_ms / 1000) + '秒'"
+        />
+      </div>
     </article>
+    <Modal :model-value="!!photo" title="回应照片" @update:model-value="photo = ''">
+      <img v-if="photo" :src="mediaUrl(photo)" alt="回应照片原图" />
+    </Modal>
     <button v-if="cursor" type="button" class="btn more" :disabled="loading || pending" @click="load(true)">
       查看更多评论
     </button>
@@ -206,8 +270,47 @@ h2 span {
 }
 form {
   display: flex;
+  flex-wrap: wrap;
   gap: 9px;
   align-items: flex-end;
+}
+.reply-media {
+  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.reply-media fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+  flex: 1 1 100%;
+}
+.reply-media .btn {
+  min-height: 44px;
+}
+.media-items {
+  width: 100%;
+  display: grid;
+  gap: 7px;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 4px 0 0 40px;
+}
+.media-items button {
+  justify-self: start;
+  cursor: zoom-in;
+}
+.media-items img {
+  width: 130px;
+  max-height: 160px;
+  object-fit: cover;
+  border-radius: 13px;
+}
+.media-items audio {
+  width: min(280px, 100%);
+  height: 40px;
 }
 form textarea {
   min-height: 44px;
@@ -220,10 +323,12 @@ form textarea {
   background: var(--bg);
 }
 form textarea:focus {
-  height: 82px;
   background: var(--surface);
 }
-form button {
+form:has(.reply-media) textarea {
+  height: 82px;
+}
+form > button {
   min-height: 46px;
   flex-shrink: 0;
 }

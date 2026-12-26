@@ -1,15 +1,27 @@
 <script setup lang="ts">
-import { ref, watch, type Component } from 'vue'
+import { onBeforeUnmount, onMounted, ref, watch, type Component } from 'vue'
 import { Bookmark, Footprints, MapPin, MessageCircleQuestion, UsersRound, X } from 'lucide-vue-next'
 import { api } from '@/api/client'
 import { useApp } from '@/store'
+import { useExpiry, hasExpired } from '../records/expiry'
+import { recordPreview } from '../records/shared'
 import Panel from './Panel.vue'
 import { dateTime, targetLabels, useAction } from './common'
 type Item = {
   kind: string
   target_id: string
   created_at: string
-  target: { title?: string; name?: string; body?: string } | null
+  target: {
+    title?: string
+    name?: string
+    body?: string
+    voice_ms?: number | null
+    place?: { name: string } | null
+    media_ids?: string[]
+    expires_at?: string | null
+    expired?: boolean
+    author?: { id: string }
+  } | null
 }
 const app = useApp()
 const tab = ref('favorites')
@@ -27,9 +39,47 @@ const links: Record<string, string> = {
   record: 'records',
 }
 const list = ref<Item[]>([])
+useExpiry(
+  () => list.value.flatMap(({ kind, target }) => (kind === 'record' && target ? [target] : [])),
+  () => {
+    for (const row of list.value) {
+      if (row.kind !== 'record' || !row.target || !hasExpired(row.target)) continue
+      if (row.target.author?.id === app.me?.id) row.target.expired = true
+      else row.target = null
+    }
+  },
+)
 const cursor = ref<string | null>(null)
 const { run, busy, error } = useAction()
 let seq = 0
+let resumeTimer = 0
+async function recheck(row: Item, round: number) {
+  const target = row.target
+  if (row.kind !== 'record' || !target?.expires_at || target.author?.id === app.me?.id || hasExpired(target))
+    return
+  const id = encodeURIComponent(row.target_id)
+  const page = await api<{ items: Item[] }>('/favorites?kind=record&target_id=' + id)
+  // A timer may already have withdrawn this target while the request was in flight.
+  if (round === resumeTimer && row.target === target) row.target = page.items[0]?.target ?? null
+}
+function resume() {
+  clearTimeout(resumeTimer)
+  if (document.hidden || tab.value !== 'favorites' || !app.me) return
+  // Switching back can dispatch both focus and visibilitychange. Keep all loaded pages in place.
+  resumeTimer = window.setTimeout(() => {
+    if (document.hidden || tab.value !== 'favorites' || !app.me) return
+    void Promise.allSettled(list.value.map((row) => recheck(row, resumeTimer)))
+  }, 80)
+}
+onMounted(() => {
+  window.addEventListener('focus', resume)
+  document.addEventListener('visibilitychange', resume)
+})
+onBeforeUnmount(() => {
+  clearTimeout(resumeTimer)
+  window.removeEventListener('focus', resume)
+  document.removeEventListener('visibilitychange', resume)
+})
 async function load(more = false) {
   const key = ++seq
   if (!app.me) return
@@ -88,7 +138,13 @@ async function remove(row: Item) {
       <div class="soc-row" v-for="row in list" :key="row.kind + row.target_id">
         <span class="kind" :class="row.kind"><component :is="icons[row.kind] || Bookmark" :size="20" /></span>
         <RouterLink v-if="row.target" :to="'/' + links[row.kind] + '/' + row.target_id" class="soc-grow">
-          <h3 class="soc-ell">{{ row.target.name || row.target.title || row.target.body || '图片记录' }}</h3>
+          <h3 class="soc-ell">
+            {{
+              row.target.name ||
+              row.target.title ||
+              recordPreview(row.target, row.target.place?.name || '足迹')
+            }}
+          </h3>
           <p class="soc-muted">{{ targetLabels[row.kind] }} · {{ dateTime(row.created_at) }}</p>
         </RouterLink>
         <span v-else class="soc-grow soc-muted">内容暂时无法查看</span>

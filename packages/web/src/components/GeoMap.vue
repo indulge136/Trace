@@ -10,6 +10,7 @@ import Avatar from './Avatar.vue'
 import PostKind from './PostKind.vue'
 import type { RouteStop, Trail } from './footprints'
 import { drawRoutes, stopIcon } from './routeLayer'
+import { Density, type WeightedPoint } from './density'
 export type Viewport = {
   center: [number, number]
   zoom: number
@@ -25,9 +26,13 @@ type Pin = {
   photo?: string
   symbol?: string
   placeId?: string
+  city?: string | null
   kind?: DiscoveryPost['kind']
   author?: User
   body?: string
+  read?: boolean
+  fresh?: boolean
+  remaining?: string
   stop?: RouteStop
 }
 type Located = Pin & { lat: number; lon: number }
@@ -36,11 +41,14 @@ const props = defineProps<{
   active?: string
   followActive?: boolean
   trail?: Trail
+  cityTrail?: Trail
   selectable?: boolean
   center?: [number, number]
   origin?: [number, number]
   radiusMeters?: number
   limitPins?: boolean
+  heat?: WeightedPoint[]
+  circle?: { center: [number, number]; radius: number }
   moving?: boolean
   zoom?: number
   instantZoom?: boolean
@@ -94,6 +102,7 @@ let picked: L.CircleMarker | undefined
 let fitting = false
 let fittedRadius = false
 let lastZoom = 0
+const appeared = new Set<string>()
 
 // Leaflet keeps the longitude of the current world copy when crossing 180°.
 function onScreen(point: L.LatLngTuple): L.LatLngTuple {
@@ -159,11 +168,21 @@ function viewChanged(reset = false) {
 function fit(allPins = false) {
   if (!map) return
   focusedArea.value = false
-  const all = [...located.value.map(coords), ...(props.tripPath ?? [])]
+  const all = [
+    ...located.value.map(coords),
+    ...(props.tripPath ?? []),
+    ...(props.albumLines?.flatMap((line) => line.points) ?? []),
+  ]
   const multiDay = props.trail && props.trail.mode !== 'today'
   fitting = true
   fittedRadius = false
-  if (props.origin && props.radiusMeters && (allPins || !props.center || props.zoom == null)) {
+  if (props.circle && !allPins && props.circle.radius > 0) {
+    map.fitBounds(L.latLng(props.circle.center).toBounds(props.circle.radius * 2), {
+      maxZoom: 17,
+      padding: [38, 38],
+      animate: false,
+    })
+  } else if (props.origin && props.radiusMeters && (allPins || !props.center || props.zoom == null)) {
     const origin = L.latLng(props.origin)
     const size = map.getSize()
     const padding = L.point(Math.min(100, size.x / 4), Math.min(96, size.y / 3))
@@ -217,6 +236,17 @@ function draw() {
   cluster.value = []
   positionBubble()
   const path = props.tripPath
+  if (props.heat) new Density(props.heat).addTo(pins)
+  if (props.circle) {
+    L.circle(props.circle.center, {
+      radius: props.circle.radius,
+      weight: 2,
+      color: '#18784d',
+      fillOpacity: 0.12,
+      interactive: false,
+      dashArray: '5 5',
+    }).addTo(pins)
+  }
   for (const { points, planned } of props.albumLines ?? []) {
     if (points.length < 2) continue
     L.polyline(points, { color: '#fff', weight: 7, interactive: false }).addTo(pins)
@@ -284,10 +314,17 @@ function draw() {
     }).addTo(pins)
   }
   if (props.trail) drawRoutes(map, pins, props.trail)
+  if (props.cityTrail && map.getZoom() < 10) drawRoutes(map, pins, props.cityTrail)
   const groups: Located[][] = []
   const routeSpacing = { today: 40, frequent: 25, all: 10 }
   const size = map.getSize()
-  const clusterDistance = props.trail ? routeSpacing[props.trail.mode] : size.x < 600 ? 46 : 60
+  const clusterDistance = props.trail
+    ? routeSpacing[props.trail.mode]
+    : props.heat
+      ? 22
+      : size.x < 600
+        ? 46
+        : 60
   const pixels = new Map(located.value.map((p) => [p.id, map!.latLngToContainerPoint(onScreen(coords(p)))]))
   const limit = props.limitPins ? Math.min(24, Math.max(6, Math.floor((size.x * size.y) / 10500))) : Infinity
   const candidates = props.limitPins ? visiblePins(pixels, size) : located.value
@@ -300,6 +337,35 @@ function draw() {
   for (const group of groups) {
     const active = group.find((p) => p.id === props.active)
     const first = active || group[0]
+    if (props.heat) {
+      const dot = L.circleMarker(coords(first), {
+        className: 'heat-stop',
+        radius: active ? 9 : 5,
+        stroke: true,
+        color: '#fff',
+        weight: 2,
+        fillColor: '#173923',
+        fillOpacity: 0.95,
+        bubblingMouseEvents: false,
+      }).addTo(pins)
+      const text = document.createElement('span')
+      text.textContent = first.name
+      const cityLabel = !active && first.city && map.getZoom() < 10
+      if (cityLabel) text.textContent = first.city!
+      dot.bindTooltip(text, {
+        permanent: !!active || !!cityLabel,
+        direction: 'top',
+        className: 'place-tag',
+        offset: [0, -10],
+      })
+      dot.on('click', () => {
+        if (group.length === 1) select(first.id)
+        else if (map && map.getZoom() < 17 && group.some((p) => p.lat !== first.lat || p.lon !== first.lon))
+          map.fitBounds(L.latLngBounds(group.map(coords)), { maxZoom: 17, padding: [58, 58] })
+        else grouped.value = group
+      })
+      continue
+    }
     if (props.trail && first.stop) {
       const stop = first.stop
       const showTime = props.trail.mode === 'today' && groups.length <= 6
@@ -342,6 +408,18 @@ function draw() {
     const wrap = document.createElement('div')
     wrap.className = 'pin-face' + (active ? ' focused' : '')
     if (first.author && first.kind) wrap.classList.add(first.kind)
+    if (first.author) {
+      const fresh = group.some((item) => item.fresh && !item.read)
+      const read = group.every((item) => item.read)
+      wrap.classList.toggle('already-read', read)
+      if (fresh) {
+        const dot = document.createElement('span')
+        dot.className = 'unread-dot'
+        wrap.append(dot)
+        if (!appeared.has(first.id)) wrap.classList.add('arriving')
+      }
+      appeared.add(first.id)
+    }
     if (active) cluster.value = group
     const fallback =
       first.symbol ??
@@ -357,7 +435,7 @@ function draw() {
       img.src = first.photo
       wrap.append(img)
     } else {
-      wrap.textContent = fallback
+      wrap.append(fallback)
     }
     if (group.length > 1) {
       const badge = document.createElement('b')
@@ -366,7 +444,7 @@ function draw() {
     }
     const marker = L.marker(onScreen(coords(first)), {
       title: first.name,
-      alt: first.name,
+      alt: first.name + (first.read ? ' · 已看' : first.fresh ? ' · 新发布' : ''),
       keyboard: true,
       autoPanOnFocus: !props.limitPins,
       zIndexOffset: active ? 200 : 0,
@@ -374,11 +452,14 @@ function draw() {
     }).addTo(pins)
     if (!first.author) {
       const popup = document.createElement('span')
-      popup.textContent = first.name
+      const cityLabel = !active && first.city && map.getZoom() < 10
+      const pixel = pixels.get(first.id)!
+      const nearBottom = cityLabel && size.y - pixel.y < 75
+      popup.textContent = cityLabel ? first.city! : first.name
       marker.bindTooltip(popup, {
-        direction: 'top',
-        offset: [0, -58],
-        permanent: !!active,
+        direction: nearBottom ? 'auto' : cityLabel ? 'bottom' : 'top',
+        offset: nearBottom ? [pixel.x < size.x / 2 ? 21 : -21, -28] : cityLabel ? [0, 3] : [0, -58],
+        permanent: !!active || !!cityLabel,
         className: 'place-tag',
       })
     }
@@ -514,6 +595,8 @@ watch(
     () => props.origin,
     () => props.tripPath,
     () => props.albumLines,
+    () => props.heat,
+    () => props.circle,
   ],
   ([, frame, radius, origin], [, oldFrame, oldRadius, oldOrigin]) => {
     const recentered = radius && (origin?.[0] !== oldOrigin?.[0] || origin?.[1] !== oldOrigin?.[1])
@@ -587,7 +670,10 @@ onBeforeUnmount(() => {
         class="post-link"
         :to="(selected.kind === 'question' ? '/questions/' : '/records/') + selected.id"
       >
-        <p>{{ selected.body || '查看照片' }}</p>
+        <p>
+          <strong v-if="selected.remaining" class="remaining">{{ selected.remaining }} · </strong
+          >{{ selected.body || '查看照片' }}
+        </p>
       </RouterLink>
       <RouterLink class="pin-author" :to="'/users/' + selected.author.id">
         <Avatar :user="selected.author" :size="18" /><span>{{ selected.author.display_name }}</span>
@@ -629,6 +715,10 @@ onBeforeUnmount(() => {
   </div>
 </template>
 <style scoped>
+:deep(.heat-stop) {
+  pointer-events: all;
+  stroke-width: 2px;
+}
 :deep(.nearby-origin) {
   filter: drop-shadow(0 1px 3px #1461bf60);
 }
@@ -685,7 +775,7 @@ onBeforeUnmount(() => {
   background: #ffffffdc;
   padding-inline: 5px;
 }
-.local .map-body {
+.local .map-body:not(.regional) {
   background: #edf0ea;
 }
 :deep(.area-name) {
@@ -938,6 +1028,42 @@ onBeforeUnmount(() => {
 :deep(.pin-face.question) {
   --pin: #8a72d6;
   --badge: #6c4eb2;
+}
+:deep(.pin-face.already-read:not(.focused)) {
+  filter: saturate(0.55);
+  opacity: 0.75;
+  box-shadow:
+    0 0 0 1px var(--pin),
+    0 3px 6px #19382524;
+}
+:deep(.unread-dot) {
+  display: block;
+  position: absolute;
+  top: -3px;
+  left: -4px;
+  width: 13px;
+  height: 13px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  border: 2px solid white;
+  background: var(--pin);
+  box-shadow: 0 1px 3px #183c3840;
+}
+.remaining {
+  color: #9e461b;
+  font-size: 12px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :deep(.pin-face.arriving) {
+    animation: arrive 0.28s cubic-bezier(0.25, 0.75, 0.35, 1.3);
+  }
+  @keyframes arrive {
+    from {
+      opacity: 0.2;
+      scale: 0.6;
+      translate: 0 8px;
+    }
+  }
 }
 :deep(.pin-face.focused),
 :deep(.pin-face:hover) {

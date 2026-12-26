@@ -1,5 +1,11 @@
 const origin = '/api/v1'
 let accountRevision = 0
+let serverOffset = 0
+
+export function serverNow() {
+  return Date.now() + serverOffset
+}
+
 export function invalidateAccount() {
   accountRevision++
 }
@@ -28,6 +34,10 @@ export async function api<T = any>(path: string, options: RequestInit = {}): Pro
       throw new ApiError('网络未连接，请检查连接后重试', 0, 'OFFLINE')
     },
   )
+  // HTTP Date is rounded down to whole seconds. Anchor it at receipt as a lower
+  // bound so a fast device won't repeatedly reload a share just before expiry.
+  const serverDate = Date.parse(response.headers.get('Date') || '')
+  if (Number.isFinite(serverDate)) serverOffset = serverDate - Date.now()
   const body = response.status === 204 ? null : await response.json().catch(() => null)
   if (revision !== accountRevision) throw new ApiError('当前账号已变更，请重试', 401, 'ACCOUNT_CHANGED')
   if (!response.ok)

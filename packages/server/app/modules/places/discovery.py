@@ -1,6 +1,7 @@
 from collections import defaultdict
 from datetime import date, timedelta
 from math import inf
+from typing import Literal
 
 from fastapi import APIRouter
 from sqlalchemy import select, text
@@ -33,7 +34,7 @@ router = APIRouter(tags=["发现与搜索"])
 def visible_records(db: DB, viewer: User | None, node_ids: set[str] | None = None, *, exclude_own=False):
     from app.modules.records import public_cards
 
-    stmt = select(Record).where(Record.visibility == "public", Record.status == "active")
+    stmt = select(Record).where(Record.visibility == "public", Record.status == "active", Record.share_active)
     if exclude_own and viewer:
         stmt = stmt.where(Record.author_id != viewer.id)
     if node_ids is not None:
@@ -62,6 +63,7 @@ def search(
     cursor: str | None = None,
     limit: int = 20,
     topic_id: str | None = None,
+    record_kind: Literal["review", "note"] | None = None,
     has_media: bool = False,
     since: date | None = None,
     until: date | None = None,
@@ -81,6 +83,8 @@ def search(
         nodes = descendant_ids(db, get_place(db, node_id).id) if node_id else None
         groups["records"] = []
         for _, card in visible_records(db, viewer, nodes):
+            if record_kind and card["kind"] != record_kind:
+                continue
             if has_media and not card["media_ids"]:
                 continue
             day = date.fromisoformat(card["occurred_at"])

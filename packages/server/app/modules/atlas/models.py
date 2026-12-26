@@ -16,6 +16,16 @@ class Atlas(Entity, Base):
     ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
+class Moment(Base):
+    """Reference a specific share grant, never duplicate a record or its media."""
+
+    __tablename__ = "atlas_moments"
+    atlas_id: Mapped[str] = mapped_column(ForeignKey("atlases.id"), primary_key=True)
+    recipient_id: Mapped[str] = mapped_column(
+        ForeignKey("record_recipients.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
+
+
 class Spot(Entity, Base):
     __tablename__ = "atlas_places"
     __table_args__ = (UniqueConstraint("atlas_id", "public_id"),)

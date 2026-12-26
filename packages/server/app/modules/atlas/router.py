@@ -15,7 +15,7 @@ from app.core import (
 )
 from app.modules.social.relationships import lock_pair, pair_key
 
-from . import photos, trips
+from . import moments, photos, trips
 from . import schemas as dto
 from .access import DEMO_ATLAS, access, close_pair, partner_id, update, visible
 from .models import Atlas, Interest, Spot
@@ -24,6 +24,7 @@ from .views import snapshot
 router = APIRouter(tags=["我们的地图册"])
 router.include_router(trips.router)
 router.include_router(photos.router)
+router.include_router(moments.router)
 
 
 @router.get("/atlases")
@@ -94,10 +95,12 @@ def leave(aid: str, db: DB, actor: Actor, request: Request):
     return {"ok": True}
 
 
-@router.get("/atlases/{aid}/map")
+@router.get("/atlases/{aid}/map", response_model_exclude_defaults=True)
 def atlas_map(aid: str, db: DB, actor: Actor) -> dto.AtlasMap:
-    access(db, actor, aid)
-    return snapshot(db, aid)
+    album = access(db, actor, aid)
+    data = snapshot(db, aid)
+    data.moments, data.crossings = moments.album_memories(db, album, actor)
+    return data
 
 
 def set_wish(db, place_id, user_id, wanted):

@@ -43,7 +43,7 @@ onMounted(async () => {
             alt="草稿图片"
           /><FilePenLine v-else />
           <div>
-            <b>{{ d.payload.body?.slice(0, 60) || '未命名草稿' }}</b>
+            <b>{{ d.payload.body?.slice(0, 60) || (d.has_voice ? '语音足迹' : '未命名草稿') }}</b>
             <p class="small muted">
               {{ d.source_record_id ? '修改记录' : '新增记录' }} ·
               {{ new Date(d.updated_at).toLocaleString() }}

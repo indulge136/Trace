@@ -24,6 +24,7 @@ import ContactButton from '@/components/ContactButton.vue'
 import Modal from '@/components/Modal.vue'
 import ReportButton from '@/components/ReportButton.vue'
 import FootprintMap from '../records/FootprintMap.vue'
+import { hasExpired, useExpiry } from '../records/expiry'
 import MateCard from '../mates/MateCard.vue'
 import type { MatePost } from '../mates/mates'
 import ProfileGallery from './ProfileGallery.vue'
@@ -112,6 +113,14 @@ async function refresh() {
   }
 }
 watch([() => route.params.id, () => app.me?.id], refresh, { immediate: true })
+useExpiry(
+  () => records.value,
+  () => {
+    records.value = records.value.filter((item) => !hasExpired(item))
+    void refresh()
+  },
+  refresh,
+)
 onBeforeUnmount(() => {
   sequence++
 })
@@ -148,7 +157,9 @@ function count(n: number) {
 <template>
   <article class="soc-view profile" :class="{ 'has-map': showMap }">
     <nav class="profile-bar" :class="{ compact: compact || !user }" aria-label="个人主页导航">
-      <button class="round" aria-label="返回" @click="back"><ChevronLeft :size="25" /></button>
+      <button class="round" aria-label="返回" @click="back">
+        <ChevronLeft :size="25" />
+      </button>
       <span v-if="compact && user" class="short-name">{{ user.display_name }}</span>
       <div class="bar-actions">
         <button v-if="!app.me" class="sign-in" @click="app.requireLogin">登录</button>

@@ -27,6 +27,13 @@ const router = createRouter({
     { path: '/home/friends', component: () => import('./pages/records/Timeline.vue') },
     { path: '/day/:userId', component: () => import('./pages/records/Timeline.vue') },
     { path: '/me/records', component: () => import('./pages/records/Timeline.vue') },
+    {
+      path: '/me/pair/:id',
+      component: () => import('./pages/records/PairDay.vue'),
+      meta: { title: '两个人的今天' },
+    },
+    { path: '/me/life', component: () => import('./pages/life/LifeMap.vue'), meta: { title: '人生地图' } },
+    { path: '/me/recap', component: () => import('./pages/life/Recap.vue'), meta: { title: '足迹回忆' } },
     { path: '/me/journey', component: () => import('./pages/records/Journey.vue') },
     { path: '/me/drafts', component: () => import('./pages/records/Drafts.vue') },
     { path: '/:pathMatch(.*)*', redirect: '/home/discover' },
@@ -38,13 +45,16 @@ const state = app.runWithContext(() => useApp(pinia))
 const initialized = state.init()
 router.beforeEach(async (to) => {
   await initialized
-  if (!state.me && to.meta.visitAuth) return { path: '/login', query: { redirect: to.fullPath } }
-  if (
-    !state.me &&
+  to.meta.requiresAccount =
+    !!to.meta.visitAuth ||
     /^\/(?:record(?:$|\/)|inbox|admin|me(?:$|\/)|day\/|conversations\/|home\/friends|questions\/new|mates\/new|mates\/[^/]+\/edit)/.test(
       to.path,
     )
-  )
-    return { path: '/login', query: { redirect: to.fullPath } }
+  if (!state.me && to.meta.requiresAccount) return { path: '/login', query: { redirect: to.fullPath } }
 })
 Promise.all([initialized, router.isReady()]).then(() => app.mount('#app'))
+if (import.meta.env.PROD && 'serviceWorker' in navigator && window.isSecureContext) {
+  navigator.serviceWorker.register('/photo-share.js').catch(() => {
+    // System share targets are optional. The regular file picker works without one.
+  })
+}

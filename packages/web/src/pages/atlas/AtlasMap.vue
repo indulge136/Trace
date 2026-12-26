@@ -25,7 +25,21 @@ watch(
   },
 )
 const symbols = { wish: '♥', planned: '▤', saved: '⚑', visited: '✓' }
-const filters = ['全部', '都想去', '我想去', '对方想去', '已排期', '去过', '留给下次']
+const filters = ['全部', '一起去过', '都来过', '都想去', '我想去', '对方想去', '已排期', '留给下次']
+const showingCrossings = computed(() => !a.trip && a.filter === '都来过')
+const crossingPins = computed(() =>
+  a.crossings.map(([mine, other]) => {
+    const image = mine.media_id || other.media_id
+    return {
+      id: mine.place_id!,
+      name: mine.name!,
+      lat: mine.lat,
+      lon: mine.lon,
+      photo: image ? mediaUrl(image, true) : undefined,
+      symbol: '双',
+    }
+  }),
+)
 const rows = computed(() =>
   a.state.places
     .map((p) => {
@@ -42,7 +56,7 @@ const rows = computed(() =>
               ? '对方想去'
               : '',
         queued ? '已排期' : '',
-        visits.length ? '去过' : '',
+        visits.length ? '一起去过' : '',
         keep ? '留给下次' : '',
       ].filter(Boolean)
       const photo = visits.flatMap((x) => front(x.s) || [])[0]
@@ -112,7 +126,11 @@ const segments = computed(() => {
       end.lon == null
     )
       continue
-    result.push({ label: curr.day + ' · ' + start.name + ' → ' + end.name, start, end })
+    result.push({
+      label: curr.day + ' · ' + start.name + ' → ' + end.name,
+      start,
+      end,
+    })
   }
   return result
 })
@@ -152,8 +170,20 @@ async function calculate() {
   }
 }
 function select(id: string) {
+  if (showingCrossings.value) {
+    focusCrossing(id)
+    document.getElementById('crossing-' + id)?.scrollIntoView({ block: 'nearest' })
+    return
+  }
   a.focus(a.spots[id])
   a.open('placeInfo', { place: a.spots[id], trip: a.trip })
+}
+function focusCrossing(id: string) {
+  const target = crossingPins.value.find((p) => p.id === id)
+  if (!target || target.lat == null || target.lon == null) return
+  a.selected = id
+  a.center = [target.lat, target.lon]
+  a.frame++
 }
 function locate(p: Spot) {
   a.focus(p)
@@ -206,6 +236,7 @@ watch(
         :key="item"
         class="chip"
         :class="{ active: a.filter === item }"
+        :aria-pressed="a.filter === item"
         @click="
           () => {
             a.resetMap()
@@ -216,10 +247,10 @@ watch(
         {{ item }}
       </button>
     </div>
-    <div class="atlas-canvas">
+    <div class="atlas-canvas" v-if="!showingCrossings || crossingPins.length">
       <GeoMap
         instant-zoom
-        :points="pins"
+        :points="showingCrossings ? crossingPins : pins"
         :album-lines="route ? undefined : lines"
         :trip-path="route?.path"
         :active="a.selected"
@@ -231,11 +262,15 @@ watch(
     </div>
     <section class="map-key stack" v-if="planned && segments.length && app.config.amap_services">
       <select v-model.number="segment" aria-label="行程路段" style="min-width: 0; width: 100%">
-        <option v-for="(s, i) in segments" :key="i" :value="i">{{ s.label }}</option>
+        <option v-for="(s, i) in segments" :key="i" :value="i">
+          {{ s.label }}
+        </option>
       </select>
       <div class="row wrap">
         <select v-model="mode" aria-label="出行方式" style="width: auto">
-          <option v-for="(name, key) in modes" :key="key" :value="key">{{ name }}</option>
+          <option v-for="(name, key) in modes" :key="key" :value="key">
+            {{ name }}
+          </option>
         </select>
         <button class="btn sm" :disabled="pending" @click="calculate">
           {{ pending ? '规划中…' : '高德规划' }}
@@ -250,7 +285,8 @@ watch(
       <small v-else>点击规划仅将所选路段的起终点坐标发送给高德。</small>
     </section>
     <div class="between map-key small">
-      <span v-if="route">蓝线 · 高德规划路段</span>
+      <span v-if="showingCrossings">双方分别分享过的同一地点 · {{ crossingPins.length }} 处</span>
+      <span v-else-if="route">蓝线 · 高德规划路段</span>
       <span v-else-if="a.trip">{{ planned ? '虚线 · 计划顺序' : '实线 · 到访顺序' }} · 每天分别连线</span>
       <span v-else class="key-items">
         <span
@@ -276,10 +312,36 @@ watch(
         全览
       </button>
     </div>
-    <p v-if="!pins.some((p) => p.lon != null)" class="muted small map-key">
+    <p v-if="!showingCrossings && !pins.some((p) => p.lon != null)" class="muted small map-key">
       {{ a.trip && !planned ? '暂无带坐标的到访，可切换到计划。' : '暂无可定位的地点，仍可使用列表。' }}
     </p>
-    <div class="atlas-spots" v-if="!a.trip">
+    <div v-if="showingCrossings && a.member" class="atlas-spots intersections">
+      <p v-if="!a.crossings.length" class="muted map-key">
+        当你们都向彼此分享过同一处具体地点时，两条足迹会在这里相遇。
+      </p>
+      <article
+        v-for="pair in a.crossings"
+        class="crossing"
+        :class="{ chosen: pair[0].place_id === a.selected }"
+        :id="'crossing-' + pair[0].place_id"
+        :key="pair[0].place_id!"
+      >
+        <button type="button" class="row" @click="focusCrossing(pair[0].place_id!)">
+          <LocateFixed :size="16" />{{ pair[0].name }}
+        </button>
+        <div class="twins">
+          <RouterLink v-for="item in pair" :key="item.id" :to="'/records/' + item.id">
+            <img v-if="item.media_id" :src="mediaUrl(item.media_id, true)" alt="" loading="lazy" />
+            <span
+              ><b>{{ item.author_id === a.uid ? '我' : a.member.partner.display_name }}</b> ·
+              {{ item.occurred_at.slice(0, 10) }}</span
+            >
+            <p>{{ item.body || '查看足迹' }}</p>
+          </RouterLink>
+        </div>
+      </article>
+    </div>
+    <div class="atlas-spots" v-else-if="!a.trip">
       <div
         v-for="{ p, tags, visits, photo, keep } in rows"
         :key="p.id"
@@ -295,7 +357,7 @@ watch(
           <span class="grow"
             ><b>{{ p.name }}</b
             ><small>{{
-              tags.map((x) => (x === '去过' ? visits.length + ' 次到访' : x)).join(' · ') ||
+              tags.map((x) => (x === '一起去过' ? visits.length + ' 次到访' : x)).join(' · ') ||
               p.city ||
               '共同地点'
             }}</small></span
@@ -320,3 +382,51 @@ watch(
     </div>
   </aside>
 </template>
+<style scoped>
+.crossing {
+  padding: 0 14px 14px;
+  transition: background-color 0.18s;
+}
+.crossing + .crossing {
+  border-top: 1px solid var(--line);
+}
+.crossing button {
+  min-height: 44px;
+  color: var(--brand-strong);
+  font-weight: 700;
+  text-align: left;
+}
+.crossing .twins {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.crossing a {
+  min-width: 0;
+}
+.crossing img {
+  width: 100%;
+  height: clamp(88px, 12vh, 130px);
+  object-fit: cover;
+  border-radius: 13px;
+  margin-bottom: 6px;
+}
+.crossing span {
+  font-size: 12px;
+  color: var(--muted);
+}
+.crossing p {
+  font-size: 14px;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+.crossing a:hover {
+  color: var(--brand);
+}
+@media (max-width: 1050px) {
+  .atlas-map .intersections {
+    max-height: none;
+  }
+}
+</style>

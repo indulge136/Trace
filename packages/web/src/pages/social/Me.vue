@@ -8,6 +8,10 @@ import {
   ChevronRight,
   FilePenLine,
   Footprints,
+  Globe2,
+  Images,
+  NotebookPen,
+  History,
   MessageCircleQuestion,
   Route,
   Settings2,
@@ -20,6 +24,10 @@ import Avatar from '@/components/Avatar.vue'
 import Panel from './Panel.vue'
 import FootprintMap from '../records/FootprintMap.vue'
 const app = useApp()
+const journal = [
+  { label: '人生地图', detail: '热力与生活半径', path: '/me/life', icon: Globe2 },
+  { label: '足迹回忆', detail: '周报、月报与年报', path: '/me/recap', icon: History },
+]
 const sections = computed(() => [
   [
     ...(!app.me ? [{ label: '我的足迹', path: '/me/records', icon: Footprints }] : []),
@@ -28,6 +36,8 @@ const sections = computed(() => [
     { label: '收藏与关注', path: '/me/favorites', icon: Bookmark },
   ],
   [
+    { label: '记录方式与行程', path: '/me/journey', icon: NotebookPen },
+    { label: '整理今天', path: '/me/journey?mode=photos', icon: Images },
     { label: '好友与分组', path: '/me/friends', icon: Users },
     { label: '我们的地图册', path: '/me/atlas', icon: BookHeart },
     { label: '我的问答', path: '/me/questions', icon: MessageCircleQuestion },
@@ -73,6 +83,15 @@ const sections = computed(() => [
         <p v-if="app.me?.bio" class="bio soc-long">{{ app.me.bio }}</p>
       </div>
       <FootprintMap v-if="app.me" :key="app.me.id" />
+      <div v-if="app.me" class="journal-links">
+        <RouterLink v-for="item in journal" :key="item.path" :to="item.path">
+          <component :is="item.icon" :size="25" />
+          <span
+            >{{ item.label }}<small>{{ item.detail }}</small></span
+          >
+          <ChevronRight :size="16" />
+        </RouterLink>
+      </div>
       <div
         v-for="(section, index) in sections"
         :key="index"
@@ -96,6 +115,58 @@ const sections = computed(() => [
 </template>
 
 <style scoped>
+.journal-links {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.journal-links a {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 15px 18px;
+  border-radius: var(--radius);
+  color: var(--brand-strong);
+  font-weight: 800;
+  background: linear-gradient(115deg, #e3f8d3, #d8f5eb);
+  transition: transform 0.2s ease;
+}
+.journal-links a:last-child {
+  color: #81421e;
+  background: linear-gradient(115deg, #fff2c7, #ffe4d6);
+}
+.journal-links a:active {
+  transform: scale(0.975);
+}
+.journal-links small {
+  display: block;
+  font-weight: 500;
+  font-size: 12px;
+}
+.journal-links svg:last-child {
+  margin-left: auto;
+}
+@media (max-width: 560px) {
+  .journal-links a {
+    padding: 12px;
+    gap: 8px;
+  }
+  .journal-links svg:last-child {
+    display: none;
+  }
+}
+@media (max-width: 365px) {
+  .journal-links a {
+    padding: 10px;
+    gap: 5px;
+  }
+  .journal-links svg:first-child {
+    width: 20px;
+  }
+  .journal-links small {
+    font-size: 11px;
+  }
+}
 .identity {
   padding: 20px 22px;
 }

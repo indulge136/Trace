@@ -1,4 +1,7 @@
 import * as L from 'leaflet'
+import { h, render } from 'vue'
+import { reactionIcon } from './reactions'
+import './reactionPins.css'
 import type { Leg, RouteMode, RouteStop, Trail } from './footprints'
 import { mediaUrl } from '@/api/client'
 
@@ -64,7 +67,13 @@ export function drawRoutes(map: L.Map, layer: L.LayerGroup, trail: Trail) {
     // A light casing keeps the direction legible over roads. Multi-day traces stay fine.
     if (!all)
       svg.append(
-        path({ d: curve, fill: 'none', stroke: '#fff', 'stroke-width': leg.width + 3, opacity: 0.85 }),
+        path({
+          d: curve,
+          fill: 'none',
+          stroke: '#fff',
+          'stroke-width': leg.width + 3,
+          opacity: 0.85,
+        }),
       )
     svg.append(
       path({
@@ -115,6 +124,13 @@ export function stopIcon(
     const order = document.createElement('b')
     order.textContent = String(stop.order)
     face.append(order)
+    const reaction = stop.reactions?.at(-1)
+    if (reaction && reactionIcon[reaction]) {
+      const mark = document.createElement('span')
+      mark.className = 'stop-reaction ' + reaction
+      render(h(reactionIcon[reaction], { size: 14, 'aria-hidden': true }), mark)
+      face.append(mark)
+    }
     if (timePosition) {
       const time = document.createElement('time')
       time.className = timePosition

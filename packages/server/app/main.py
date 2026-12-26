@@ -17,7 +17,7 @@ from starlette.exceptions import HTTPException
 
 from app import media
 from app.core import COOKIE, DATA_DIR, DB, SessionLocal, page_context, token_hash, uid
-from app.modules import maps, mates, places, record_engagement, records, social
+from app.modules import life, maps, mates, places, record_engagement, records, social
 from app.modules.health import router as health_router
 from app.modules.atlas.router import router as atlas_router
 from app.modules.visits.router import router as visits_router
@@ -84,6 +84,7 @@ for router in (
     places.router,
     mates.router,
     records.router,
+    life.router,
     record_engagement.router,
     media.router,
     atlas_router,
@@ -245,4 +246,6 @@ if (web_root / "assets").is_dir():
     def frontend(path: str):
         if path.startswith("api/"):
             raise HTTPException(404)
+        if path in {"photo-share.js", "trace.webmanifest", "trace.svg"}:
+            return FileResponse(web_root / path)
         return FileResponse(web_root / "index.html")

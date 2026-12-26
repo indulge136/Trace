@@ -1,10 +1,18 @@
 """Interactions on records, projected for the requesting reader."""
 
+import base64
+import binascii
+import wave
+from io import BytesIO
+from typing import Annotated
+
 from fastapi import APIRouter, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import (
+    JSON,
     ForeignKey,
     Index,
+    LargeBinary,
     UniqueConstraint,
     case,
     delete,
@@ -12,6 +20,7 @@ from sqlalchemy import (
     func,
     or_,
     select,
+    update,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -22,6 +31,7 @@ from app.core import (
     Block,
     Entity,
     Favorite,
+    MediaAsset,
     Notification,
     Record,
     User,
@@ -34,8 +44,18 @@ from app.core import (
     receipt,
     utc,
 )
+from app.media import bind_media
 
 router = APIRouter(tags=["足迹互动"])
+VOICE_RATE = 16_000
+VOICE_MAX_BYTES = VOICE_RATE * 2 * 15
+VoicePCM = Annotated[
+    str,
+    Field(
+        max_length=VOICE_MAX_BYTES * 4 // 3,
+        description="Base64-encoded mono signed 16-bit little-endian PCM at 16 kHz, up to 15 seconds",
+    ),
+]
 
 
 class RecordLike(Entity, Base):
@@ -51,6 +71,9 @@ class RecordComment(Entity, Base):
     record_id: Mapped[str] = mapped_column(ForeignKey("records.id"))
     author_id: Mapped[str] = mapped_column(ForeignKey("users.id"))
     body: Mapped[str]
+    media_ids: Mapped[list] = mapped_column(JSON, default=list)
+    voice: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)
+    voice_ms: Mapped[int | None]
     # A later change to the record's audience cannot publish a personal comment.
     visibility: Mapped[str] = mapped_column(default="public")
     status: Mapped[str] = mapped_column(default="active")
@@ -58,7 +81,9 @@ class RecordComment(Entity, Base):
 
 class CommentInput(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
-    body: str = Field(min_length=1, max_length=2000)
+    body: str = Field(default="", max_length=2000)
+    media_ids: list[str] = Field(default_factory=list, max_length=1)
+    voice_pcm: VoicePCM | None = None
 
 
 class Engagement(BaseModel):
@@ -96,12 +121,29 @@ def activity_filters(viewer, hidden):
         User.id.not_in(hidden),
         ~author_block,
         # Only the record owner may see other recipients' contributions.
-        or_(Record.visibility == "public", User.id == visitor, (Record.author_id == visitor) & recipient),
+        or_(
+            User.id == visitor,
+            Record.share_active & or_(Record.visibility == "public", (Record.author_id == visitor) & recipient),
+        ),
     )
 
 
 def comment_filters():
-    return RecordComment.status == "active", RecordComment.visibility == Record.visibility
+    scope = case((Record.share_active, Record.visibility), else_="private")
+    return RecordComment.status == "active", RecordComment.visibility == scope
+
+
+def detach_comment_media(db, comments):
+    db.execute(
+        update(RecordComment)
+        .where(RecordComment.id.in_(comments), RecordComment.voice_ms.is_not(None))
+        .values(voice=None, voice_ms=None)
+    )
+    db.execute(
+        update(MediaAsset)
+        .where(MediaAsset.kind == "record_comment", MediaAsset.target_id.in_(comments))
+        .values(kind="temporary", target_id=None)
+    )
 
 
 def engagement_map(db, record_ids, viewer, *, hidden=None):
@@ -154,6 +196,7 @@ def revoke_engagement(db, record_id, user_id):
     comments = select(RecordComment.id).filter_by(
         record_id=record_id, author_id=user_id, visibility="selected"
     )
+    detach_comment_media(db, comments)
     db.execute(
         delete(Notification).where(
             Notification.actor_id == user_id,
@@ -194,37 +237,94 @@ def comment_dict(row, author, record, viewer):
         "id": row.id,
         "author": public_user(author),
         "body": row.body,
+        "media_ids": row.media_ids,
+        "voice_ms": row.voice_ms,
         "created_at": utc(row.created_at),
         "can_delete": bool(viewer and viewer.id in (record.author_id, row.author_id)),
     }
 
 
-@router.get("/records/{id}/comments")
-def comments(id: str, db: DB, viewer: Viewer, cursor: str | None = None, limit: int = 20):
-    record = accessible_record(db, id, viewer)
-    stmt = (
+def readable_comments(db, id, viewer):
+    return (
         select(RecordComment, User)
         .join(User, User.id == RecordComment.author_id)
         .join(Record, Record.id == RecordComment.record_id)
         .where(Record.id == id, *activity_filters(viewer, blocked_ids(db, viewer)), *comment_filters())
-        .order_by(RecordComment.created_at.desc(), RecordComment.id.desc())
     )
+
+
+@router.get("/records/{id}/comments")
+def comments(id: str, db: DB, viewer: Viewer, cursor: str | None = None, limit: int = 20):
+    record = accessible_record(db, id, viewer)
+    stmt = readable_comments(db, id, viewer).order_by(RecordComment.created_at.desc(), RecordComment.id.desc())
     rows = [comment_dict(row, user, record, viewer) for row, user in db.execute(stmt)]
     return {**page(rows, cursor, limit), "total": len(rows)}
+
+
+def decode_voice(data):
+    if not isinstance(data, str) or len(data) > VOICE_MAX_BYTES * 4 // 3:
+        fail(422, "语音格式有误，请重新录制")
+    try:
+        audio = base64.b64decode(data, validate=True)
+    except (ValueError, binascii.Error):
+        fail(422, "语音格式有误，请重新录制")
+    if len(audio) % 2 or not VOICE_RATE // 2 <= len(audio) <= VOICE_MAX_BYTES:
+        fail(422, "请录制 0.25 至 15 秒的语音")
+    return audio
+
+
+@router.get("/records/{id}/comments/{comment_id}/voice", response_class=Response)
+def voice_reply(id: str, comment_id: str, db: DB, actor: Actor):
+    record = accessible_record(db, id, actor)
+    query = readable_comments(db, id, actor).where(
+        RecordComment.id == comment_id, RecordComment.visibility == "selected",
+    )
+    row = db.scalar(query)
+    if record.current_visibility != "selected" or not row or not row.voice:
+        fail(404, "语音已不可用")
+    return wav_response(row.voice)
+
+
+def wav_bytes(pcm: bytes) -> bytes:
+    data = BytesIO()
+    with wave.open(data, "wb") as audio:
+        audio.setnchannels(1)
+        audio.setsampwidth(2)
+        audio.setframerate(VOICE_RATE)
+        audio.writeframes(pcm)
+    return data.getvalue()
+
+
+def wav_response(pcm: bytes):
+    return Response(wav_bytes(pcm), media_type="audio/wav")
 
 
 @router.post("/records/{id}/comments", status_code=201)
 def add_comment(id: str, payload: CommentInput, db: DB, actor: Actor, request: Request):
     record = accessible_record(db, id, actor, lock=True)
-    ticket = receipt(db, actor, request, payload.model_dump())
+    visibility = record.current_visibility
+    if not payload.body and not payload.media_ids and not payload.voice_pcm:
+        fail(422, "请填写评论内容")
+    if payload.media_ids and visibility != "selected":
+        fail(422, "只有指定亲友可见的足迹支持图片回应")
+    if payload.voice_pcm and (visibility != "selected" or actor.id == record.author_id):
+        fail(422, "语音回应仅用于亲友分享给你的足迹")
+    ticket = receipt(db, actor, request, payload.model_dump(exclude_defaults=True))
     if ticket and ticket.resource_id:
         row = db.get(RecordComment, ticket.resource_id)
-        if not row or row.status != "active" or row.visibility != record.visibility:
+        if not row or row.status != "active" or row.visibility != visibility:
             fail(404, "评论暂时无法查看")
     else:
-        row = RecordComment(record_id=id, author_id=actor.id, body=payload.body, visibility=record.visibility)
+        row = RecordComment(
+            record_id=id, author_id=actor.id, body=payload.body, media_ids=payload.media_ids, visibility=visibility
+        )
+        if payload.voice_pcm:
+            row.voice = decode_voice(payload.voice_pcm)
+            row.voice_ms = len(row.voice) * 1000 // (2 * VOICE_RATE)
         db.add(row)
         db.flush()
+        if row.media_ids:
+            bind_media(db, actor, row.media_ids, "record_comment", row.id)
         if ticket:
             ticket.resource_id = row.id
         notify(db, record.author_id, actor.id, "record_comment", row.id, "评论了你的记录")
@@ -238,11 +338,14 @@ def remove_comment(id: str, comment_id: str, db: DB, actor: Actor):
     if (
         not comment
         or comment.record_id != record.id
-        or comment.visibility != record.visibility
+        or comment.visibility != record.current_visibility
         or comment.status != "active"
         or actor.id not in (comment.author_id, record.author_id)
     ):
         fail(404, "这条评论不可用")
     comment.status = "deleted"
+    comment.voice = comment.voice_ms = None
+    if comment.media_ids:
+        bind_media(db, actor, [], "record_comment", comment.id)
     db.execute(delete(Notification).filter_by(kind="record_comment", target_id=comment.id))
     return Response(status_code=204)

@@ -142,6 +142,33 @@ class AtlasBook(Item):
     stops: list[AtlasStop]
 
 
+class SharedMoment(BaseModel):
+    id: str
+    author_id: str
+    occurred_at: AwareDatetime
+    body: str
+    media_id: str | None
+    expires_at: AwareDatetime | None
+    reaction: str | None
+    saved: bool
+    place_id: str | None
+    name: str | None
+    lat: float | None
+    lon: float | None
+
+
+class PairDay(BaseModel):
+    partner: Person
+    atlas_id: str | None
+    day: date
+    previous: date | None
+    following: date | None
+    moments: list[SharedMoment]
+    segments: list[list[str]]
+
+
 class AtlasMap(BaseModel):
     places: list[AtlasPlace]
     trips: list[AtlasBook]
+    moments: list[SharedMoment] = Field(default_factory=list)
+    crossings: list[tuple[SharedMoment, SharedMoment]] = Field(default_factory=list)

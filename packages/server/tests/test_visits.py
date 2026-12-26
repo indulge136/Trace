@@ -233,7 +233,12 @@ def test_visit_pins_only_use_visible_public_place_photos(setup):
     nearby = ok(write(b, "/search", data={"lat": 30.5, "lon": 114.3}))
     assert nearby["items"][0]["place_photo_id"] == "cover"
     with SessionLocal.begin() as db:
-        db.get(Record, "cover").visibility = "private"
+        db.get(Record, "cover").expires_at = now() + timedelta(minutes=30)
+    assert photo() is None
+    with SessionLocal.begin() as db:
+        record = db.get(Record, "cover")
+        record.expires_at = None
+        record.visibility = "private"
     assert photo() is None
     with SessionLocal.begin() as db:
         db.get(Record, "cover").visibility = "public"

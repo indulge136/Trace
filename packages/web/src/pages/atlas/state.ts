@@ -13,6 +13,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { api, ApiError, requestKey } from '@/api/client'
 import { useApp } from '@/store'
 import { localInput } from '@/time'
+import { useExpiry, hasExpired } from '../records/expiry'
 import type { components } from '../../../../contracts/schema'
 
 type S = components['schemas']
@@ -68,6 +69,8 @@ export function createAtlas() {
     )
   const root = computed(() => '/atlases/' + member.value?.id)
   const state = ref<S['AtlasMap']>({ places: [], trips: [] })
+  const moments = computed(() => state.value.moments ?? [])
+  const crossings = computed(() => state.value.crossings ?? [])
   let loadedSpace: string | undefined
   const spots = computed(() => Object.fromEntries(state.value.places.map((p) => [p.id, p])))
   const trips = computed(() => state.value.trips)
@@ -196,7 +199,11 @@ export function createAtlas() {
     try {
       const headers: Record<string, string> = { 'Idempotency-Key': key }
       if (version != null) headers['If-Match'] = String(version)
-      const response = await api<{ id: string }>(path, { method, headers, body: payload })
+      const response = await api<{ id: string }>(path, {
+        method,
+        headers,
+        body: payload,
+      })
       retry = undefined
       // The next dialog takes a snapshot of the current trip, including its photos.
       await refresh()
@@ -220,10 +227,20 @@ export function createAtlas() {
   function poll() {
     if (!document.hidden && !busy.value) void refresh(true)
   }
+  useExpiry(
+    () => [...moments.value, ...crossings.value.flat()],
+    () => {
+      state.value.moments = moments.value.filter((item) => !hasExpired(item))
+      state.value.crossings = crossings.value.filter((pair) => !pair.some(hasExpired))
+      if (filter.value === '都来过') resetMap()
+      poll()
+    },
+  )
   onMounted(async () => {
     timer = window.setInterval(poll, 15000)
     window.addEventListener('focus', poll)
     await refresh()
+    if (route.query.invite && member.value) open('manage')
     await jump()
   })
   onUnmounted(() => {
@@ -238,6 +255,8 @@ export function createAtlas() {
     member,
     root,
     state,
+    moments,
+    crossings,
     spots,
     trips,
     trip,

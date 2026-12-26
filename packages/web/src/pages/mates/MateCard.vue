@@ -1,13 +1,23 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, shallowRef, watch } from 'vue'
 import { CalendarClock, ChevronRight, CircleDot, MapPin, MessageCircle, Users, Wifi } from 'lucide-vue-next'
 import Avatar from '@/components/Avatar.vue'
 import FavoriteButton from '@/components/FavoriteButton.vue'
 import { mediaUrl } from '@/api/client'
+import { useExpiry } from '../records/expiry'
 import type { MatePost } from './mates'
 import { modeLabel, peopleText, shortDate, stateLabel, windowLabel } from './mates'
 
 const props = defineProps<{ entry: MatePost; detail?: boolean }>()
+const source = shallowRef(props.entry.source_record)
+watch(
+  () => props.entry.source_record,
+  (value) => (source.value = value),
+)
+useExpiry(
+  () => (source.value ? [source.value] : []),
+  () => (source.value = null),
+)
 const title = computed(() => props.entry.title || props.entry.body.split('\n')[0].slice(0, 80))
 const description = computed(() =>
   props.entry.title ? props.entry.body : props.entry.body.slice(title.value.length).trim(),
@@ -66,13 +76,9 @@ const reasons = computed(() => {
         <span v-for="t in entry.topics" :key="t.id"># {{ t.name }}</span>
         <span v-for="t in entry.preferences" :key="'pref-' + t.id" class="preference">{{ t.name }}</span>
       </div>
-      <RouterLink v-if="entry.source_record" class="reference row" :to="'/records/' + entry.source_record.id">
-        <img
-          v-if="entry.source_record.media_ids?.length"
-          :src="mediaUrl(entry.source_record.media_ids[0], true)"
-          alt=""
-        />
-        <span class="grow">相关足迹 · {{ entry.source_record.body || entry.node?.name || '查看照片' }}</span>
+      <RouterLink v-if="source" class="reference row" :to="'/records/' + source.id">
+        <img v-if="source.media_ids?.length" :src="mediaUrl(source.media_ids[0], true)" alt="" />
+        <span class="grow">相关足迹 · {{ source.body || entry.node?.name || '查看照片' }}</span>
         <ChevronRight :size="16" />
       </RouterLink>
       <div v-if="detail && entry.expires_at" class="muted small">

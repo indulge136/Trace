@@ -11,7 +11,7 @@ from argon2.exceptions import InvalidHashError, VerificationError
 from fastapi import APIRouter, Request, Response
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
-from sqlalchemy import delete, func, or_, select
+from sqlalchemy import delete, func, or_, select, update
 
 from app.core import (
     COOKIE,
@@ -252,7 +252,7 @@ def profile(user_id: str, db: DB, viewer: Viewer):
             .order_by(Group.name)
         ).all()
 
-    public_records = (Record.author_id == user_id, Record.visibility == "public")
+    public_records = (Record.author_id == user_id, Record.visibility == "public", Record.share_active)
     record_count, place_count = db.execute(
         select(func.count(Record.id), func.count(Place.id.distinct()))
         .outerjoin(
@@ -327,6 +327,7 @@ def update_password(payload: PasswordChange, db: DB, actor: Actor, response: Res
 @router.delete("/me", status_code=204)
 def delete_account(payload: PasswordState, db: DB, actor: Actor, response: Response):
     from app.modules.record_engagement import RecordComment, RecordLike
+    from app.modules.records import Draft
 
     verify_password(actor, payload.current_password)
     uid = actor.id
@@ -346,6 +347,14 @@ def delete_account(payload: PasswordState, db: DB, actor: Actor, response: Respo
     related.update(c.user_high if c.user_low == uid else c.user_low for c in chats)
     for other in sorted(related):
         end_connections(db, uid, other)
+    db.execute(
+        update(Record)
+        .where(Record.author_id == uid, Record.voice_ms.is_not(None))
+        .values(voice=None, voice_ms=None)
+    )
+    for draft in db.scalars(select(Draft).filter_by(owner_id=uid)):
+        if draft.payload.get("voice_pcm"):
+            draft.payload = {**draft.payload, "voice_pcm": None}
     for model, field in [
         (SessionToken, SessionToken.user_id),
         (ExportJob, ExportJob.user_id),
@@ -411,6 +420,7 @@ def stream_zip(file):
 @router.get("/me/exports/{job_id}/download")
 def download_export(job_id: str, db: DB, actor: Actor):
     from app.media import original_path
+    from app.modules.record_engagement import wav_bytes
 
     current_job(db, job_id, actor)
     archive = SpooledTemporaryFile(max_size=8 * 1024 * 1024)
@@ -420,6 +430,8 @@ def download_export(job_id: str, db: DB, actor: Actor):
     with ZipFile(archive, "w", ZIP_DEFLATED) as zipped:
         documents = []
         for row in records:
+            if row.voice_ms and row.voice:
+                zipped.writestr(f"voice/{row.id}.wav", wav_bytes(row.voice))
             documents.append(
                 {
                     key: getattr(row, key)
@@ -428,15 +440,20 @@ def download_export(job_id: str, db: DB, actor: Actor):
                         "kind",
                         "body",
                         "location_id",
-                        "display_location_id",
-                        "visibility",
+                        "duration_minutes",
                         "topics",
                         "experience",
                         "media_ids",
+                        "voice_ms",
                         "timezone",
                     ]
                 }
-                | {"occurred_at": utc(row.occurred_at).isoformat()}
+                | {
+                    "occurred_at": utc(row.occurred_at).isoformat(),
+                    "visibility": row.current_visibility,
+                    "display_location_id": row.display_location_id if row.share_active else None,
+                    "expires_at": utc(row.expires_at).isoformat() if row.expires_at else None,
+                }
             )
         photos = db.scalars(
             select(MediaAsset).where(MediaAsset.owner_id == actor.id, MediaAsset.kind != "temporary")

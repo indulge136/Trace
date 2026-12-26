@@ -21,7 +21,7 @@ onMounted(refresh)
 <template>
   <section class="card">
     <header>
-      <img src="../icon.svg" width="32" height="32" alt="" />
+      <img src="/trace.svg" width="32" height="32" alt="" />
       Trace
     </header>
     <h1 :class="state" role="status">{{ labels[state] }}</h1>

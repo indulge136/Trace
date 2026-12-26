@@ -181,6 +181,8 @@ def attach_place_photos(db, items, blocked_authors):
             Record.display_location_id.in_(place_ids),
             Record.status == "active",
             Record.visibility == "public",
+            # A task pin outlives the feed that supplied it. Only use permanent covers.
+            Record.expires_at.is_(None),
             User.status == "active",
             User.id.not_in(blocked_authors),
             MediaAsset.kind == "record",

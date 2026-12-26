@@ -31,6 +31,7 @@ export interface Topic {
   name: string
 }
 export type Audience = 'private' | 'public' | 'selected'
+export type ShareDuration = '30m' | '2h' | 'tonight' | '24h' | null
 export interface Engagement {
   liked: boolean
   favorited: boolean
@@ -51,6 +52,12 @@ export interface FeedRecord extends Engagement {
   distance_m?: number | null
   topics: Topic[]
   visibility: Audience
+  share_duration?: ShareDuration
+  expires_at?: string | null
+  published_at?: string | null
+  expired?: boolean
+  duration_minutes?: number | null
+  voice_ms?: number | null
   location_id?: string | null
   display_location_id?: string | null
   experience: {

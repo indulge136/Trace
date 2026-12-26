@@ -22,6 +22,9 @@ import PlacePicker from '@/components/PlacePicker.vue'
 import TopicInput from '@/components/TopicInput.vue'
 import RecordCard from '@/components/RecordCard.vue'
 import type { Page } from './shared'
+import { countdown, freshLabel, markRead, readHistory, useMomentClock } from './freshness'
+import { hasExpired, useExpiry } from '../records/expiry'
+import { recordPreview } from '../records/shared'
 
 interface Discovery extends Page<DiscoveryPost> {
   range: Place | null
@@ -55,6 +58,14 @@ const defaultKind = computed(() => (nearby.value ? 'note' : 'all'))
 const hasFilters = computed(() => applied.value.kind !== defaultKind.value || applied.value.topics.length > 0)
 const nextRadius = computed(() => distances.find((meters) => meters > applied.value.radius))
 const rows = ref<DiscoveryPost[]>([])
+const read = shallowRef(readHistory(app.me?.id))
+const clock = useMomentClock()
+// Public timestamps have 10-minute precision. The selected pin's countdown can
+// update more often without rebuilding markers or dismissing an open cluster.
+const publishedClock = computed(() => Math.floor(clock.value / 600000) * 600000)
+function wasRead(post: DiscoveryPost) {
+  return post.kind !== 'question' && read.value.get(post.id) === post.version
+}
 const cursor = ref<string | null>(null)
 const busy = ref(false)
 const locating = ref(false)
@@ -106,7 +117,12 @@ const points = computed(() => {
         lat: p.lat,
         lon: p.lon,
         author: item.author,
-        body: item.body,
+        body: recordPreview(item, '在这里留下了足迹'),
+        read: wasRead(item),
+        fresh: item.kind !== 'question' && !!freshLabel(item.published_at, publishedClock.value),
+        get remaining() {
+          return item.kind === 'question' ? '' : countdown(item.expires_at, clock.value)
+        },
         kind: item.kind,
         photo: item.media_ids[0] ? mediaUrl(item.media_ids[0], true) : undefined,
       },
@@ -321,7 +337,11 @@ function searchHere() {
 }
 function selectFromMap(id: string) {
   if (id === area.value?.id) router.push('/places/' + id)
-  else reveal(id)
+  else {
+    const post = rows.value.find((row) => row.id === id)
+    if (post && post.kind !== 'question') read.value = markRead(app.me?.id, id, post.version)
+    reveal(id)
+  }
 }
 function resetZoom() {
   clearView()
@@ -356,6 +376,14 @@ function refresh() {
     load(false, true)
   }
 }
+useExpiry(
+  () => rows.value.filter((item) => item.kind !== 'question'),
+  () => {
+    rows.value = rows.value.filter((item) => item.kind === 'question' || !hasExpired(item))
+    if (!rows.value.some((item) => item.id === active.value)) active.value = rows.value[0]?.id || ''
+    refresh()
+  },
+)
 watch([nodeId, sort, () => app.me?.id], ([, mode, actor], [, previousMode, previousActor]) => {
   cancelLocation()
   clearResults()
@@ -535,6 +563,7 @@ onBeforeUnmount(() => {
         :record="row"
         compact
         :selected="row.id === active"
+        :read="wasRead(row)"
         :data-spot="row.id"
         @mousemove="($event.movementX || $event.movementY) && highlight(row.id)"
         @focusin="highlight(row.id)"

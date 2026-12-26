@@ -1,0 +1,34 @@
+.stop-face .stop-reaction {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  left: -12px;
+  top: -6px;
+  width: 23px;
+  height: 23px;
+  border-radius: 50% 50% 38% 50%;
+  color: var(--brand-strong);
+  background: var(--soft);
+  border: 2px solid var(--surface);
+  box-shadow: var(--shadow);
+  pointer-events: none;
+  transform-origin: bottom right;
+  animation: pin-hello 0.28s cubic-bezier(0.3, 1.55, 0.48, 1);
+}
+.stop-face .stop-reaction:is(.like, .sticker) {
+  color: #b52e56;
+  background: #ffedf3;
+}
+.stop-face .stop-reaction:is(.laugh, .pat) {
+  color: #894615;
+  background: #fff2c8;
+}
+.stop-reaction.like svg {
+  fill: currentColor;
+}
+@keyframes pin-hello {
+  from {
+    transform: scale(0.48) rotate(-16deg);
+    opacity: 0.2;
+  }
+}

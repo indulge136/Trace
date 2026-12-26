@@ -3932,6 +3932,26 @@
             }
           },
           {
+            "name": "record_kind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "note",
+                    "review"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Record Kind"
+            }
+          },
+          {
             "name": "has_media",
             "in": "query",
             "required": false,
@@ -5829,6 +5849,36 @@
             }
           },
           {
+            "name": "recent",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Recent"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "note",
+                    "review"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Kind"
+            }
+          },
+          {
             "name": "limit",
             "in": "query",
             "required": false,
@@ -6176,6 +6226,41 @@
         ],
         "responses": {
           "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/records/{id}/voice": {
+      "get": {
+        "tags": [
+          "足迹与亲友"
+        ],
+        "summary": "Record Voice",
+        "operationId": "record_voice_api_v1_records__id__voice_get",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
             "description": "Successful Response"
           },
           "422": {
@@ -6544,6 +6629,41 @@
         }
       }
     },
+    "/api/v1/record-drafts/{id}/voice": {
+      "get": {
+        "tags": [
+          "足迹与亲友"
+        ],
+        "summary": "Draft Voice",
+        "operationId": "draft_voice_api_v1_record_drafts__id__voice_get",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/record-drafts/{id}/publish": {
       "post": {
         "tags": [
@@ -6568,6 +6688,61 @@
             "content": {
               "application/json": {
                 "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/life": {
+      "get": {
+        "tags": [
+          "个人足迹"
+        ],
+        "summary": "Journal",
+        "operationId": "journal_api_v1_me_life_get",
+        "parameters": [
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "",
+              "title": "After"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 500,
+              "minimum": 1,
+              "default": 400,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JournalPage"
+                }
               }
             }
           },
@@ -6766,6 +6941,50 @@
                 "schema": {}
               }
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/records/{id}/comments/{comment_id}/voice": {
+      "get": {
+        "tags": [
+          "足迹互动"
+        ],
+        "summary": "Voice Reply",
+        "operationId": "voice_reply_api_v1_records__id__comments__comment_id__voice_get",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Id"
+            }
+          },
+          {
+            "name": "comment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Comment Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
           },
           "422": {
             "description": "Validation Error",
@@ -7596,6 +7815,124 @@
         }
       }
     },
+    "/api/v1/pair-days/{uid}": {
+      "get": {
+        "tags": [
+          "我们的地图册"
+        ],
+        "summary": "Pair Day",
+        "operationId": "pair_day_api_v1_pair_days__uid__get",
+        "parameters": [
+          {
+            "name": "uid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Uid"
+            }
+          },
+          {
+            "name": "day",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Day"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PairDay"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/atlases/{aid}/moments/{rid}": {
+      "put": {
+        "tags": [
+          "我们的地图册"
+        ],
+        "summary": "Remember",
+        "operationId": "remember_api_v1_atlases__aid__moments__rid__put",
+        "parameters": [
+          {
+            "name": "aid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Aid"
+            }
+          },
+          {
+            "name": "rid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Rid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Wish"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/atlases": {
       "get": {
         "tags": [
@@ -8308,6 +8645,30 @@
             },
             "type": "array",
             "title": "Trips"
+          },
+          "moments": {
+            "items": {
+              "$ref": "#/components/schemas/SharedMoment"
+            },
+            "type": "array",
+            "title": "Moments"
+          },
+          "crossings": {
+            "items": {
+              "prefixItems": [
+                {
+                  "$ref": "#/components/schemas/SharedMoment"
+                },
+                {
+                  "$ref": "#/components/schemas/SharedMoment"
+                }
+              ],
+              "type": "array",
+              "maxItems": 2,
+              "minItems": 2
+            },
+            "type": "array",
+            "title": "Crossings"
           }
         },
         "type": "object",
@@ -8597,6 +8958,23 @@
             "title": "Visibility",
             "default": "private"
           },
+          "share_duration": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "30m",
+                  "2h",
+                  "tonight",
+                  "24h"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Share Duration"
+          },
           "display_location_id": {
             "anyOf": [
               {
@@ -8775,15 +9153,33 @@
           "body": {
             "type": "string",
             "maxLength": 2000,
-            "minLength": 1,
-            "title": "Body"
+            "title": "Body",
+            "default": ""
+          },
+          "media_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 1,
+            "title": "Media Ids"
+          },
+          "voice_pcm": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 640000,
+                "description": "Base64-encoded mono signed 16-bit little-endian PCM at 16 kHz, up to 15 seconds"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Voice Pcm"
           }
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "body"
-        ],
         "title": "CommentInput"
       },
       "Contribution": {
@@ -9321,6 +9717,23 @@
             "title": "Visibility",
             "default": "private"
           },
+          "share_duration": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "30m",
+                  "2h",
+                  "tonight",
+                  "24h"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Share Duration"
+          },
           "display_location_id": {
             "anyOf": [
               {
@@ -9365,6 +9778,19 @@
             "maxLength": 3000,
             "title": "Body",
             "default": ""
+          },
+          "voice_pcm": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 640000,
+                "description": "Base64-encoded mono signed 16-bit little-endian PCM at 16 kHz, up to 15 seconds"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Voice Pcm"
           },
           "media_ids": {
             "items": {
@@ -9424,6 +9850,34 @@
         ],
         "title": "Invite"
       },
+      "JournalPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/LifeEntry"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "after": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "After"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "after"
+        ],
+        "title": "JournalPage"
+      },
       "Leg": {
         "properties": {
           "start": {
@@ -9450,6 +9904,164 @@
           "end"
         ],
         "title": "Leg"
+      },
+      "LifeEntry": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "note",
+              "review"
+            ],
+            "title": "Kind"
+          },
+          "occurred_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Occurred At"
+          },
+          "body": {
+            "type": "string",
+            "title": "Body"
+          },
+          "media_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Media Ids"
+          },
+          "topics": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Topics"
+          },
+          "place": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LifeLocation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "duration_minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Minutes"
+          },
+          "voice_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Voice Ms"
+          },
+          "shared_with": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Shared With"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "occurred_at",
+          "body",
+          "media_ids",
+          "topics",
+          "place",
+          "duration_minutes",
+          "voice_ms",
+          "shared_with"
+        ],
+        "title": "LifeEntry"
+      },
+      "LifeLocation": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "city": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "City"
+          },
+          "area": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Area"
+          },
+          "lat": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lat"
+          },
+          "lon": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lon"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "city",
+          "area",
+          "lat",
+          "lon"
+        ],
+        "title": "LifeLocation"
       },
       "MateSearch": {
         "properties": {
@@ -10139,6 +10751,81 @@
           "versions"
         ],
         "title": "Order"
+      },
+      "PairDay": {
+        "properties": {
+          "partner": {
+            "$ref": "#/components/schemas/Person"
+          },
+          "atlas_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Atlas Id"
+          },
+          "day": {
+            "type": "string",
+            "format": "date",
+            "title": "Day"
+          },
+          "previous": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous"
+          },
+          "following": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Following"
+          },
+          "moments": {
+            "items": {
+              "$ref": "#/components/schemas/SharedMoment"
+            },
+            "type": "array",
+            "title": "Moments"
+          },
+          "segments": {
+            "items": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "type": "array",
+            "title": "Segments"
+          }
+        },
+        "type": "object",
+        "required": [
+          "partner",
+          "atlas_id",
+          "day",
+          "previous",
+          "following",
+          "moments",
+          "segments"
+        ],
+        "title": "PairDay"
       },
       "ParseIntent": {
         "properties": {
@@ -10909,7 +11596,10 @@
             "enum": [
               "seen",
               "like",
-              "laugh"
+              "laugh",
+              "pat",
+              "sticker",
+              "together"
             ],
             "title": "Kind"
           }
@@ -11318,6 +12008,25 @@
             "type": "string",
             "maxLength": 120,
             "title": "Body"
+          },
+          "reactions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Reactions"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
           }
         },
         "type": "object",
@@ -11461,6 +12170,125 @@
         ],
         "title": "SendText"
       },
+      "SharedMoment": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "author_id": {
+            "type": "string",
+            "title": "Author Id"
+          },
+          "occurred_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Occurred At"
+          },
+          "body": {
+            "type": "string",
+            "title": "Body"
+          },
+          "media_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Media Id"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
+          },
+          "reaction": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reaction"
+          },
+          "saved": {
+            "type": "boolean",
+            "title": "Saved"
+          },
+          "place_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Place Id"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "lat": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lat"
+          },
+          "lon": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lon"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "author_id",
+          "occurred_at",
+          "body",
+          "media_id",
+          "expires_at",
+          "reaction",
+          "saved",
+          "place_id",
+          "name",
+          "lat",
+          "lon"
+        ],
+        "title": "SharedMoment"
+      },
       "StopInput": {
         "properties": {
           "name": {
@@ -11490,6 +12318,26 @@
             "type": "string",
             "format": "date-time",
             "title": "Departed At"
+          },
+          "duration_minutes": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Minutes"
+          },
+          "media_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 9,
+            "title": "Media Ids"
           },
           "timezone": {
             "type": "string",

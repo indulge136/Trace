@@ -13,8 +13,9 @@ import {
   MessageCircleQuestion,
   PencilLine,
   Search,
+  Radio,
 } from 'lucide-vue-next'
-import { api, mediaUrl, post } from '@/api/client'
+import { api, mediaUrl, post, serverNow } from '@/api/client'
 import { useApp } from '@/store'
 import type { FeedRecord, Page, Place } from '@/types'
 import MateSuggestion from '@/components/MateSuggestion.vue'
@@ -24,6 +25,7 @@ import FavoriteButton from '@/components/FavoriteButton.vue'
 import ReportButton from '@/components/ReportButton.vue'
 import Modal from '@/components/Modal.vue'
 import PublicResults from './PublicResults.vue'
+import { hasExpired, useExpiry } from '../records/expiry'
 
 const route = useRoute()
 const router = useRouter()
@@ -41,20 +43,31 @@ const description = ref('')
 const modal = ref(false)
 const search = ref('')
 const tabs = [
-  { key: 'records', label: '公开足迹', placeholder: '搜索这里的足迹和体验' },
+  { key: 'now', label: '此刻', placeholder: '搜索近 24 小时发布的动态' },
+  { key: 'note', label: '足迹', placeholder: '搜索大家的足迹' },
+  { key: 'review', label: '探店', placeholder: '搜索探店体验' },
+  { key: 'mine', label: '我的回忆', placeholder: '搜索我在这里的记录' },
   { key: 'questions', label: '问答', placeholder: '搜索这里的问题与回答' },
-]
-const current = computed(() => tabs.find((t) => t.key === route.query.tab) ?? tabs[0])
+] as const
+const current = computed(() => {
+  if (isPrivate.value) return tabs[3]
+  const tab = tabs.find((t) => t.key === route.query.tab)
+  if (tab) return tab
+  if (publicRecords.value.some((r) => r.published_at && serverNow() - Date.parse(r.published_at) < 86400000))
+    return tabs[0]
+  if (publicRecords.value[0]?.kind === 'review') return tabs[2]
+  return tabs[1]
+})
 const uid = computed(() => String(route.params.id))
 const isPrivate = computed(() => place.value?.scope === 'private')
 const keyword = computed(() => route.query.q?.toString().trim() || '')
-const business = ref<{address: string; hours: string}>()
+const business = ref<{ address: string; hours: string }>()
 const fetchingBusiness = ref(false)
 async function loadBusiness() {
   const id = uid.value
   fetchingBusiness.value = true
   try {
-    const result = await post<{address: string; hours: string}>('/maps/places/' + id)
+    const result = await post<{ address: string; hours: string }>('/maps/places/' + id)
     if (uid.value === id) business.value = result
   } catch (e) {
     app.toast((e as Error).message, 'error')
@@ -67,6 +80,7 @@ let generation = 0
 let timer: ReturnType<typeof setTimeout>
 
 function switchTab(key: string) {
+  if (key === 'mine' && !app.requireLogin()) return
   clearTimeout(timer)
   search.value = ''
   router.replace({ query: { tab: key } })
@@ -78,6 +92,12 @@ function runSearch() {
 function schedule() {
   clearTimeout(timer)
   timer = setTimeout(runSearch, 320)
+}
+async function loadPreview() {
+  const n = generation
+  publicRecords.value = publicRecords.value.filter((item) => !hasExpired(item))
+  const posts = await api<Page<FeedRecord>>('/search?scope=records&node_id=' + uid.value).catch(() => null)
+  if (generation === n) publicRecords.value = posts?.items ?? []
 }
 async function load() {
   const n = ++generation
@@ -91,18 +111,14 @@ async function load() {
   try {
     const data = await api<PlaceDetails>('/places/' + uid.value)
     if (generation !== n) return
-    place.value = data
     parentPlace.value = data.path?.at(-2) || null
     name.value = data.name
     description.value = data.description
-    // The default view already loads these records in PublicResults.
-    if (data.scope === 'public' && (current.value.key !== 'records' || keyword.value)) {
-      api<Page<FeedRecord>>('/search?scope=records&node_id=' + data.id)
-        .then(({ items }) => {
-          if (generation === n) publicRecords.value = items
-        })
-        .catch(() => {})
+    if (data.scope === 'public') {
+      await loadPreview()
+      if (generation !== n) return
     }
+    place.value = data
     if (app.me && data.scope === 'public') {
       const response = await api('/subscriptions?node_id=' + data.id)
       if (generation === n) subscribed.value = !!response.items.length
@@ -163,6 +179,7 @@ async function manage(action: 'save' | 'follow' | 'delete' | 'publish') {
   }
 }
 watch([uid, () => app.me?.id], load, { immediate: true })
+useExpiry(() => publicRecords.value, loadPreview, loadPreview)
 watch(
   keyword,
   (value) => {
@@ -211,7 +228,9 @@ onUnmounted(() => {
           <button v-if="!business" class="chip" :disabled="fetchingBusiness" @click="loadBusiness">
             {{ fetchingBusiness ? '查询中…' : '查看高德地址与营业时间' }}
           </button>
-          <p v-else>高德地图 · {{ business.address || '暂无地址' }} · {{ business.hours || '暂无营业时间' }}</p>
+          <p v-else>
+            高德地图 · {{ business.address || '暂无地址' }} · {{ business.hours || '暂无营业时间' }}
+          </p>
         </div>
         <div class="row wrap primary-actions">
           <RouterLink class="btn" :to="{ path: '/record', query: { node_id: place.id } }"
@@ -271,16 +290,21 @@ onUnmounted(() => {
             更多
           </button>
         </div>
-        <div class="tabs">
-          <button
-            v-for="tab in tabs"
-            :key="tab.key"
-            :class="{ active: current.key === tab.key }"
-            @click="switchTab(tab.key)"
-          >
-            {{ tab.label }}
-          </button>
-        </div>
+      </template>
+      <div v-if="!isPrivate" class="tabs place-tabs" aria-label="地点内容">
+        <button
+          v-for="tab in tabs"
+          :key="tab.key"
+          :class="{ active: current.key === tab.key }"
+          :aria-pressed="current.key === tab.key"
+          @click="switchTab(tab.key)"
+        >
+          {{ tab.label }}
+        </button>
+      </div>
+      <section class="place-stream stack" :key="current.key">
+        <div v-if="current.key === 'now'" class="live-heading row"><Radio :size="17" />近 24 小时发布</div>
+        <h2 v-if="isPrivate">我的回忆</h2>
         <form class="row lookup" @submit.prevent="runSearch">
           <input
             v-model="search"
@@ -293,15 +317,22 @@ onUnmounted(() => {
           <button class="icon-btn" title="搜索" aria-label="搜索"><Search :size="20" /></button>
         </form>
         <div v-if="search.trim() !== keyword" class="empty" role="status">正在查找…</div>
+        <div v-if="current.key === 'mine' && !app.me" class="empty">
+          <button class="btn primary" @click="app.requireLogin()">登录查看我的回忆</button>
+        </div>
         <PublicResults
+          v-else
           v-show="search.trim() === keyword"
-          :scope="current.key"
+          :scope="current.key === 'questions' ? 'questions' : 'records'"
+          :record-view="current.key === 'questions' ? undefined : current.key"
           :q="keyword"
           :node="place.id"
-          @records="publicRecords = $event"
         >
           <template #empty>
-            <p>{{ keyword ? '没有找到与「' + keyword + '」相关的内容' : '这里还没有' + current.label }}</p>
+            <p v-if="keyword">没有找到与「{{ keyword }}」相关的内容</p>
+            <p v-else-if="current.key === 'now'">近 24 小时还没有新动态</p>
+            <p v-else-if="current.key === 'mine'">你还没有在这里记过足迹</p>
+            <p v-else>这里还没有{{ current.label }}</p>
             <RouterLink
               v-if="current.key === 'questions'"
               class="btn primary"
@@ -313,7 +344,7 @@ onUnmounted(() => {
             >
           </template>
         </PublicResults>
-      </template>
+      </section>
       <Modal v-model="modal" :title="isPrivate ? '编辑私人地点' : '提交地点纠错'">
         <form class="stack" @submit.prevent="manage('save')">
           <template v-if="isPrivate">
@@ -348,6 +379,46 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
+.place-tabs {
+  gap: 2px;
+  justify-content: space-between;
+}
+.place-tabs button {
+  flex: 1 0 auto;
+  font-size: 14px;
+  padding-inline: 4px;
+}
+.place-tabs .active {
+  position: relative;
+  border-color: transparent;
+  color: var(--brand-strong);
+}
+.place-tabs .active::after {
+  content: '';
+  width: 24px;
+  height: 4px;
+  border-radius: 6px;
+  background: var(--leaf);
+  position: absolute;
+  left: calc(50% - 12px);
+  bottom: -3px;
+}
+.place-stream {
+  gap: 12px;
+  animation: show-stream 0.22s ease-out;
+}
+.live-heading {
+  color: var(--brand);
+  font-size: 13px;
+  gap: 6px;
+  font-weight: 700;
+}
+@keyframes show-stream {
+  from {
+    opacity: 0.3;
+    transform: translateY(5px);
+  }
+}
 .place-header {
   gap: 12px;
   background: linear-gradient(145deg, var(--soft), white 48%);

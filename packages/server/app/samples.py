@@ -24,7 +24,7 @@ from app.modules.social.models import Conversation, Group, GroupMember, Message
 from app.modules.social.relationships import friend_list, pair_key
 from app.sample_community import (
     CHATS, GROUPS, INQUIRIES, INVITATIONS, JOURNALS, NEARBY_ENTRIES, PROFILES, SHARED_TRAILS, TRAILS,
-    NearbyEntry, Profile,
+    Entry, NearbyEntry, Profile,
 )
 from app.sample_sites import SITES
 
@@ -34,6 +34,8 @@ DEMO_HANDLE = "trace_demo"
 TRAIL_ID = str(uuid5(NAMESPACE_URL, "https://github.com/indulge136/Trace#sample-trails"))
 SHARED_TRAIL_ID = str(uuid5(NAMESPACE_URL, "https://github.com/indulge136/Trace#shared-trails"))
 NEARBY_ID = str(uuid5(NAMESPACE_URL, "https://github.com/indulge136/Trace#nearby-notes"))
+LIFE_ID = str(uuid5(NAMESPACE_URL, "https://github.com/indulge136/Trace#life-memories"))
+MOMENTS_ID = str(uuid5(NAMESPACE_URL, "https://github.com/indulge136/Trace#campus-moments"))
 CAMPUS_ID = "333081a9-5e4e-5df6-9dc0-1e7ff641b4a3"
 CAMPUS_FILE = Path(__file__).with_name("campus.local.json")
 if not CAMPUS_FILE.is_file():
@@ -515,7 +517,7 @@ def journal_schedule(instant):
             yield handle, index, entry, occurred.astimezone(UTC)
 
 
-def _journal_entry(db, author, place, entry, occurred, recipients, record_id=None):
+def _journal_entry(db, author, place, entry, occurred, recipients, record_id=None, reaction="seen"):
     record = Record(
         id=record_id or uid(), author_id=author.id, body=entry.text, location_id=place.id,
         display_location_id=place.id, visibility="selected" if recipients else "private",
@@ -526,8 +528,10 @@ def _journal_entry(db, author, place, entry, occurred, recipients, record_id=Non
     db.add(record)
     db.flush()
     for user in recipients:
-        reaction = None if user.id == DEMO_ID else "seen"
-        db.add(Recipient(record_id=record.id, user_id=user.id, reaction=reaction, created_at=occurred))
+        db.add(Recipient(
+            record_id=record.id, user_id=user.id, reaction=None if user.id == DEMO_ID else reaction,
+            created_at=occurred,
+        ))
     return record
 
 
@@ -723,6 +727,45 @@ def _seed_campus(db: Session, instant: datetime) -> None:
     db.flush()
 
 
+def _seed_campus_moments(db: Session, instant: datetime) -> None:
+    # Add short-lived follow-ups at existing sample points. Keep all original notes after expiry.
+    if not demo_available(db) or not db.get(Place, CAMPUS_ID) or db.get(Record, MOMENTS_ID):
+        return
+    updates = {
+        "吉他": (2, 2, 147, "谱子带了，夹子没带。现在是三瓶矿泉水在替我们翻谱。"),
+        "篮球": (2, 5, 170, "人齐了！旁边的半场空出来了，球可以借你们。"),
+        "晚霞": (24, 22, 116, "回去翻相册才发现，云把天空分成了两种颜色。新壁纸就它了。"),
+    }
+    campus = json.loads(CAMPUS_FILE.read_text(encoding="utf-8"))
+    entries = [NearbyEntry(**row) for row in campus["on_campus"] if row["topic"] in updates]
+    topics = _nearby_topics(db, entries)
+    marker = MOMENTS_ID
+    for entry in entries:
+        # Use the original message and its parent area to disambiguate colliding user handles.
+        source = db.execute(
+            select(Place, User).select_from(Record)
+            .join(Place, Record.location_id == Place.id).join(User, Record.author_id == User.id)
+            .where(
+                Place.parent_id == CAMPUS_ID, Place.name == entry.place, Place.status == "active",
+                Place.scope == "public", Place.owner_id.is_(None), Record.display_location_id == Place.id,
+                Record.body == entry.text, Record.status == "active", Record.version == 1,
+                Record.visibility == "public", Record.share_active, User.role == "user", User.status == "active",
+            )
+        ).all()
+        if len(source) != 1:
+            continue
+        place, author = source[0]
+        if not re.fullmatch(rf"{re.escape(entry.author)}(?:_[0-9]+)?", author.handle):
+            continue
+        hours, minutes, image, message = updates[entry.topic]
+        update = entry._replace(minutes_ago=minutes, text=message, image=image)
+        post = _nearby_post(db, update, place, author.id, instant, topics, marker)
+        post.share_duration = f"{hours}h"
+        post.expires_at = post.created_at + timedelta(hours=hours)
+        marker = None
+    db.flush()
+
+
 def _seed_trails(db: Session, instant: datetime) -> None:
     # Deletion is soft. The first inserted row remains the import marker after edits or removal.
     if not demo_available(db) or db.get(Record, TRAIL_ID):
@@ -788,7 +831,7 @@ def shared_sample_friends(db: Session, handles):
             select(Record.body, Record.occurred_at).join(Recipient, Recipient.record_id == Record.id)
             .where(
                 Record.author_id == author.id, Record.status == "active", Record.visibility == "selected",
-                Recipient.user_id == DEMO_ID, Record.body.in_(expected),
+                Recipient.user_id == DEMO_ID, Record.body.in_(expected), Record.share_active,
             )
         ).all()
         if {body for body, _ in shared} != expected:
@@ -823,6 +866,131 @@ def _seed_shared_trails(db: Session, instant: datetime) -> None:
                 occurred -= timedelta(days=2)
             _journal_entry(db, author, places[entry.place], entry, occurred, [demo], marker)
             marker = None
+    db.flush()
+
+
+def _sample_stay_times(db, places):
+    # Update only untouched, originally private sample stops, never a visitor's own check-ins.
+    minutes = {
+        "新华路街角面包房": 12, "循礼门商场天台": 17, "巷里赣味馆": 43,
+        "兰陵路邮电巷": 15, "青苔花房咖啡": 58, "三阳路口袋花园": 22,
+        "纸间旧书店": 32, "西北湖绿化广场": 26, "江滩观芦台": 35,
+    }
+    expected = {
+        (entry.text, places[entry.place].id): minutes[entry.place]
+        for days, entries in TRAILS.items() if days > 0
+        for entry in entries if entry.place in minutes and entry.place in places
+    }
+    for record in db.scalars(select(Record).where(
+        Record.author_id == DEMO_ID, Record.status == "active", Record.visibility == "private",
+        Record.version == 1, Record.created_at == Record.occurred_at, Record.duration_minutes.is_(None),
+        Record.body.in_([body for body, _ in expected]),
+    )):
+        duration = expected.get((record.body, record.location_id))
+        if duration:
+            record.duration_minutes = duration
+
+
+def _sample_pair_day(db, places):
+    if not db.get(Record, TRAIL_ID) or not db.get(Record, SHARED_TRAIL_ID):
+        return
+    partners = [author for author, _, _ in shared_sample_friends(db, {"linwan"})]
+    if len(partners) != 1:
+        return
+    partner = partners[0]
+    # An upgrade must never reinstate a share that either person has withdrawn.
+    granted = {entry.text for entry in JOURNALS[DEMO_HANDLE] if entry.audience == "恋人"}
+    visible = db.scalars(
+        select(Record.body).join(Recipient, Recipient.record_id == Record.id).where(
+            Record.author_id == DEMO_ID, Recipient.user_id == partner.id, Record.status == "active",
+            Record.visibility == "selected", Record.share_active, Record.body.in_(granted),
+        )
+    )
+    if set(visible) != granted:
+        return
+    # Both possible schedules include a visit to this reading room. Use the shared time, not today's clock.
+    room = places.get("菱角湖书房")
+    if not room:
+        return
+    visits = [e.text for e in JOURNALS["linwan"] + SHARED_TRAILS["linwan"][0] if e.place == room.name]
+    stamp = db.scalar(
+        select(Record.occurred_at).join(Recipient, Recipient.record_id == Record.id).where(
+            Record.author_id == partner.id, Recipient.user_id == DEMO_ID, Record.status == "active",
+            Record.visibility == "selected", Record.share_active, Record.display_location_id == room.id,
+            Record.body.in_(visits),
+        ).order_by(Record.occurred_at.desc())
+    )
+    if not stamp:
+        return
+    here = utc(stamp).astimezone(ZoneInfo("Asia/Shanghai"))
+    midnight = here.replace(hour=0, minute=0, second=0, microsecond=0)
+    author = db.get(User, DEMO_ID)
+    for entry, before, reaction in [
+        (Entry("", "新华路街角面包房", 52, "店里多了个小烤箱，原地把早餐加了两次热。"), 78, "pat"),
+        (Entry("", room.name, 120, "书架最底下还有一排，差点错过最后一本。"), 6, "sticker"),
+    ]:
+        if entry.place not in places:
+            continue
+        gap = min(timedelta(minutes=before), (here - midnight) * before / 90)
+        _journal_entry(
+            db, author, places[entry.place], entry, (here - gap).astimezone(UTC), [partner], reaction=reaction,
+        )
+
+
+def _seed_life(db: Session, instant: datetime) -> None:
+    if not demo_available(db) or db.get(Record, LIFE_ID):
+        return
+    places = _trail_places(db)
+    _sample_stay_times(db, places)
+    _sample_pair_day(db, places)
+
+    # Keep travel stops out of public discovery while giving the private map its city hierarchy.
+    for city, stops in [
+        ("长沙", [("太平街巷口", 28.1928, 112.9694), ("湘江边的长椅", 28.1871, 112.9648)]),
+        ("南昌", [("百花洲书摊", 28.6802, 115.8911), ("赣江边的台阶", 28.6876, 115.8780)]),
+    ]:
+        parent = db.scalar(select(Place).filter_by(kind="city", name=city, scope="public", status="active"))
+        if not parent:
+            parent = Place(name=city, kind="city", aliases=[city + "市"])
+            db.add(parent)
+            db.flush()
+        for name, lat, lon in stops:
+            places[name] = Place(
+                kind="place", name=name, owner_id=DEMO_ID, scope="private", parent_id=parent.id,
+                lat=lat, lon=lon, description=f"{city}（示例地点）",
+            )
+            db.add(places[name])
+    db.flush()
+
+    zone = ZoneInfo("Asia/Shanghai")
+    today = instant.astimezone(zone).date()
+    last_month = (today.replace(day=1) - timedelta(days=1)).replace(day=6)
+    anniversary = today.replace(day=28) if today.month == 2 and today.day == 29 else today
+    one_year = anniversary.replace(year=today.year - 1)
+    two_years = anniversary.replace(year=today.year - 2)
+    trip = today - timedelta(days=128)
+    marker = LIFE_ID
+    for day, at, place, minutes, image, body, tag in [
+        (last_month, "14:22", "六点半桌游室", 118, 141, "最后一局反超两分。这个比分我能记一年。", "桌游"),
+        (last_month, "17:44", "东湖听涛长廊", 35, 199, "骑累了就把车一停，看别人骑。", "骑行"),
+        (trip, "13:40", "太平街巷口", 31, 22, "辣得眼泪汪汪，走回去又加了一份。", "旅行"),
+        (trip, "18:26", "湘江边的长椅", 48, 198, "小卖部的冰汽水，留到江边才打开。", "晚霞"),
+        (one_year, "09:50", "纸间旧书店", 62, 127, "第一次进来，离开的时候背包里多了三本书。", "读书"),
+        (one_year, "13:08", "兰陵路邮电巷", 20, 8, "第一次见它还这么小，尾巴已经翘到天上去了。", "猫"),
+        (one_year, "17:52", "江滩观芦台", 29, 157, "云好像一大朵棉花糖。", "晚霞"),
+        (two_years, "11:08", "百花洲书摊", 27, 122, "找零时老板问要不要用两张旧明信片抵了。要！", "读书"),
+        (two_years, "16:20", "赣江边的台阶", 46, 86, "赣江边坐了一会儿，和路过的人轮流给对方拍照。", "旅行"),
+    ]:
+        if place not in places:
+            continue
+        occurred = datetime.combine(day, time.fromisoformat(at), zone).astimezone(UTC)
+        record = Record(
+            id=marker or uid(), author_id=DEMO_ID, location_id=places[place].id, visibility="private",
+            duration_minutes=minutes, body=body, occurred_at=occurred, created_at=occurred, topics=[{"name": tag}],
+        )
+        record.media_ids = [_photo(db, image, DEMO_ID, "record", record.id)]
+        db.add(record)
+        marker = None
     db.flush()
 
 
@@ -874,6 +1042,8 @@ def populate(db: Session) -> None:
         _seed_shared_trails(db, instant)
         _seed_nearby(db, instant)
         _seed_campus(db, instant)
+        _seed_campus_moments(db, instant)
+        _seed_life(db, instant)
         return
     if not db.scalar(select(User.id).limit(1)) and not db.scalar(select(Place.id).limit(1)):
         _seed_original(db)
@@ -910,3 +1080,5 @@ def populate(db: Session) -> None:
     _seed_shared_trails(db, instant)
     _seed_nearby(db, instant)
     _seed_campus(db, instant)
+    _seed_campus_moments(db, instant)
+    _seed_life(db, instant)

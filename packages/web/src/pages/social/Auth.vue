@@ -46,7 +46,7 @@ function submit(demo = false) {
       <header class="soc-ticket">
         <Route class="soc-trail" aria-hidden="true" />
         <h1>
-          <img src="../../icon.svg" width="50" height="50" alt="" />
+          <img src="/trace.svg" width="50" height="50" alt="" />
           {{ registering ? '创建账号' : '登录 Trace' }}
         </h1>
         <p>{{ registering ? '好友可以通过用户号找到你。' : '继续记录足迹，查看亲友近况。' }}</p>

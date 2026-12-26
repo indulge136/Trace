@@ -1,299 +1,319 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { onBeforeRouteLeave } from 'vue-router'
-import { MapPin, Navigation, Pause, Play, LockKeyhole } from 'lucide-vue-next'
-import PlacePicker from '@/components/PlacePicker.vue'
-import { api, requestKey } from '@/api/client'
-import { useApp } from '@/store'
-import type { Place, FeedRecord } from '@/types'
+import { computed, defineAsyncComponent, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
+import {
+  Bell,
+  Camera,
+  ChevronRight,
+  Clock3,
+  Footprints,
+  Images,
+  LockKeyhole,
+  MapPin,
+  Navigation,
+  Pause,
+  Play,
+  Route,
+  ScanLine,
+  Square,
+} from 'lucide-vue-next'
+import { localInput } from '@/time'
+import { useCapture, minute, clock } from './capture'
+import ReminderSettings from './ReminderSettings.vue'
+import VisitStops from './VisitStops.vue'
+import FocusHistory from './FocusHistory.vue'
 
-interface Reading {
-  lat: number
-  lon: number
-  time: number
-}
-interface Stop extends Reading {
-  id: string
-  last: number
-  name: string
-  body: string
-  place: Place | null
-  editing: boolean
-}
-const app = useApp()
-const active = ref(false),
-  paused = ref(false),
-  busy = ref(false),
-  hint = ref(''),
-  error = ref('')
-const stops = ref<Stop[]>([]),
-  saved = ref<FeedRecord[]>([])
-const status = computed(() => (paused.value ? '采样已中断' : active.value ? '正在记录停留' : '行程定位'))
-const minute = 60_000
-let started = 0,
-  timer = 0,
-  generation = 0
-let anchor: Reading | undefined,
-  last = 0,
-  current: string | undefined
-let permission: PermissionStatus | undefined
-const time = (ms: number) =>
-  new Date(ms).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
-function distance(a: Reading, b: Reading) {
-  const d = Math.PI / 180
-  const h =
-    Math.sin(((a.lat - b.lat) * d) / 2) ** 2 +
-    Math.cos(a.lat * d) * Math.cos(b.lat * d) * Math.sin(((a.lon - b.lon) * d) / 2) ** 2
-  return 12_742_000 * Math.asin(Math.min(1, Math.sqrt(h)))
-}
-function interrupt() {
-  generation++
-  window.clearInterval(timer)
-  anchor = undefined
-  last = 0
-  current = undefined
-  paused.value = active.value
-  hint.value = '继续后将从新的停留片段开始。'
-}
-function stop() {
-  interrupt()
-  started = 0
-  active.value = paused.value = false
-  stops.value = []
-  keys.clear()
-  hint.value = ''
-  if (permission) permission.onchange = null
-}
-function revoke() {
-  stop()
-  error.value = '定位权限已关闭，未保留的停留点已清除。'
-}
-function sample(position: GeolocationPosition) {
-  const { accuracy, latitude: lat, longitude: lon } = position.coords
-  if (accuracy > 100) {
-    hint.value = '定位精度不足，正在等待更准确的位置。'
-    return
-  }
-  const reading = { lat, lon, time: position.timestamp }
-  if (!anchor || reading.time - last > 2 * minute || distance(reading, anchor) > 100) {
-    anchor = reading
-    current = undefined
-  }
-  last = reading.time
-  const minutes = Math.floor((last - anchor.time) / minute)
-  hint.value = '在当前范围已停留约 ' + minutes + ' 分钟'
-  if (minutes < 15) return
-  if (!current) {
-    current = requestKey()
-    stops.value.unshift({
-      ...anchor,
-      id: current,
-      last,
-      name: time(anchor.time) + ' 的停留点',
-      body: '',
-      place: null,
-      editing: false,
-    })
-  }
-  const candidate = stops.value.find((s) => s.id === current)
-  if (candidate && !candidate.editing && !busy.value && !keys.has(candidate.id)) candidate.last = last
-}
-function read() {
-  if (Date.now() - started >= 12 * 60 * minute) {
-    stop()
-    hint.value = '本次行程已满 12 小时，采样已结束。'
-    return
-  }
-  if (document.hidden) {
-    interrupt()
-    return
-  }
-  const token = generation
-  navigator.geolocation.getCurrentPosition(
-    (result) => {
-      if (token === generation) sample(result)
-    },
-    (e) => {
-      if (token !== generation) return
-      if (e.code === 1) revoke()
-      else hint.value = '暂时没有定位信号，一分钟后重试。'
-    },
-    { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 },
-  )
-}
-async function start() {
-  error.value = ''
-  if (!window.isSecureContext || !navigator.geolocation) {
-    error.value = '此浏览器无法定位，请使用安全连接，或手动记录。'
-    return
-  }
-  if (!started) started = Date.now()
-  active.value = true
-  paused.value = false
-  hint.value = '正在获取位置…'
-  const token = ++generation
-  timer = window.setInterval(read, minute)
-  read()
-  try {
-    const state = await navigator.permissions?.query({ name: 'geolocation' })
-    if (token === generation && state) {
-      permission = state
-      state.onchange = () => {
-        if (state.state === 'denied') revoke()
-      }
-    }
-  } catch {
-    /* Some browsers only signal permission failures through getCurrentPosition. */
-  }
-}
-function discard(id: string) {
-  keys.delete(id)
-  stops.value = stops.value.filter((x) => x.id !== id)
-}
-const keys = new Map<string, { body: string; key: string }>()
-async function save(s: Stop) {
-  if (busy.value) return
-  error.value = ''
-  const name = s.place?.name || s.name.trim()
-  if (!name) {
-    error.value = '请填写地点名称'
-    return
-  }
-  busy.value = true
-  try {
-    const body = JSON.stringify({
-      name,
-      location_id: s.place?.id,
-      lat: s.lat,
-      lon: s.lon,
-      body: s.body,
-      arrived_at: new Date(s.time).toISOString(),
-      departed_at: new Date(s.last).toISOString(),
-      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-    })
-    if (keys.get(s.id)?.body !== body) keys.set(s.id, { body, key: requestKey() })
-    const record = await api<FeedRecord>('/records/stops', {
-      method: 'POST',
-      headers: { 'Idempotency-Key': keys.get(s.id)!.key },
-      body,
-    })
-    saved.value.unshift(record)
-    discard(s.id)
-    app.toast('已保存为私密足迹')
-  } catch (e) {
-    error.value = (e as Error).message
-  } finally {
-    busy.value = false
-  }
-}
-async function confirmEnd() {
-  return !stops.value.length || (await app.confirm('结束行程并清除未保留的停留点？'))
-}
-function visibility() {
-  if (active.value && document.hidden) interrupt()
-}
-onBeforeRouteLeave(() => !busy.value && confirmEnd())
-onMounted(() => document.addEventListener('visibilitychange', visibility))
-onBeforeUnmount(() => {
-  stop()
-  document.removeEventListener('visibilitychange', visibility)
+const PhotoJournal = defineAsyncComponent(() => import('./PhotoJournal.vue'))
+const route = useRoute()
+const capture = useCapture()
+const modes = [
+  { id: 'quick', name: '随手记', icon: Camera },
+  { id: 'remind', name: '提醒我', icon: Bell },
+  { id: 'visit', name: '智能到访', icon: ScanLine },
+  { id: 'focus', name: '专注行程', icon: Route },
+]
+const selected = computed(() => {
+  const mode = route.query.mode
+  if (mode === 'photos' || mode === 'visit' || mode === 'remind' || mode === 'focus') return mode
+  return capture.active || 'visit'
 })
+const visit = computed(() => selected.value === 'visit')
+const here = computed(() => selected.value === capture.active)
+const threshold = ref(15)
+const endTime = ref(localInput(new Date(Date.now() + 120 * minute)))
+watch(selected, () => {
+  if (!capture.active) {
+    capture.error = ''
+    capture.hint = ''
+  }
+})
+function start() {
+  const end = visit.value ? Date.now() + 12 * 60 * minute : new Date(endTime.value).getTime()
+  capture.start(visit.value ? 'visit' : 'focus', end, threshold.value)
+}
 </script>
 <template>
   <section class="page stack journey">
-    <div class="between">
-      <h1>本次行程</h1>
-      <RouterLink class="btn sm" to="/me/records">我的足迹</RouterLink>
-    </div>
-    <section class="card stack tracker" :class="{ tracking: active && !paused }">
-      <h2><Navigation :size="26" /> {{ status }}</h2>
-      <p v-if="!active" class="muted">
-        开启后请保持此页在前台。若在 100 米范围停留 15 分钟，会在这里列出可保留的地点。切换应用会暂停定位。
-      </p>
-      <p v-if="hint" role="status">{{ hint }}</p>
-      <p class="small muted">
-        <LockKeyhole :size="15" /> 确认保留后才会上传。结束、退出、撤销授权或满 12 小时后清除其余采样。
-      </p>
-      <div class="row wrap">
-        <button v-if="!active || paused" class="btn primary" @click="start">
-          <Play :size="17" />{{ paused ? '继续定位' : '开启本次行程' }}
-        </button>
-        <button v-else class="btn" @click="interrupt"><Pause :size="17" />暂停</button>
-        <button
-          v-if="active"
-          class="btn"
-          :disabled="busy"
-          @click="
-            confirmEnd().then((ok) => {
-              if (ok) stop()
-            })
-          "
-        >
-          结束行程
-        </button>
-        <RouterLink v-else class="btn" to="/record">手动记录</RouterLink>
-      </div>
-      <p v-if="error" class="error" role="alert">{{ error }}</p>
-    </section>
-    <article v-for="s in stops" :key="s.id" class="card stack">
-      <h3><MapPin :size="18" /> {{ s.place?.name || s.name }} · {{ time(s.time) }}–{{ time(s.last) }}</h3>
-      <small class="muted">纬度 {{ s.lat.toFixed(5) }}　经度 {{ s.lon.toFixed(5) }}</small>
-      <template v-if="s.editing">
-        <PlacePicker v-model="s.place" placeholder="选择已有地点（选填）" />
-        <label v-if="!s.place" class="field">私人地点名称<input v-model="s.name" maxlength="100" /></label>
-        <textarea v-model="s.body" maxlength="3000" placeholder="写点什么，留空则记录停留时长" />
-      </template>
-      <div class="row wrap">
-        <button class="btn primary" :disabled="busy" @click="save(s)">仅自己保留</button>
-        <button class="btn" :disabled="busy" @click="s.editing = !s.editing">
-          {{ s.editing ? '收起' : '编辑' }}
-        </button>
-        <button class="btn" :disabled="busy" @click="discard(s.id)">忽略</button>
-      </div>
-    </article>
-    <RouterLink v-for="item in saved" :key="item.id" class="card between" :to="'/records/' + item.id"
-      >{{ item.place?.name }} · 已保留 <span>查看足迹 →</span></RouterLink
+    <header class="page-title">
+      <h1>记录方式</h1>
+      <RouterLink to="/me/records" class="btn sm"><Footprints :size="16" />我的足迹</RouterLink>
+    </header>
+    <nav class="ways" aria-label="记录方式">
+      <RouterLink
+        v-for="way in modes"
+        :key="way.id"
+        replace
+        :to="way.id === 'quick' ? '/record' : { path: '/me/journey', query: { mode: way.id } }"
+        :aria-current="selected === way.id ? 'page' : undefined"
+        :class="[way.id, { chosen: selected === way.id }]"
+      >
+        <span
+          ><component :is="way.icon" :size="22" /><i v-if="capture.active === way.id" aria-label="已开启"
+        /></span>
+        {{ way.name }}
+      </RouterLink>
+    </nav>
+    <RouterLink
+      v-if="capture.active && !here"
+      class="row continue"
+      replace
+      :to="{ path: '/me/journey', query: { mode: capture.active } }"
     >
+      <Navigation :size="18" /><strong class="grow"
+        >{{ capture.active === 'visit' ? '智能到访' : '专注行程' }} ·
+        {{ capture.paused ? '已暂停' : '正在记录' }}</strong
+      >查看<ChevronRight :size="16" />
+    </RouterLink>
+    <RouterLink v-if="selected !== 'photos'" class="organize row" to="/me/journey?mode=photos">
+      <span><Images :size="24" /></span>
+      <div class="grow">
+        <h3>整理今天</h3>
+        <small>从相册按时间、地点整理足迹</small>
+      </div>
+      <ChevronRight :size="20" />
+    </RouterLink>
+    <p v-if="capture.storageError" role="alert" class="error">{{ capture.storageError }}</p>
+    <div class="stack pane" :key="selected">
+      <PhotoJournal v-if="selected === 'photos'" />
+      <ReminderSettings v-else-if="selected === 'remind'" />
+      <template v-else>
+        <section class="card stack tracker" :class="{ live: here && capture.running }">
+          <div class="between wrap">
+            <h2 class="row">
+              <component :is="visit ? MapPin : Navigation" :size="22" /> {{ visit ? '智能到访' : '专注行程' }}
+            </h2>
+            <span v-if="here" class="small"><Clock3 :size="15" /> {{ clock(capture.deadline) }} 结束</span>
+          </div>
+          <template v-if="!here">
+            <p v-if="visit" class="muted">
+              在 100 米范围内停留一段时间后，生成一条候选足迹。你来决定保留哪些。
+            </p>
+            <p v-else class="muted">前台每 10 秒定位一次，记录步行或骑行路线。暂停前后的轨迹分段保存。</p>
+            <label v-if="visit" class="between"
+              >最短停留时间
+              <select aria-label="最短停留时间" v-model.number="threshold">
+                <option v-for="n in [5, 10, 15, 30]" :value="n" :key="n">{{ n }} 分钟</option>
+              </select>
+            </label>
+            <label v-else class="field"
+              >自动结束时间
+              <input
+                type="datetime-local"
+                required
+                aria-label="自动结束时间"
+                v-model="endTime"
+                :min="localInput(new Date())"
+              />
+            </label>
+          </template>
+          <p v-if="capture.hint && (here || !capture.active)" role="status">{{ capture.hint }}</p>
+          <div class="row wrap" v-if="!capture.active || here">
+            <button v-if="!capture.running" class="btn primary grow" @click="start">
+              <Play :size="17" />{{ capture.paused ? '继续定位' : visit ? '开启本次行程' : '开始专注行程' }}
+            </button>
+            <button v-else class="btn grow" @click="capture.pause"><Pause :size="17" />暂停</button>
+            <button v-if="here" class="btn grow" @click="capture.finish('定位已停止。')">
+              <Square :size="15" />结束行程
+            </button>
+          </div>
+          <p v-else class="small muted">请先结束正在进行的行程。</p>
+          <p v-if="capture.error && !capture.active" class="error" role="alert">{{ capture.error }}</p>
+          <p class="small muted">
+            <LockKeyhole :size="14" />
+            {{
+              visit ? '前台每分钟定位一次，最长 12 小时。' : '轨迹仅存本机。'
+            }}切换应用即暂停，关闭网页即结束。
+          </p>
+        </section>
+        <VisitStops v-if="visit" />
+        <FocusHistory v-else />
+      </template>
+    </div>
+    <p v-if="selected !== 'photos'" class="small muted terms">
+      提醒、候选点和行程只保留在此浏览器，重新登录同一账号可查看。确认保留的足迹会同步到账号。
+    </p>
   </section>
 </template>
 <style scoped>
 .journey {
   max-width: 720px;
 }
-.tracker {
-  background: linear-gradient(155deg, var(--soft), var(--surface) 65%);
+.page-title {
+  margin-bottom: 0;
 }
-.tracker h2 {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  margin: 5px 0 3px 6px;
+.ways {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
 }
-.tracker h2 svg {
-  width: 48px;
-  height: 48px;
+.ways a {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 7px;
+  padding: 12px 0;
+  font-size: 14px;
+  border-radius: 18px;
+  border: 1px solid var(--line);
+  font-weight: 650;
+  background: var(--surface);
+  transition:
+    background 0.2s,
+    border-color 0.2s;
+}
+.ways span {
+  position: relative;
+  display: grid;
+  place-items: center;
+  background: var(--soft);
+  color: var(--brand);
+  width: 42px;
+  height: 42px;
+  border-radius: 15px;
+  transition: transform 0.2s;
+}
+.ways i {
+  position: absolute;
+  right: -2px;
+  top: -2px;
+  width: 12px;
+  height: 12px;
   border-radius: 50%;
-  padding: 12px;
-  color: var(--brand);
-  background: white;
-  box-shadow: 0 0 0 7px #33aa5d15;
+  border: 2px solid var(--surface);
+  background: var(--leaf);
 }
-.tracking h2 svg {
-  color: white;
-  background: var(--brand);
-  box-shadow:
-    0 0 0 5px #33aa5d2b,
-    0 0 0 10px #33aa5d15;
+.ways .quick span {
+  color: #ac441d;
+  background: #ffeadb;
 }
-.tracker [role='status'] {
+.ways .remind span {
+  color: #845906;
+  background: #fff3c4;
+}
+.ways .focus span {
+  color: #255e9e;
+  background: #dfedff;
+}
+.ways .chosen {
+  background: var(--soft);
+  border-color: var(--leaf);
   color: var(--brand-strong);
-  font-weight: 600;
 }
-.journey article small {
-  font-variant-numeric: tabular-nums;
+.ways .chosen span {
+  background: var(--brand);
+  color: var(--surface);
+  transform: rotate(-6deg);
 }
-.journey a.card span,
-.journey h3 svg {
+.ways a:active span {
+  transform: scale(0.94);
+}
+.continue {
+  background: var(--soft);
+  color: var(--brand-strong);
+  border-radius: 15px;
+  padding: 12px 15px;
+}
+.organize {
+  border-radius: var(--radius);
+  padding: 14px 17px;
+  gap: 14px;
+  background:
+    radial-gradient(ellipse 60% 170% at 95% -40%, #ffda6545 65%, transparent 66%),
+    linear-gradient(110deg, #fff6d7, #ffeedf);
+  color: #693e19;
+  transition: transform 0.2s;
+}
+.organize span {
+  width: 45px;
+  height: 45px;
+  border-radius: 15px;
+  background: var(--surface);
+  display: grid;
+  place-items: center;
+  transform: rotate(-6deg);
+  color: #ae552b;
+  box-shadow: 0 3px 8px #a96f2521;
+  transition: transform 0.2s;
+}
+.organize:active span {
+  transform: rotate(4deg);
+}
+.tracker {
+  gap: 14px;
+}
+.tracker select {
+  width: auto;
+  min-width: 110px;
+}
+.tracker h2 svg,
+.tracker [role='status'] {
   color: var(--brand);
+  font-weight: 650;
+}
+.tracker.live {
+  background: linear-gradient(145deg, var(--soft), var(--surface) 70%);
+}
+.terms {
+  padding-inline: 5px;
+}
+.pane {
+  animation: journey-appear 0.22s ease-out;
+}
+@keyframes journey-appear {
+  from {
+    opacity: 0.45;
+    transform: translateY(6px);
+  }
+}
+@media (max-width: 470px) {
+  .ways {
+    gap: 5px;
+  }
+  .ways a {
+    font-size: 13px;
+  }
+  .journey,
+  .pane {
+    gap: 12px;
+  }
+  .organize {
+    padding: 12px 14px;
+    gap: 10px;
+  }
+  .organize small {
+    font-size: 12px;
+  }
+}
+@media (max-width: 350px) {
+  .ways a {
+    font-size: 12px;
+  }
+  .ways span {
+    width: 37px;
+    height: 37px;
+  }
+  .organize {
+    padding-inline: 10px;
+  }
 }
 </style>

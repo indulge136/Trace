@@ -11,6 +11,7 @@ import {
   Plus,
   RotateCw,
   Route,
+  PanelsTopLeft,
 } from 'lucide-vue-next'
 import { api, ApiError, mediaUrl } from '@/api/client'
 import { useApp } from '@/store'
@@ -18,6 +19,9 @@ import { localInput } from '@/time'
 import GeoMap from '@/components/GeoMap.vue'
 import Modal from '@/components/Modal.vue'
 import { buildTrail, frequencyColors, type FootprintData, type RouteMode } from '@/components/footprints'
+import { reactions } from './shared'
+import { hasExpired, useExpiry } from './expiry'
+import ReactionBar from './ReactionBar.vue'
 
 // Omit authorId for my own map. A friend's map uses only what they shared with me.
 const props = defineProps<{ authorId?: string }>()
@@ -121,7 +125,9 @@ async function load(background = false) {
     active.value = ''
   }
   try {
-    const result = await api<FootprintData>('/records/routes?' + query.value, { signal: controller.signal })
+    const result = await api<FootprintData>('/records/routes?' + query.value, {
+      signal: controller.signal,
+    })
     if (controller.signal.aborted) return
     if (props.authorId && mode.value === 'today')
       latestDay.value = result.points[0]?.occurred_at.slice(0, 10) || ''
@@ -143,8 +149,21 @@ function move(step: number) {
 function refreshDay() {
   const day = currentDay()
   today.value = day
-  if (props.authorId && !document.hidden && !request) load(true)
+  if (!document.hidden && !request) load(true)
 }
+useExpiry(
+  () => data.value?.points ?? [],
+  () => {
+    if (!data.value) return
+    if (props.authorId) data.value = undefined
+    else
+      data.value = {
+        ...data.value,
+        points: data.value.points.map((p) => (hasExpired(p) ? { ...p, expires_at: null, reactions: [] } : p)),
+      }
+    void load(true)
+  },
+)
 watch(mode, () => {
   active.value = ''
 })
@@ -168,6 +187,9 @@ onBeforeUnmount(() => {
         <RouterLink :to="listPath"><Footprints :size="19" />{{ title }}</RouterLink>
       </h2>
       <span class="totals">{{ summary }}</span>
+      <RouterLink v-if="authorId" class="together" :to="'/me/pair/' + authorId">
+        <PanelsTopLeft :size="16" />两人回看
+      </RouterLink>
       <slot name="action">
         <RouterLink class="records-link" :to="listPath" aria-label="足迹列表"
           ><List :size="16" />足迹列表<ChevronRight :size="15"
@@ -255,7 +277,9 @@ onBeforeUnmount(() => {
                 selected.occurred_at.slice(mode === 'today' ? 11 : 5, 16).replace('T', ' ')
               }}</time></span
             >
-            <span class="excerpt">{{ selected.body || '查看足迹照片' }}</span>
+            <span class="excerpt">{{
+              selected.body || (selected.media_id ? '查看足迹照片' : '已到访')
+            }}</span>
           </span>
         </RouterLink>
         <div v-if="trail.points.length > 1" class="stepper">
@@ -273,6 +297,20 @@ onBeforeUnmount(() => {
         </div>
       </footer>
     </template>
+    <div v-if="authorId && selected" class="pair-tools">
+      <ReactionBar
+        :id="selected.id"
+        :value="selected.reactions?.[0]"
+        compact
+        @change="load(true)"
+        @unavailable="load()"
+      />
+    </div>
+    <RouterLink v-else-if="selected?.reactions?.length" :to="'/records/' + selected.id" class="feedback">
+      亲友回应 ·
+      {{ [...new Set(selected.reactions.map((name) => reactions[name]))].join('、')
+      }}<ChevronRight :size="15" />
+    </RouterLink>
     <Modal v-model="choosing" title="自定义时间范围">
       <form class="date-form" @submit.prevent="applyDates">
         <label class="field"
@@ -293,6 +331,45 @@ onBeforeUnmount(() => {
   padding: 0;
   overflow: hidden;
   min-width: 0;
+}
+.pair-tools,
+.feedback,
+.together {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  min-height: 44px;
+  color: var(--brand-strong);
+  font-size: 13px;
+  font-weight: 650;
+}
+.pair-tools,
+.feedback {
+  margin: 0 var(--gutter);
+  padding-block: 5px 9px;
+  border-top: 1px solid var(--line);
+}
+.pair-tools :deep(.replies) {
+  flex: 1 1 264px;
+}
+.together {
+  flex: none;
+  flex-wrap: nowrap;
+  margin-left: auto;
+  padding-inline: 10px;
+  min-height: 36px;
+  background: var(--soft);
+  border-radius: 18px;
+  justify-content: center;
+}
+.heading .together + .records-link {
+  margin-left: 0;
+}
+@media (max-width: 370px) {
+  .together svg {
+    display: none;
+  }
 }
 .heading,
 .heading h2,

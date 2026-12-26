@@ -6,17 +6,15 @@ import {
   ArrowLeft,
   ChevronRight,
   Settings2,
-  MapPin,
   Map,
   BookOpen,
   RefreshCw,
-  Heart,
   LockKeyhole,
-  Image as ImageIcon,
 } from 'lucide-vue-next'
 import { mediaUrl } from '@/api/client'
 import { createAtlas, atlasKey, photos, status, dateLabel } from './state'
 import AtlasMap from './AtlasMap.vue'
+import Highlights from './Highlights.vue'
 import TripEditor from './TripEditor.vue'
 import Reader from './Reader.vue'
 import Dialogs from './Dialogs.vue'
@@ -33,7 +31,12 @@ watch(
   () => a.trip?.id,
   () => (showMap.value = false),
 )
-const photoCount = computed(() => a.trips.reduce((n, t) => n + photos(t).length, 0))
+function showCrossings() {
+  a.resetMap()
+  a.filter = '都来过'
+  showMap.value = true
+  requestAnimationFrame(() => document.querySelector('.atlas-map')?.scrollIntoView({ block: 'nearest' }))
+}
 </script>
 <template>
   <section class="atlas stack">
@@ -68,20 +71,23 @@ const photoCount = computed(() => a.trips.reduce((n, t) => n + photos(t).length,
         </button>
       </div>
     </header>
-    <p v-if="a.error && !a.dialog" class="atlas-error" role="alert">{{ a.error }}</p>
+    <p v-if="a.error && !a.dialog" class="atlas-error" role="alert">
+      {{ a.error }}
+    </p>
     <div v-if="!a.loaded && !a.error" class="empty">正在打开地图册…</div>
     <template v-else-if="!a.member">
       <div class="welcome">
         <BookHeart :size="41" />
         <h2>把一起走过的路，装进一本书</h2>
         <p>和一位好友共同选地点、排日程，把两部手机里的照片放进同一站。</p>
-        <small><LockKeyhole :size="14" /> 对方确认后才会开启，不会同步个人足迹。</small>
+        <small><LockKeyhole :size="14" /> 对方确认后开启，仅从双方指定分享过的足迹中找交集。</small>
       </div>
       <Members />
     </template>
     <template v-else>
       <button v-if="invitations.length" class="btn" @click="a.open('manage')">
-        有 {{ invitations.length }} 条待确认的地图册邀请 <ChevronRight :size="16" />
+        有 {{ invitations.length }} 条待确认的地图册邀请
+        <ChevronRight :size="16" />
       </button>
       <Reader v-if="a.reading && a.trip" :key="a.trip.id" :trip="a.trip" />
       <div v-else class="atlas-layout" :class="{ 'home-shelf': !a.trip && !!recent, 'on-map': showMap }">
@@ -92,15 +98,7 @@ const photoCount = computed(() => a.trips.reduce((n, t) => n + photos(t).length,
         <div class="atlas-left stack">
           <TripEditor v-if="a.trip" :trip="a.trip" :key="a.trip.id" />
           <template v-else>
-            <div class="row totals">
-              <span
-                ><MapPin /> <b>{{ new Set(a.stopList.map((x) => x.s.place_id)).size }}</b> 个地点</span
-              ><span
-                ><Heart /> <b>{{ a.stopList.length }}</b> 次到访</span
-              ><span
-                ><ImageIcon /> <b>{{ photoCount }}</b> 张照片</span
-              >
-            </div>
+            <Highlights :key="a.member.id" @crossings="showCrossings" />
             <button v-if="recent" class="hero" @click="a.go(recent, recent.finished)">
               <img v-if="recent.cover" :src="mediaUrl(recent.cover, true)" alt="" />
               <div>
@@ -159,7 +157,9 @@ const photoCount = computed(() => a.trips.reduce((n, t) => n + photos(t).length,
                         ></span
                       >
                     </button>
-                    <button class="chip" @click="a.go(t)">{{ t.finished ? '整理' : '查看' }}</button>
+                    <button class="chip" @click="a.go(t)">
+                      {{ t.finished ? '整理' : '查看' }}
+                    </button>
                   </div>
                 </div></template
               >

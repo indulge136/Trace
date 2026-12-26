@@ -9,6 +9,7 @@ import {
   Map,
   Plus,
   Search,
+  PanelsTopLeft,
   UsersRound,
 } from 'lucide-vue-next'
 import { useApp } from '@/store'
@@ -21,6 +22,7 @@ import RecordCard from '@/components/RecordCard.vue'
 import GeoMap from '@/components/GeoMap.vue'
 import FootprintMap from './FootprintMap.vue'
 import { buildTrail } from '@/components/footprints'
+import { hasExpired, useExpiry } from './expiry'
 const view = useRoute(),
   app = useApp()
 const friends = ref<User[]>([]),
@@ -63,6 +65,9 @@ const trail = computed(() => {
         occurred_at: r.occurred_at,
         media_id: r.media_ids[0] ?? null,
         body: r.body,
+        reactions: r.my_reaction
+          ? [r.my_reaction]
+          : (r.recipients ?? []).flatMap((user) => user.reaction ?? []),
       },
     ]
   })
@@ -83,7 +88,10 @@ async function load() {
   try {
     const result = dayMode.value
       ? await api('/records/day?' + params)
-      : { items: await allPages<FeedRecord>('/records?' + params), segments: [] }
+      : {
+          items: await allPages<FeedRecord>('/records?' + params),
+          segments: [],
+        }
     if (rev === revision) {
       items.value = result.items
       segments.value = result.segments
@@ -101,6 +109,13 @@ function focusPin(id: string) {
   active.value = id
   document.getElementById('r-' + id)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
 }
+useExpiry(
+  () => items.value,
+  () => {
+    items.value = items.value.filter((item) => !hasExpired(item))
+    void load()
+  },
+)
 function reset() {
   date.value = ''
   search.value = ''
@@ -145,7 +160,7 @@ onBeforeUnmount(() => {
         <RouterLink v-if="!mine" class="btn sm atlas-link" to="/me/atlas"
           ><BookHeart :size="17" />我们的地图册</RouterLink
         >
-        <RouterLink v-if="mine" class="btn sm" to="/me/journey"><Map :size="17" />本次行程</RouterLink
+        <RouterLink v-if="mine" class="btn sm" to="/me/journey"><Map :size="17" />记录方式</RouterLink
         ><RouterLink class="btn sm" :to="mine ? '/record' : '/me/friends'"
           ><component :is="mine ? Plus : UsersRound" :size="17" />{{
             mine ? '记一条' : '好友与分组'
@@ -184,11 +199,15 @@ onBeforeUnmount(() => {
           <input type="date" v-model="date" :max="today" aria-label="选择日期" />
           <select v-if="mine" v-model="visibility" aria-label="可见范围">
             <option value="">所有范围</option>
-            <option v-for="(text, k) in permissions" :value="k" :key="k">{{ text }}</option>
+            <option v-for="(text, k) in permissions" :value="k" :key="k">
+              {{ text }}
+            </option>
           </select>
           <select v-else-if="groups.length" v-model="group" aria-label="按分组筛选">
             <option value="">全部分组</option>
-            <option v-for="g in groups" :value="g.id" :key="g.id">{{ g.name }}</option>
+            <option v-for="g in groups" :value="g.id" :key="g.id">
+              {{ g.name }}
+            </option>
           </select>
         </div>
         <div class="row keyword">
@@ -212,6 +231,13 @@ onBeforeUnmount(() => {
           /></RouterLink>
         </template>
       </FootprintMap>
+      <RouterLink
+        v-if="!mine && author && !chosenFriend"
+        :to="{ path: '/me/pair/' + author, query: { date: date || undefined } }"
+        class="btn"
+      >
+        <PanelsTopLeft :size="17" />两人回看
+      </RouterLink>
       <div v-if="dayMode && trail.points.length" class="map-wrap">
         <GeoMap :trail="trail" :active="active" @select="focusPin" /><span class="pill map-note"
           ><Map :size="14" />记录点连线</span
@@ -247,7 +273,8 @@ onBeforeUnmount(() => {
           "
         >
           <CalendarDays :size="15" />
-          <time :datetime="r.occurred_at">{{ r.occurred_at.slice(0, 16).replace('T', ' ') }}</time> 查看这一天
+          <time :datetime="r.occurred_at">{{ r.occurred_at.slice(0, 16).replace('T', ' ') }}</time>
+          查看这一天
           <ChevronRight :size="14" />
         </button>
         <RecordCard :record="r" />

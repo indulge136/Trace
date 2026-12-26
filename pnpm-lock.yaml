@@ -23,9 +23,15 @@ importers:
       '@fontsource-variable/nunito':
         specifier: ^6.0.0
         version: 6.0.0
+      china-division:
+        specifier: 2.7.0
+        version: 2.7.0
       eviltransform:
         specifier: 0.2.2
         version: 0.2.2
+      exifr:
+        specifier: 7.1.3
+        version: 7.1.3
       leaflet:
         specifier: ^1.9.4
         version: 1.9.4
@@ -498,6 +504,9 @@ packages:
   change-case@5.4.4:
     resolution: {integrity: sha512-HRQyTk2/YPEkt9TnUPbOpr64Uw3KOicFWPVBb+xiHvd6eBx/qPr9xqfBFDT8P2vWsvvz4jbEkfDe71W3VyNu2w==}
 
+  china-division@2.7.0:
+    resolution: {integrity: sha512-4uUPAT+1WfqDh5jytq7omdCmHNk3j+k76zEG/2IqaGcYB90c2SwcixttcypdsZ3T/9tN1TTpBDoeZn+Yw/qBEA==}
+
   colorette@1.4.0:
     resolution: {integrity: sha512-Y2oEozpomLn7Q3HFP7dpww7AtMJplbM9lGZP6RDfHqmbeRjiwRg4n6VM6j4KLmRke85uWEI7JqF17f3pqdRA0g==}
 
@@ -531,6 +540,9 @@ packages:
 
   eviltransform@0.2.2:
     resolution: {integrity: sha512-2mbiUIXuiJOPmXFOA/h3kQrXvTWdCPDdKdm3cnUfAWbuQu1pdInsaoM4trnCTlTF1l++EAvo4fcRu2b6kQdChQ==}
+
+  exifr@7.1.3:
+    resolution: {integrity: sha512-g/aje2noHivrRSLbAUtBPWFbxKdKhgj/xr1vATDdUXPOFYJlQ62Ft0oy+72V6XLIpDJfHs6gXLbBLAolqOXYRw==}
 
   fast-deep-equal@3.1.3:
     resolution: {integrity: sha512-f3qQ9oQy9j2AhBe/H9VC91wLmKBCCU/gDOnKNAYG5hswO7BLKj09Hc5HYNz9cGI++xlpDCIgDaitVs03ATR84Q==}
@@ -1144,6 +1156,8 @@ snapshots:
 
   change-case@5.4.4: {}
 
+  china-division@2.7.0: {}
+
   colorette@1.4.0: {}
 
   copy-anything@4.1.5: {}
@@ -1190,6 +1204,8 @@ snapshots:
   estree-walker@2.0.2: {}
 
   eviltransform@0.2.2: {}
+
+  exifr@7.1.3: {}
 
   fast-deep-equal@3.1.3: {}
 

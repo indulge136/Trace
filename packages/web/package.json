@@ -8,7 +8,9 @@
   },
   "dependencies": {
     "@fontsource-variable/nunito": "^6.0.0",
+    "china-division": "2.7.0",
     "eviltransform": "0.2.2",
+    "exifr": "7.1.3",
     "leaflet": "^1.9.4",
     "lucide-vue-next": "^0.544.0",
     "pinia": "^3.0.3",

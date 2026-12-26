@@ -5,6 +5,7 @@ import { ArrowLeft, ChevronUp, Globe2, MapPin, Users, X } from 'lucide-vue-next'
 import { api, requestKey } from '@/api/client'
 import type { FeedRecord, Place, Topic } from '@/types'
 import { useApp } from '@/store'
+import { useExpiry } from '../records/expiry'
 import PlacePicker from '@/components/PlacePicker.vue'
 import TopicInput from '@/components/TopicInput.vue'
 import AvailabilityPicker from './AvailabilityPicker.vue'
@@ -52,6 +53,14 @@ const snapshot = computed(() =>
   ]),
 )
 const parentLabel = computed(() => place.value?.path?.at(-2)?.name || '上级区域')
+useExpiry(
+  () => (source.value ? [source.value] : []),
+  () => {
+    const pristine = initial.value === snapshot.value
+    source.value = null
+    if (pristine) initial.value = snapshot.value
+  },
+)
 let submitted = false
 let lastBody = ''
 let key = requestKey()

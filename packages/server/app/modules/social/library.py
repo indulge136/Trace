@@ -51,7 +51,7 @@ def visible_target(db, kind, target_id, viewer):
         from app.modules.records import record_dict
 
         row = db.get(Record, target_id)
-        if row and row.visibility == "public":
+        if row and row.current_visibility == "public":
             return record_dict(db, row, viewer, public=True)
     elif kind == "question":
         from app.modules.places import Question, question_dict
@@ -92,7 +92,7 @@ def favorites(
         records = db.scalars(select(Record).where(Record.id.in_(target_ids))).all()
         cards = {row.id: card for row, card in public_cards(db, records, actor)}
         for record in records:
-            if record.visibility != "public":
+            if record.current_visibility != "public":
                 cards[record.id] = record_dict(db, record, actor)
     result["items"] = [
         {
@@ -185,14 +185,14 @@ def report_target(db, kind, target_id):
     row = db.get(models[kind], target_id)
     if not row or row.status in ("deleted", "merged"):
         return None
-    if kind == "record" and row.visibility != "public":
+    if kind == "record" and row.current_visibility != "public":
         return None
     if kind == "record_comment":
         parent = db.get(Record, row.record_id)
         if (
             row.visibility != "public"
             or not parent
-            or parent.visibility != "public"
+            or parent.current_visibility != "public"
             or parent.status != "active"
         ):
             return None
@@ -259,6 +259,7 @@ def report(payload: ReportInput, db: DB, actor: Actor, request: Request):
 
 def report_data(db, issue):
     obj = report_target(db, issue.kind, issue.target_id)
+    parent = db.get(Record, obj.record_id) if isinstance(obj, RecordComment) else obj
     content = None
     if obj:
         if issue.kind == "user":
@@ -279,6 +280,7 @@ def report_data(db, issue):
         "version": issue.version,
         "status": issue.status,
         "content": content,
+        "expires_at": utc(parent.expires_at) if isinstance(parent, Record) and parent.expires_at else None,
         "target_status": obj.status if obj else "unavailable",
         "media_ids": getattr(obj, "media_ids", []) if obj and obj.status == "active" else [],
         "history": [

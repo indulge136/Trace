@@ -3,6 +3,7 @@ import { ref, watch } from 'vue'
 import { ListChecks, MapPin, Tags } from 'lucide-vue-next'
 import { api, mediaUrl } from '@/api/client'
 import { useApp } from '@/store'
+import { useExpiry, hasExpired } from '../records/expiry'
 import Modal from '@/components/Modal.vue'
 import Panel from './Panel.vue'
 import { change, dateTime, targetLabels, useAction } from './common'
@@ -16,6 +17,7 @@ type Report = {
   reason: string
   content: string | null
   created_at: string
+  expires_at?: string | null
   version: number
   media_ids: string[]
   history: { reason: string; action: string; actor_id: string; created_at: string }[]
@@ -35,6 +37,19 @@ const selected = ref<Report>()
 const action = ref('')
 const reason = ref('')
 const modal = ref(false)
+useExpiry(
+  () => rows.value,
+  () => {
+    for (const item of rows.value) {
+      if (!hasExpired(item)) continue
+      item.content = null
+      item.media_ids = []
+      item.target_status = 'unavailable'
+      item.expires_at = null
+      if (selected.value?.id === item.id) modal.value = false
+    }
+  },
+)
 let seq = 0
 async function load(more = false) {
   if (app.me?.role !== 'admin') return

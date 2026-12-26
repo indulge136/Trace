@@ -69,6 +69,94 @@ def test_invitation_requires_consent(make_user):
     assert get(a, "/atlases") == []
 
 
+def test_pair_replay_and_pinned_shares_obey_display_location_and_revocation(pair):
+    from datetime import timedelta
+
+    from app.core import Record, SessionLocal, now
+
+    a, b, c, root, *_ = pair
+    me = get(a, "/me")["id"]
+    friend = get(b, "/me")["id"]
+    city = a.post(API + "/places", json={"name": "晴川", "kind": "city"}).json()["id"]
+    pin = a.post(API + "/places", json={
+        "name": "南门", "kind": "place", "parent_id": city, "lat": 30.4, "lon": 110.1,
+    }).json()["id"]
+
+    def share(client, recipient, at, shown=pin):
+        response = client.post(API + "/records", json={
+            "visibility": "selected", "body": "路过", "location_id": pin,
+            "display_location_id": shown, "recipient_ids": [recipient],
+            "occurred_at": at, "share_duration": "2h",
+        })
+        assert response.status_code == 201, response.text
+        return response.json()["id"]
+
+    yesterday = share(a, friend, "2025-04-01T15:59Z", city)
+    mine = share(a, friend, "2025-04-01T16:03Z")
+    other = share(b, me, "2025-04-01T18:05Z")
+    private = a.post(API + "/records", json={"body": "家里"}).json()["id"]
+    path = "/pair-days/" + friend
+    call(c, path, method="GET", status=404)
+    replay = get(a, path)
+    assert replay["day"] == "2025-04-02" and replay["previous"] == "2025-04-01"
+    assert replay["segments"] == [[mine], [other]]
+    assert [m["id"] for m in replay["moments"]] == [mine, other]
+    earlier = get(a, path + "?day=2025-04-01")
+    assert earlier["following"] == "2025-04-02" and earlier["segments"] == []
+    point = earlier["moments"][0]
+    assert point["id"] == yesterday and point["place_id"] is point["lat"] is None
+    call(a, root + "/moments/" + private, {"wanted": True}, "PUT", status=404)
+    saved = root + "/moments/" + other
+    for client in (a, b):
+        call(client, saved, {"wanted": True}, "PUT")
+        album = get(client, root + "/map")
+        assert [r["id"] for r in album["moments"]] == [other]
+        assert len(album["crossings"]) == 1
+    assert get(a, path)["moments"][1]["saved"]
+    with SessionLocal.begin() as db:
+        db.get(Record, other).expires_at = now() - timedelta(seconds=1)
+    assert [m["id"] for m in get(a, path)["moments"]] == [mine]
+    assert not get(b, root + "/map").get("moments")
+    assert not get(a, root + "/map").get("crossings")
+    call(a, root + "/moments/" + mine, {"wanted": True}, "PUT")
+    call(a, "/records/" + mine + "/audience", {"visibility": "private"}, "PUT")
+    assert not get(b, root + "/map").get("moments")
+    call(a, "/friends/" + friend, method="DELETE", status=204)
+    call(b, "/pair-days/" + me, method="GET", status=404)
+
+
+def test_voice_replies_are_private_to_author_and_sender(pair):
+    from base64 import b64encode
+
+    a, b, c, *_ = pair
+    friends(a, c)
+    data = {
+        "body": "猫猫", "visibility": "selected",
+        "recipient_ids": [get(user, "/me")["id"] for user in (b, c)],
+    }
+    record = a.post(API + "/records", json=data).json()
+    path = API + "/records/" + record["id"]
+    thread = path + "/comments"
+    for invalid in ("oops", "bad~", b64encode(bytes(480002)).decode()):
+        assert b.post(thread, json={"voice_pcm": invalid}).status_code == 422
+    frames = b64encode(bytes(32000)).decode()
+    reply = b.post(thread, json={"voice_pcm": frames}).json()
+    assert reply["voice_ms"] == 1000 and "voice_pcm" not in reply
+    url = thread + "/" + reply["id"] + "/voice"
+    for user in (a, b):
+        audio = user.get(url)
+        assert audio.headers["content-type"] == "audio/wav"
+        assert audio.content.startswith(b"RIFF") and len(audio.content) == 32044
+    assert c.get(url).status_code == 404
+    assert not c.get(thread).json()["items"]
+    assert a.delete(thread + "/" + reply["id"]).status_code == 204
+    assert b.get(url).status_code == 404
+    reply = b.post(thread, json={"voice_pcm": frames}).json()
+    assert a.put(path + "/audience", json={"visibility": "public"}).is_success
+    assert a.get(thread + "/" + reply["id"] + "/voice").status_code == 404
+    assert b.post(thread, json={"voice_pcm": frames}).status_code == 422
+
+
 def test_wishes_history_and_revisit(pair):
     a, b, c, root, place, trip = pair
     call(b, root + "/places/" + place + "/interest", {"wanted": True}, "PUT")

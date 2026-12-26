@@ -96,6 +96,8 @@ export async function previewMap(map: L.Map, signal: AbortSignal) {
     }).addTo(captions)
   }
   function labels() {
+    // The offline vector layer only covers Wuhan. Keep the orientation grid at regional scale.
+    map.getContainer().classList.toggle('regional', map.getZoom() < 10)
     if (map.getZoom() >= 11.5) captions.addTo(map)
     else captions.remove()
   }

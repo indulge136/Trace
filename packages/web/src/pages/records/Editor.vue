@@ -11,10 +11,14 @@ import {
   ChevronDown,
   MapPin,
   NotebookPen,
+  Hourglass,
+  Images,
+  LocateFixed,
+  Route,
 } from 'lucide-vue-next'
 import { api, mediaUrl, requestKey } from '@/api/client'
 import { useApp } from '@/store'
-import type { Audience, FeedRecord, Group, Place, Topic, User } from '@/types'
+import type { Audience, FeedRecord, Group, Place, Topic, User, ShareDuration } from '@/types'
 import { localZone, localInput, instant } from '@/time'
 import { allPages, localTime, permissions, type Draft } from './shared'
 import PhotoInput from '@/components/PhotoInput.vue'
@@ -22,6 +26,8 @@ import Avatar from '@/components/Avatar.vue'
 import TopicInput from '@/components/TopicInput.vue'
 import PlacePicker from '@/components/PlacePicker.vue'
 import Modal from '@/components/Modal.vue'
+import VoiceReply from './VoiceReply.vue'
+import { clock, savePrivate } from './capture'
 const app = useApp(),
   route = useRoute(),
   router = useRouter()
@@ -39,6 +45,22 @@ const place = ref<Place | null>(null),
 const preview = ref(false),
   audienceExpanded = ref(false),
   more = ref(false)
+const listening = ref(false)
+const voice = ref<string | null>()
+const originalVoice = ref('')
+const hasVoice = computed(() => !!voice.value || !!originalVoice.value)
+function changeVoice(value: string) {
+  voice.value = value || (source.value || draft.value ? null : undefined)
+  originalVoice.value = ''
+}
+const locating = ref(false)
+const durations: { value: ShareDuration; label: string }[] = [
+  { value: null, label: '长期展示' },
+  { value: '30m', label: '30 分钟' },
+  { value: '2h', label: '2 小时' },
+  { value: 'tonight', label: '今天结束前' },
+  { value: '24h', label: '24 小时' },
+]
 const form = reactive({
   body: '',
   media: [] as string[],
@@ -46,6 +68,7 @@ const form = reactive({
   review: false,
   at: localTime(),
   visibility: 'private' as Audience,
+  duration: null as ShareDuration,
   recipients: [] as string[],
   display: '',
   cost: '',
@@ -80,12 +103,14 @@ const payload = computed(() => ({
   kind: form.review ? 'review' : 'note',
   body: form.body,
   media_ids: form.media,
+  voice_pcm: voice.value,
   topics: form.topics,
   timezone: timezone.value,
   occurred_at: occurred.value,
   location_id: place.value?.id || null,
   display_location_id: form.visibility === 'private' ? null : form.display || null,
   visibility: form.visibility,
+  share_duration: form.visibility === 'private' ? null : form.duration,
   recipient_ids: form.visibility === 'selected' ? form.recipients : [],
   experience: form.review
     ? {
@@ -105,7 +130,11 @@ watch(snapshot, () => {
 })
 async function canLeave() {
   if (saved) return true
-  if (busy.value || uploading.value) {
+  if (listening.value) {
+    app.toast('请先完成或取消录音')
+    return false
+  }
+  if (busy.value || uploading.value || locating.value) {
     app.toast('请等保存完成')
     return false
   }
@@ -144,6 +173,7 @@ function restore(item: Partial<FeedRecord>) {
   originalTime.value = item.occurred_at || ''
   form.at = localInput(item.occurred_at || new Date(), timezone.value)
   form.visibility = item.visibility || 'private'
+  form.duration = item.share_duration || null
   form.recipients = item.recipient_ids || []
   form.display = item.display_location_id || ''
   form.tips = item.experience?.tips || ''
@@ -168,12 +198,19 @@ onMounted(async () => {
       source.value = d.source_record_id || ''
       version.value = d.base_version || undefined
       restore({ ...d.payload, media_ids: d.media_ids })
+      voice.value = d.payload.voice_pcm
+      if (d.has_voice) originalVoice.value = '/api/v1/record-drafts/' + d.id + '/voice'
+      else if (source.value && voice.value !== null) {
+        const original = await api<FeedRecord>('/records/' + source.value)
+        if (original.voice_ms) originalVoice.value = '/api/v1/records/' + original.id + '/voice'
+      }
       node = d.payload.location_id || ''
     } else if (source.value) {
       const item = await api<FeedRecord>('/records/' + source.value)
       if (item.author.id !== app.me?.id) throw new Error('仅作者可编辑')
       version.value = item.version
       restore(item)
+      if (item.voice_ms) originalVoice.value = '/api/v1/records/' + item.id + '/voice'
       node = item.location_id || ''
     }
     if (node) {
@@ -188,12 +225,59 @@ onMounted(async () => {
     loading.value = false
   }
 })
+let point: GeolocationPosition | undefined
+const hereKey = requestKey()
+async function saveHere() {
+  if (locating.value || busy.value || uploading.value || listening.value) return
+  const owner = app.me?.id
+  error.value = ''
+  locating.value = true
+  try {
+    if (!navigator.geolocation || !window.isSecureContext) throw new Error('请使用安全连接，或手动添加位置。')
+    point ||= await new Promise<GeolocationPosition>((resolve, reject) =>
+      navigator.geolocation.getCurrentPosition(
+        resolve,
+        () => reject(new Error('无法获取位置，请检查定位权限，或手动添加位置。')),
+        { timeout: 12000, maximumAge: 0, enableHighAccuracy: true },
+      ),
+    )
+    if (!owner || app.me?.id !== owner) return
+    if (point.coords.accuracy > 100) {
+      point = undefined
+      throw new Error('距离误差超过 100 米，请稍后重试或手动添加位置。')
+    }
+    const at = new Date(point.timestamp).toISOString()
+    const item = await savePrivate(
+      {
+        name: clock(point.timestamp) + ' 的位置',
+        lat: point.coords.latitude,
+        lon: point.coords.longitude,
+        arrived_at: at,
+        departed_at: at,
+        timezone: localZone,
+      },
+      hereKey,
+    )
+    saved = true
+    app.toast('已记下当前位置，仅自己可见')
+    await router.replace('/records/' + item.id)
+  } catch (e) {
+    app.toast((e as Error).message, 'error')
+  } finally {
+    locating.value = false
+  }
+}
 async function submit(saveDraft = false, confirmed = false) {
-  if (busy.value || uploading.value) return
+  if (busy.value || uploading.value || listening.value || locating.value) return
   error.value = ''
   if (!saveDraft) {
-    if (!form.media.length && !form.body.trim()) {
-      error.value = '请写点什么，或者选一张照片'
+    const empty = !form.media.length && !form.body.trim() && !hasVoice.value
+    if (empty && (!place.value || form.review)) {
+      error.value = form.review ? '请写下体验、录语音或选一张照片' : '写点文字、录语音、选照片或添加地点'
+      return
+    }
+    if (empty && form.visibility !== 'private' && !form.display) {
+      error.value = '仅记录地点时，请选择要分享的位置'
       return
     }
     if (form.review && !place.value) {
@@ -275,20 +359,55 @@ const choices: { key: Audience; icon: typeof LockKeyhole }[] = [
   <section class="page editor">
     <header class="page-title">
       <h1>{{ source ? '编辑足迹' : '记足迹' }}</h1>
-      <RouterLink to="/me/drafts" class="btn sm"><FilePenLine :size="16" />草稿箱</RouterLink>
+      <div class="row links">
+        <RouterLink to="/me/journey" class="btn sm"><Route :size="16" />记录方式</RouterLink>
+        <RouterLink to="/me/drafts" class="btn sm"><FilePenLine :size="16" />草稿箱</RouterLink>
+      </div>
     </header>
     <div v-if="loading" class="empty">加载中…</div>
     <p v-else-if="fatal" class="error">{{ fatal }}</p>
-    <form v-else class="stack" @submit.prevent="submit()">
+    <form v-else class="stack" :inert="locating || busy" @submit.prevent="submit()">
       <div class="card stack compose">
         <textarea
           v-model="form.body"
+          rows="2"
           maxlength="3000"
           class="body"
           placeholder="记下此刻的心情，或分享一个好去处…"
           aria-label="足迹内容"
         />
         <PhotoInput v-model="form.media" @busy="uploading = $event" />
+        <div class="row wrap quick">
+          <VoiceReply
+            :model-value="voice || ''"
+            :source="originalVoice"
+            :disabled="uploading || busy || locating"
+            @update:model-value="changeVoice"
+            @busy="listening = $event"
+          />
+          <template
+            v-if="
+              !source &&
+              !draft &&
+              !place &&
+              initial === snapshot &&
+              !listening &&
+              !hasVoice &&
+              !form.media.length &&
+              !form.body
+            "
+          >
+            <button
+              type="button"
+              class="chip"
+              :disabled="listening || uploading || locating"
+              @click="saveHere"
+            >
+              <LocateFixed :size="16" />{{ locating ? '定位中…' : '只记当前位置' }}
+            </button>
+            <RouterLink class="chip" to="/me/journey?mode=photos"><Images :size="16" />整理今天</RouterLink>
+          </template>
+        </div>
         <div class="two">
           <PlacePicker :model-value="place" @update:model-value="setPlace" placeholder="添加位置（可选）" />
           <input
@@ -381,6 +500,15 @@ const choices: { key: Audience; icon: typeof LockKeyhole }[] = [
             }}
           </p>
         </template>
+        <label v-if="form.visibility !== 'private'" class="duration between">
+          <span><Hourglass :size="17" /> 分享时长</span>
+          <select v-model="form.duration" aria-label="分享时长">
+            <option v-for="d in durations" :key="d.label" :value="d.value">{{ d.label }}</option>
+          </select>
+        </label>
+        <p v-if="form.visibility !== 'private' && form.duration" class="small muted">
+          到期后自动收回，原足迹仅自己可见。
+        </p>
         <label v-if="form.visibility !== 'private' && place" class="field"
           >对外展示位置<select v-model="form.display">
             <option value="">隐藏位置</option>
@@ -390,8 +518,9 @@ const choices: { key: Audience; icon: typeof LockKeyhole }[] = [
       </section>
       <p v-if="error" class="error">{{ error }}</p>
       <div class="row actions">
-        <button type="button" class="btn" :disabled="busy || uploading" @click="submit(true)">保存草稿</button
-        ><button type="submit" class="btn primary grow" :disabled="busy || uploading">
+        <button type="button" class="btn" :disabled="busy || uploading || listening" @click="submit(true)">
+          保存草稿</button
+        ><button type="submit" class="btn primary grow" :disabled="busy || uploading || listening">
           {{ busy ? '保存中…' : label }}
         </button>
       </div>
@@ -399,6 +528,7 @@ const choices: { key: Audience; icon: typeof LockKeyhole }[] = [
     <Modal v-model="preview" title="预览公开内容"
       ><div class="stack">
         <p class="preview-body">{{ form.body }}</p>
+        <strong v-if="hasVoice" class="small">包含一段语音，发布后所有人均可收听。</strong>
         <div class="row wrap preview-img">
           <img v-for="id in form.media" :key="id" :src="mediaUrl(id, true)" alt="预览" />
         </div>
@@ -414,6 +544,10 @@ const choices: { key: Audience; icon: typeof LockKeyhole }[] = [
           <small v-if="form.cost !== ''">人均 ¥{{ form.cost }}　</small
           ><small v-if="form.wait !== ''">等候 {{ form.wait }} 分钟</small>
         </div>
+        <p v-if="form.duration" class="small muted">
+          <Hourglass :size="15" /> {{ durations.find((d) => d.value === form.duration)?.label }} ·
+          到期后仅自己可见
+        </p>
         <button class="btn primary" @click="submit(false, true)">公开发布</button>
       </div></Modal
     >
@@ -422,6 +556,61 @@ const choices: { key: Audience; icon: typeof LockKeyhole }[] = [
 <style scoped>
 .editor {
   max-width: 740px;
+}
+.duration select {
+  width: auto;
+}
+.duration svg {
+  color: var(--brand);
+}
+.duration {
+  animation: show-duration 0.2s ease-out;
+}
+@keyframes show-duration {
+  from {
+    opacity: 0.3;
+    transform: translateY(-4px);
+  }
+}
+.quick {
+  gap: 8px;
+}
+.quick :deep(.voice > .btn:not(.danger)) {
+  color: var(--brand-strong);
+  background: var(--soft);
+  border-color: transparent;
+}
+.quick .chip {
+  min-height: 44px;
+  gap: 5px;
+  padding-inline: 10px;
+}
+.editor .links {
+  gap: 6px;
+}
+@media (max-width: 480px) {
+  .editor .page-title {
+    gap: 8px;
+  }
+  .editor .links .btn {
+    padding-inline: 9px;
+    gap: 4px;
+    min-height: 44px;
+  }
+  .quick {
+    gap: 5px;
+  }
+  .quick .chip,
+  .quick :deep(.voice > .btn) {
+    font-size: 12px;
+    padding-inline: 7px;
+    gap: 3px;
+  }
+}
+@media (max-width: 365px) {
+  .editor .links .btn svg {
+    display: none;
+  }
 }
 .compose .body {
   background: repeating-linear-gradient(transparent 0 33px, var(--line) 33px 34px);
@@ -556,8 +745,39 @@ const choices: { key: Audience; icon: typeof LockKeyhole }[] = [
   border-radius: 10px;
 }
 @media (max-width: 610px) {
+  .editor {
+    padding-top: 12px;
+  }
+  .editor .page-title {
+    margin-bottom: 12px;
+  }
+  .compose {
+    gap: 10px;
+  }
+  .compose .body {
+    min-height: 78px;
+  }
+  .compose :deep(.photos:not(:has(.photo)) .add-img) {
+    height: 54px;
+    width: calc((100% - 10px) / 2);
+    flex-direction: row;
+    border-radius: 14px;
+    gap: 8px;
+    font-weight: 650;
+  }
+  .compose :deep(.add-img svg) {
+    width: 20px;
+    height: 20px;
+  }
+  .quick {
+    justify-content: space-between;
+  }
+  .quick .chip {
+    flex: 1 0 auto;
+  }
   .two {
     grid-template-columns: 100%;
+    gap: 9px;
   }
   .scope {
     gap: 4px;
@@ -566,6 +786,9 @@ const choices: { key: Audience; icon: typeof LockKeyhole }[] = [
   }
 }
 @media (max-width: 359px) {
+  .quick > .chip svg {
+    display: none;
+  }
   .scope {
     flex-direction: column;
     font-size: 12px;
