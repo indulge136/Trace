@@ -17,7 +17,7 @@ class Task(Entity, Base):
     __tablename__ = "visit_tasks"
     __table_args__ = (
         Index("ix_visit_due", "status", "next_action_at"),
-        CheckConstraint("amount BETWEEN 1 AND 20"),
+        CheckConstraint("amount BETWEEN 0 AND 20", name="ck_visit_amount"),
     )
     requester_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
     helper_id: Mapped[str | None] = mapped_column(ForeignKey("users.id"), index=True)

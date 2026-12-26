@@ -563,6 +563,10 @@ def test_disallow_non_sample_and_invalid_qualification(setup, monkeypatch):
     monkeypatch.setenv("TRACE_E2E", "0")
     assert write(a, "", data=data).status_code == 403
     assert not ok(c.get(BASE))["items"]
+    monkeypatch.delenv("TRACE_VISITS_MODE")
+    assert ok(write(a, "", data=data))["reward"]["status"] == "reserved"
+    data["reward"]["amount"] = 0
+    assert ok(write(c, "", data=data))["reward"]["status"] == "free"
 
 
 def test_revision_dispute_admin(setup, make_user):
@@ -615,3 +619,18 @@ def test_demo_gate_and_deadline(setup, monkeypatch):
     scan(now() + timedelta(hours=2))
     assert ok(a.get(BASE + "/" + task["id"]))["status"] == "expired"
     assert ok(a.get(BASE + "/wallet"))["available"] == 100
+
+
+def test_free_help_without_ledger(setup):
+    a, b, _, data = setup
+    data["reward"]["amount"] = -1
+    assert write(a, "", data=data).status_code == 422
+    data["reward"]["amount"] = 0
+    t = started(a, b, data)
+    assert t["reward"]["status"] == "free"
+    t = ok(act(b, t, "reports", answer(t)))
+    t = ok(act(a, t, "review", {"action": "accept"}))
+    assert t["status"] == "accepted" and t["reward"]["status"] == "free"
+    ok(act(a, ok(write(a, "", data=data)), "cancel"))
+    for user in (a, b):
+        assert ok(user.get(BASE + "/wallet")) == {"available": 100, "reserved": 0, "entries": []}

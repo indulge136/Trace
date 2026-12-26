@@ -227,7 +227,7 @@
     "/api/v1/visits": {
       "get": {
         "tags": [
-          "探店委托"
+          "帮我看看"
         ],
         "summary": "Visits",
         "operationId": "visits_api_v1_visits_get",
@@ -342,7 +342,7 @@
       },
       "post": {
         "tags": [
-          "探店委托"
+          "帮我看看"
         ],
         "summary": "Create",
         "operationId": "create_api_v1_visits_post",
@@ -383,7 +383,7 @@
     "/api/v1/visits/search": {
       "post": {
         "tags": [
-          "探店委托"
+          "帮我看看"
         ],
         "summary": "Nearby",
         "operationId": "nearby_api_v1_visits_search_post",
@@ -424,7 +424,7 @@
     "/api/v1/visits/route": {
       "post": {
         "tags": [
-          "探店委托"
+          "帮我看看"
         ],
         "summary": "Along Route",
         "operationId": "along_route_api_v1_visits_route_post",
@@ -465,7 +465,7 @@
     "/api/v1/visits/wallet": {
       "get": {
         "tags": [
-          "探店委托"
+          "帮我看看"
         ],
         "summary": "Wallet",
         "operationId": "wallet_api_v1_visits_wallet_get",
@@ -484,7 +484,7 @@
     "/api/v1/visits/{id}": {
       "get": {
         "tags": [
-          "探店委托"
+          "帮我看看"
         ],
         "summary": "Details",
         "operationId": "details_api_v1_visits__id__get",
@@ -526,7 +526,7 @@
     "/api/v1/visits/{id}/reward": {
       "get": {
         "tags": [
-          "探店委托"
+          "帮我看看"
         ],
         "summary": "Reward",
         "operationId": "reward_api_v1_visits__id__reward_get",
@@ -566,7 +566,7 @@
     "/api/v1/admin/visit-disputes": {
       "get": {
         "tags": [
-          "探店委托"
+          "帮我看看"
         ],
         "summary": "Cases",
         "operationId": "cases_api_v1_admin_visit_disputes_get",
@@ -585,7 +585,7 @@
     "/api/v1/admin/visit-disputes/{id}": {
       "get": {
         "tags": [
-          "探店委托"
+          "帮我看看"
         ],
         "summary": "Inspect Case",
         "operationId": "inspect_case_api_v1_admin_visit_disputes__id__get",
@@ -627,7 +627,7 @@
     "/api/v1/visits/{id}/claim": {
       "post": {
         "tags": [
-          "探店委托"
+          "帮我看看"
         ],
         "summary": "Visit Claim",
         "operationId": "visit_claim_api_v1_visits__id__claim_post",
@@ -679,7 +679,7 @@
     "/api/v1/visits/{id}/check-in": {
       "post": {
         "tags": [
-          "探店委托"
+          "帮我看看"
         ],
         "summary": "Visit Check In",
         "operationId": "visit_check_in_api_v1_visits__id__check_in_post",
@@ -731,7 +731,7 @@
     "/api/v1/visits/{id}/release": {
       "post": {
         "tags": [
-          "探店委托"
+          "帮我看看"
         ],
         "summary": "Visit Release",
         "operationId": "visit_release_api_v1_visits__id__release_post",
@@ -773,7 +773,7 @@
     "/api/v1/visits/{id}/cancel": {
       "post": {
         "tags": [
-          "探店委托"
+          "帮我看看"
         ],
         "summary": "Visit Cancel",
         "operationId": "visit_cancel_api_v1_visits__id__cancel_post",
@@ -815,7 +815,7 @@
     "/api/v1/visits/{id}/draft": {
       "put": {
         "tags": [
-          "探店委托"
+          "帮我看看"
         ],
         "summary": "Visit Draft",
         "operationId": "visit_draft_api_v1_visits__id__draft_put",
@@ -867,7 +867,7 @@
     "/api/v1/visits/{id}/reports": {
       "post": {
         "tags": [
-          "探店委托"
+          "帮我看看"
         ],
         "summary": "Visit Reports",
         "operationId": "visit_reports_api_v1_visits__id__reports_post",
@@ -919,7 +919,7 @@
     "/api/v1/visits/{id}/review": {
       "post": {
         "tags": [
-          "探店委托"
+          "帮我看看"
         ],
         "summary": "Visit Review",
         "operationId": "visit_review_api_v1_visits__id__review_post",
@@ -971,7 +971,7 @@
     "/api/v1/visits/{id}/disputes": {
       "post": {
         "tags": [
-          "探店委托"
+          "帮我看看"
         ],
         "summary": "Visit Disputes",
         "operationId": "visit_disputes_api_v1_visits__id__disputes_post",
@@ -1023,7 +1023,7 @@
     "/api/v1/visits/{id}/decision": {
       "put": {
         "tags": [
-          "探店委托"
+          "帮我看看"
         ],
         "summary": "Visit Decision",
         "operationId": "visit_decision_api_v1_visits__id__decision_put",
@@ -1075,7 +1075,7 @@
     "/api/v1/admin/visit-disputes/{id}/assign": {
       "post": {
         "tags": [
-          "探店委托"
+          "帮我看看"
         ],
         "summary": "Visit Assign",
         "operationId": "visit_assign_api_v1_admin_visit_disputes__id__assign_post",
@@ -1117,7 +1117,7 @@
     "/api/v1/admin/visit-disputes/{id}/resolve": {
       "post": {
         "tags": [
-          "探店委托"
+          "帮我看看"
         ],
         "summary": "Visit Resolve",
         "operationId": "visit_resolve_api_v1_admin_visit_disputes__id__resolve_post",
@@ -11047,7 +11047,7 @@
           "amount": {
             "type": "integer",
             "maximum": 20.0,
-            "minimum": 1.0,
+            "minimum": 0.0,
             "title": "Amount"
           }
         },

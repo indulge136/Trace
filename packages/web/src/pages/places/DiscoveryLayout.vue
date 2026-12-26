@@ -30,7 +30,7 @@ const router = useRouter()
 const tabs = computed(() => [
   { id: 'hot', label: props.nearby ? '距离最近' : '热门' },
   { id: 'latest', label: '最新' },
-  ...(app.config.visits_enabled || props.mode === 'visits' ? [{ id: 'visits', label: '探店' }] : []),
+  ...(app.config.visits_enabled || props.mode === 'visits' ? [{ id: 'visits', label: '帮我看看' }] : []),
 ])
 function switchMode(id: string) {
   if (props.personal) return emit('sort', id)
@@ -66,8 +66,8 @@ function finishSwipe(e: TouchEvent) {
         </button>
       </div>
       <div class="row between discover-switches">
-        <div v-if="personal" class="row modes" aria-label="我的探店">
-          <strong>我的探店</strong>
+        <div v-if="personal" class="row modes" aria-label="我的互助">
+          <strong>我的互助</strong>
           <button
             v-for="(label, id) in { posted: '发布', taken: '接单' }"
             :key="id"

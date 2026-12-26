@@ -22,7 +22,7 @@ class Question(Input):
 
 class Reward(Input):
     unit: Literal["demo_point"]
-    amount: int = Field(strict=True, ge=1, le=20)
+    amount: int = Field(strict=True, ge=0, le=20)
 
 
 class Publish(Input):

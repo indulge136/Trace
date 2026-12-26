@@ -24,7 +24,7 @@ onMounted(async () => {
 </script>
 <template>
   <section class="page stack visits">
-    <RouterLink class="v-link" to="/visits">‹ 探店大厅</RouterLink>
+    <RouterLink class="v-link" to="/visits">‹ 帮我看看</RouterLink>
     <h1>模拟积分</h1>
     <p v-if="error" class="v-error">{{ error }}</p>
     <template v-if="data"
