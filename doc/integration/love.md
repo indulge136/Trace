@@ -4,16 +4,18 @@
 
 ## 武汉演示
 
-从仓库根目录运行以下 PowerShell 命令。独立的 `trace-love` 项目使用自己的数据库和图片卷，端口为 18084。这里选择本地地图模式，方便用样例地点发布需求。
+从仓库根目录运行以下 PowerShell 命令。独立的 `trace-love` 项目使用自己的数据库和图片卷，端口为 18084。使用与原展示版相同的高德底图，密钥由本机 `.env` 提供，配置见[高德地图接入](./amap.md)。
 
 ```powershell
 $env:TRACE_PORT='18084'
 $env:TRACE_SAMPLE='1'
 $env:TRACE_VISITS_MODE='demo'
-$env:TRACE_MAP_PROVIDER='local'
+$env:TRACE_MAP_PROVIDER='amap'
 docker compose -p trace-love up -d --build --wait
 corepack pnpm smoke
 ```
+
+切换地图时保留上述端口与展示设置，修改 `TRACE_MAP_PROVIDER` 后执行 `docker compose -p trace-love up -d --wait` 并刷新已打开的页面。选 `amap` 使用高德，选 `local` 使用本地模式。高德模式下，发布「帮我看看」时请从高德搜索结果选择具体地点。
 
 [登录展示账号](http://127.0.0.1:18084/login)后可直接体验。展示账号由访客共用，其他访客能看到同一账号的内容，私人信件请使用独立账号。演示结束后可用 `docker compose -p trace-love stop` 停止本实例。
 
