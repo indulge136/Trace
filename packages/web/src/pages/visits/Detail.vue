@@ -7,7 +7,8 @@ import VisitSchedule from './VisitSchedule.vue'
 import VisitThanks from './VisitThanks.vue'
 import { zoneLabel } from './timing'
 import GeoMap from '@/components/GeoMap.vue'
-import { api, mediaUrl } from '@/api/client'
+import { api } from '@/api/client'
+import Photos from '../places/Photos.vue'
 import { type Visit, type Answer, format, sources, useWrite, statusLabel, visitPin } from '@/api/visits'
 import { useApp } from '@/store'
 const route = useRoute(),
@@ -255,11 +256,7 @@ function locate() {
             }}
           </p>
           <p v-if="stale(ans)" class="v-warn">{{ stale(ans) }}</p>
-          <div class="row wrap" v-if="ans.media_ids.length">
-            <a v-for="id in ans.media_ids" :key="id" :href="mediaUrl(id)" target="_blank" rel="noopener"
-              ><img class="v-photo" :src="mediaUrl(id, true)" alt="现场照片"
-            /></a>
-          </div>
+          <Photos :ids="ans.media_ids" compact title="现场照片" />
         </div>
       </div>
       <div v-if="t.dispute" class="card stack">

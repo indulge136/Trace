@@ -5,10 +5,9 @@ import {
   Bell,
   BellRing,
   ChevronRight,
-  LockKeyhole,
+  Globe2,
   Mail,
   Map,
-  MapPin,
   SearchCheck,
   Store,
   MessageCircleQuestion,
@@ -16,14 +15,13 @@ import {
   Search,
   Radio,
 } from 'lucide-vue-next'
-import { api, mediaUrl, post, serverNow } from '@/api/client'
+import { api, post, serverNow } from '@/api/client'
 import { useApp } from '@/store'
 import type { FeedRecord, Page, Place } from '@/types'
 import MateSuggestion from '@/components/MateSuggestion.vue'
 import PlacePicker from '@/components/PlacePicker.vue'
 import { placeKind, type PlaceDetails, update } from './shared'
-import FavoriteButton from '@/components/FavoriteButton.vue'
-import ReportButton from '@/components/ReportButton.vue'
+import PlaceCover from './PlaceCover.vue'
 import Modal from '@/components/Modal.vue'
 import PublicResults from './PublicResults.vue'
 import { hasExpired, useExpiry } from '../records/expiry'
@@ -33,7 +31,9 @@ const router = useRouter()
 const app = useApp()
 const place = ref<PlaceDetails>()
 const publicRecords = ref<FeedRecord[]>([])
-const coverId = computed(() => publicRecords.value.find((record) => record.media_ids.length)?.media_ids[0])
+const canVisit = computed(
+  () => app.config.visits_enabled && place.value?.kind === 'place' && place.value.scope === 'public',
+)
 const parentPlace = ref<Place | null>(null)
 const subscribed = ref(false)
 const error = ref('')
@@ -78,6 +78,7 @@ async function loadBusiness() {
 }
 const childLimit = ref(6)
 let generation = 0
+let previewSequence = 0
 let timer: ReturnType<typeof setTimeout>
 
 function switchTab(key: string) {
@@ -96,9 +97,11 @@ function schedule() {
 }
 async function loadPreview() {
   const n = generation
+  const request = ++previewSequence
   publicRecords.value = publicRecords.value.filter((item) => !hasExpired(item))
   const posts = await api<Page<FeedRecord>>('/search?scope=records&node_id=' + uid.value).catch(() => null)
-  if (generation === n) publicRecords.value = posts?.items ?? []
+  if (generation === n && request === previewSequence)
+    publicRecords.value = posts?.items.filter((r) => r.visibility === 'public' && !hasExpired(r)) ?? []
 }
 async function load() {
   const n = ++generation
@@ -202,30 +205,16 @@ onUnmounted(() => {
     </div>
     <div v-else-if="!place" class="empty" role="status">正在加载地点…</div>
     <template v-else>
-      <nav class="row wrap small muted" aria-label="地点层级">
+      <nav class="row wrap small muted breadcrumb" aria-label="地点层级">
         <RouterLink v-if="isPrivate" to="/me/places">私人地点簿</RouterLink>
         <RouterLink v-else to="/home/discover">发现</RouterLink>
         <template v-for="parent in place.path?.slice(0, -1)" :key="parent.id">
           <ChevronRight :size="14" /><RouterLink :to="'/places/' + parent.id">{{ parent.name }}</RouterLink>
         </template>
       </nav>
-      <div class="card place-header stack">
-        <div class="row place-intro">
-          <div class="place-photo" aria-hidden="true">
-            <img v-if="coverId" :src="mediaUrl(coverId, true)" alt="" />
-            <MapPin v-else :size="29" />
-          </div>
-          <div class="grow">
-            <h1>{{ place.name }}</h1>
-            <p v-if="place.aliases.length" class="muted small">也叫 {{ place.aliases.join('、') }}</p>
-          </div>
-          <span v-if="isPrivate" class="pill row"><LockKeyhole :size="14" />仅自己</span>
-          <div v-else class="row tools">
-            <FavoriteButton kind="place" :id="place.id" /><ReportButton kind="place" :id="place.id" />
-          </div>
-        </div>
-        <p v-if="place.description" class="muted text">{{ place.description }}</p>
-        <div v-if="place.amap_linked && app.config.amap_services" class="small muted">
+      <div class="card place-header">
+        <PlaceCover :place="place" :records="publicRecords" @refresh="loadPreview" />
+        <div v-if="place.amap_linked && app.config.amap_services" class="small muted hours">
           <button v-if="!business" class="chip" :disabled="fetchingBusiness" @click="loadBusiness">
             {{ fetchingBusiness ? '查询中…' : '查看高德地址与营业时间' }}
           </button>
@@ -233,54 +222,55 @@ onUnmounted(() => {
             高德地图 · {{ business.address || '暂无地址' }} · {{ business.hours || '暂无营业时间' }}
           </p>
         </div>
-        <div class="row wrap primary-actions">
-          <RouterLink class="btn" :to="{ path: '/record', query: { node_id: place.id } }"
-            ><PencilLine :size="17" />记一笔</RouterLink
-          >
-          <RouterLink
-            v-if="place.kind === 'place'"
-            class="btn"
-            :to="{ path: '/me/capsules', query: { write: place.id } }"
-            ><Mail :size="17" />写时光胶囊</RouterLink
+        <nav class="primary-actions" aria-label="地点操作">
+          <RouterLink :to="{ path: '/record', query: { node_id: place.id } }"
+            ><PencilLine />记一笔</RouterLink
           >
           <template v-if="!isPrivate">
             <RouterLink
-              class="btn primary"
               :to="{ path: '/questions/new', query: { node_id: place.id, q: keyword || undefined } }"
-              ><MessageCircleQuestion :size="17" />提个问题</RouterLink
+              ><MessageCircleQuestion />提个问题</RouterLink
             >
-            <RouterLink class="btn" :to="{ path: '/home/discover', query: { node_id: place.id } }"
-              ><Map :size="17" />看地图</RouterLink
+            <RouterLink v-if="canVisit" :to="{ path: '/visits/new', query: { place_id: place.id } }"
+              ><SearchCheck />帮我看看</RouterLink
+            >
+            <RouterLink :to="{ path: '/home/discover', query: { node_id: place.id } }"
+              ><Map />看地图</RouterLink
             >
           </template>
-          <button v-else class="btn" :disabled="saving" @click="manage('publish')">加入公共目录</button>
-        </div>
-        <div v-if="!isPrivate && app.config.visits_enabled && place.kind === 'place'" class="row visit-links">
-          <RouterLink :to="{ path: '/visits/new', query: { place_id: place.id } }"
-            ><SearchCheck :size="17" />帮我看看</RouterLink
-          >
-          <RouterLink :to="{ path: '/visits', query: { place_id: place.id } }"
-            ><Store :size="17" />这里的求助</RouterLink
-          >
-        </div>
-        <div class="row wrap small place-options">
-          <button
-            v-if="!isPrivate"
-            class="chip"
-            :class="{ active: subscribed }"
-            :disabled="saving"
-            @click="manage('follow')"
-          >
-            <BellRing v-if="subscribed" :size="15" /><Bell v-else :size="15" />{{
-              subscribed ? '已关注新问题' : '关注新问题'
-            }}
-          </button>
-          <button class="edit-link" @click="modal = app.requireLogin()">
-            {{ isPrivate ? '编辑地点' : '地点纠错' }}
-          </button>
-          <button v-if="isPrivate" class="btn danger sm" :disabled="saving" @click="manage('delete')">
-            移除
-          </button>
+          <template v-else>
+            <RouterLink :to="{ path: '/me/capsules', query: { write: place.id } }"
+              ><Mail />写时光胶囊</RouterLink
+            >
+            <button type="button" :disabled="saving" @click="manage('publish')">
+              <Globe2 />加入公共目录
+            </button>
+          </template>
+        </nav>
+        <div class="place-options">
+          <template v-if="!isPrivate">
+            <RouterLink
+              v-if="place.kind === 'place'"
+              :to="{ path: '/me/capsules', query: { write: place.id } }"
+              ><Mail :size="14" />写时光胶囊</RouterLink
+            >
+            <RouterLink v-if="canVisit" :to="{ path: '/visits', query: { place_id: place.id } }"
+              ><Store :size="14" />这里的求助</RouterLink
+            >
+            <button
+              :class="{ active: subscribed }"
+              type="button"
+              :aria-pressed="subscribed"
+              :disabled="saving"
+              @click="manage('follow')"
+            >
+              <component :is="subscribed ? BellRing : Bell" :size="14" />{{
+                subscribed ? '已关注新问题' : '关注新问题'
+              }}
+            </button>
+          </template>
+          <button @click="modal = app.requireLogin()">{{ isPrivate ? '编辑地点' : '地点纠错' }}</button>
+          <button v-if="isPrivate" class="remove" :disabled="saving" @click="manage('delete')">移除</button>
         </div>
         <MateSuggestion v-if="!isPrivate" :place="place" :records="publicRecords" />
       </div>
@@ -427,72 +417,93 @@ onUnmounted(() => {
   }
 }
 .place-header {
-  gap: 12px;
-  background: linear-gradient(145deg, var(--soft), white 48%);
-}
-.place-intro {
-  gap: 15px;
-  padding-block: 4px;
-}
-.place-photo {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 74px;
-  aspect-ratio: 1;
-  border: 3px solid white;
-  border-radius: 20px;
-  background: var(--leaf);
-  color: white;
-  transform: rotate(-5deg);
-  box-shadow: 0 3px 10px #2445261c;
+  padding: 0;
   overflow: hidden;
 }
-.place-photo img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
+.hours {
+  padding: 8px 16px 0;
 }
-.tools {
-  gap: 1px;
-  align-self: flex-start;
+.primary-actions {
+  display: flex;
+  align-items: stretch;
+  justify-content: space-evenly;
+  padding: 5px 7px;
 }
-.place-header p {
-  line-height: 1.7;
+.primary-actions a,
+.primary-actions button {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 68px;
+  padding-block: 6px;
+  font-size: 13px;
+  font-weight: 650;
+  border-radius: 12px;
+}
+.primary-actions svg {
+  width: 34px;
+  height: 34px;
+  padding: 7px;
+  background: var(--soft);
+  color: var(--brand);
+  border-radius: 13px;
+  transition: transform 0.16s;
+}
+.primary-actions > :nth-child(2) svg {
+  background: #eaf2fe;
+  color: #3e70a1;
+}
+.primary-actions > :nth-child(3) svg {
+  background: #fff1d4;
+  color: #975920;
+}
+.primary-actions > :nth-child(4) svg {
+  background: #f6edff;
+  color: #7b4da0;
+}
+.primary-actions > :hover {
+  background: #f7faf6;
+}
+.primary-actions > :active svg {
+  transform: scale(0.92);
 }
 .place-options {
-  gap: 5px 16px;
+  border-top: 1px dashed var(--line);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-evenly;
+  align-items: center;
+  gap: 1px 10px;
+  margin-inline: 12px;
   color: var(--muted);
+  font-size: 13px;
 }
-.edit-link {
-  padding: 9px 0;
-}
-.visit-links {
-  background: #fff7e6;
-  color: #884720;
-  border-radius: 16px;
-  padding: 0 10px;
-  font-size: 14px;
-  gap: 0;
-  width: fit-content;
-  max-width: 100%;
-}
-.visit-links a {
+.place-options > * {
   display: flex;
   align-items: center;
-  gap: 6px;
-  justify-content: center;
-  padding: 10px;
+  gap: 3px;
   min-height: 42px;
 }
-.visit-links a + a {
-  border-left: 1px dashed #e9dac4;
+.place-options .active,
+.place-options > :hover {
+  color: var(--brand);
 }
-.visit-links a:hover {
-  text-decoration: underline;
+.place-options .remove {
+  color: var(--danger);
 }
-nav a:hover,
-.edit-link:hover {
+.place-header :deep(.suggestion) {
+  display: flex;
+  justify-content: center;
+  min-height: 38px;
+  background: #f6fbf5;
+}
+.breadcrumb {
+  gap: 6px;
+}
+.breadcrumb a:hover {
   color: var(--brand);
 }
 .lookup {
@@ -507,52 +518,54 @@ nav a:hover,
   right: 4px;
   color: var(--brand);
 }
-@media (max-width: 560px) {
-  .place-photo {
-    width: 54px;
-    border-radius: 15px;
+@media (min-width: 650px) {
+  .primary-actions a,
+  .primary-actions button {
+    flex-direction: row;
+    gap: 9px;
+    font-size: 15px;
+    min-height: 54px;
   }
-  .place-intro {
-    gap: 10px;
+  .place-options {
+    justify-content: flex-start;
+    gap: 20px;
+    padding-inline: 10px;
   }
-  .place-header h1 {
-    font-size: 20px;
-  }
-  .primary-actions {
-    gap: 6px;
-  }
-  .primary-actions .btn {
-    padding: 0 6px;
-    flex: 1 0 auto;
-    gap: 4px;
-    font-size: 13px;
-  }
-  .visit-links {
-    font-size: 13px;
-    width: 100%;
-    padding-inline: 2px;
-  }
-  .visit-links a {
-    padding: 8px 4px;
-    flex: 1;
-    gap: 4px;
+  .place-options > :last-child {
+    margin-left: auto;
   }
 }
-@media (max-width: 425px) {
-  .primary-actions:has(> :nth-child(4)) {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+@media (max-width: 899px) {
+  .page.stack {
+    gap: 12px;
+  }
+  .card.place-header {
+    padding: 0;
+  }
+  .place-stream {
+    gap: 9px;
   }
 }
-@media (max-width: 359px) {
-  .primary-actions .btn svg {
+@media (max-width: 410px) {
+  .place-options {
+    font-size: 12px;
+    margin-inline: 8px;
+    column-gap: 5px;
+  }
+}
+@media (max-width: 390px) {
+  .place-options svg {
     display: none;
   }
-  .tools {
-    gap: 0;
+}
+@media (max-width: 355px) {
+  .primary-actions a,
+  .primary-actions button {
+    font-size: 12px;
   }
-  .tools :deep(.icon-btn) {
-    width: 36px;
+  .place-options {
+    margin-inline: 4px;
+    column-gap: 4px;
   }
 }
 </style>

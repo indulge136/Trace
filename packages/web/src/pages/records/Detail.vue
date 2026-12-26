@@ -26,7 +26,7 @@ import PostKind from '@/components/PostKind.vue'
 import MateSuggestion from '@/components/MateSuggestion.vue'
 import Comments from './Comments.vue'
 import ReportButton from '@/components/ReportButton.vue'
-import Modal from '@/components/Modal.vue'
+import PhotoViewer from '@/components/PhotoViewer.vue'
 const app = useApp(),
   route = useRoute(),
   router = useRouter()
@@ -269,9 +269,7 @@ onBeforeUnmount(() => {
       @count="item.comment_count = $event"
       @unavailable="load"
     />
-    <Modal :model-value="!!photo" title="照片" @update:model-value="photo = ''"
-      ><img v-if="photo" :src="mediaUrl(photo)" alt="足迹原图"
-    /></Modal>
+    <PhotoViewer v-if="photo && item" v-model="photo" :ids="item.media_ids" alt="足迹原图" />
   </section>
 </template>
 <style scoped>

@@ -499,6 +499,7 @@ def test_sample_data_is_optional_and_reusable(client, make_user, monkeypatch):
         assert db.query(core.Place).filter_by(kind="place", scope="private", owner_id=DEMO_ID).count() == 4
         public = db.query(core.Record).filter_by(visibility="public").all()
         assert len(public) == 268
+        assert sorted(len(r.media_ids) for r in public if len(r.media_ids) > 1) == [3, 4, 4, 5]
         assert sum(r.expires_at is None for r in public) == 265
         notes = [r for r in public if r.kind == "note"]
         assert len(notes) == 215 and sum(bool(r.media_ids) for r in notes) == 102

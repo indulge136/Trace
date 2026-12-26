@@ -1153,6 +1153,41 @@ def _discussions(db, people, places, topics, instant, rng):
             ))
 
 
+def _seed_photo_stories(db: Session) -> None:
+    # Add photos only to the original, untouched sample reviews. A renamed place,
+    # an edit or an audience change makes an existing post ineligible.
+    if not demo_available(db):
+        return
+    sets = {
+        "book": ("example_cheng", [120, 122, 127]),
+        "cafe": ("example_mian", [75, 68, 65]),
+        "bike": ("example_mian", [172, 94]),
+        "river": ("example_cheng", [83, 87, 89, 100]),
+    }
+    for key, _, name, address, _, _, body, *_ in SPOTS:
+        if key not in sets:
+            continue
+        handle, numbers = sets[key]
+        matches = db.scalars(
+            select(Record).join(Place, Place.id == Record.location_id).join(User, User.id == Record.author_id)
+            .where(
+                User.handle == handle, User.status == "active", User.role == "user",
+                Place.name == name, Place.description == address + "（示例地点）", Place.owner_id.is_(None),
+                Place.status == "active", Place.scope == "public", Record.display_location_id == Place.id,
+                Record.kind == "review", Record.body == body, Record.status == "active", Record.version == 1,
+                Record.visibility == "public", Record.expires_at.is_(None),
+            )
+        ).all()
+        if len(matches) != 1 or len(matches[0].media_ids) != 1:
+            continue
+        record = matches[0]
+        record.media_ids = record.media_ids + [
+            _photo(db, number, record.author_id, "record", record.id) for number in numbers
+        ]
+        record.version += 1
+    db.flush()
+
+
 def populate(db: Session) -> None:
     """Populate a new instance or upgrade a recognized original sample exactly once."""
     if os.getenv("TRACE_SAMPLE") != "1":
@@ -1168,6 +1203,7 @@ def populate(db: Session) -> None:
         _seed_campus_moments(db, instant)
         _seed_life(db, instant)
         _seed_meals(db, instant)
+        _seed_photo_stories(db)
         return
     if not db.scalar(select(User.id).limit(1)) and not db.scalar(select(Place.id).limit(1)):
         _seed_original(db)
@@ -1207,3 +1243,4 @@ def populate(db: Session) -> None:
     _seed_campus_moments(db, instant)
     _seed_life(db, instant)
     _seed_meals(db, instant)
+    _seed_photo_stories(db)

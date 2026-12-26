@@ -4,7 +4,7 @@ import { useRoute } from 'vue-router'
 import { Send, Trash2, ImagePlus } from 'lucide-vue-next'
 import { api, requestKey, ApiError, mediaUrl } from '@/api/client'
 import PhotoInput from '@/components/PhotoInput.vue'
-import Modal from '@/components/Modal.vue'
+import PhotoViewer from '@/components/PhotoViewer.vue'
 import VoiceReply from './VoiceReply.vue'
 import { useApp } from '@/store'
 import type { FeedRecord, Page, User } from '@/types'
@@ -237,9 +237,7 @@ onBeforeUnmount(() => {
         />
       </div>
     </article>
-    <Modal :model-value="!!photo" title="回应照片" @update:model-value="photo = ''">
-      <img v-if="photo" :src="mediaUrl(photo)" alt="回应照片原图" />
-    </Modal>
+    <PhotoViewer v-if="photo" v-model="photo" :ids="[photo]" title="回应照片" alt="回应照片原图" />
     <button v-if="cursor" type="button" class="btn more" :disabled="loading || pending" @click="load(true)">
       查看更多评论
     </button>
