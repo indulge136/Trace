@@ -2431,6 +2431,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/pair-days/{uid}/calendar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Pair Calendar */
+        get: operations["pair_calendar_api_v1_pair_days__uid__calendar_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/pair-days/{uid}": {
         parameters: {
             query?: never;
@@ -3712,6 +3729,30 @@ export interface components {
             partner_enabled: boolean;
             /** Matches */
             matches: components["schemas"]["SharedPlace"][];
+        };
+        /** PairCalendarDay */
+        PairCalendarDay: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /**
+             * Own Count
+             * @default 0
+             */
+            own_count: number;
+            /**
+             * Friend Count
+             * @default 0
+             */
+            friend_count: number;
+            /** Own Photo */
+            own_photo?: string | null;
+            /** Friend Photo */
+            friend_photo?: string | null;
+            /** Expires At */
+            expires_at?: string | null;
         };
         /** PairDay */
         PairDay: {
@@ -10213,6 +10254,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    pair_calendar_api_v1_pair_days__uid__calendar_get: {
+        parameters: {
+            query: {
+                since: string;
+                until: string;
+            };
+            header?: never;
+            path: {
+                uid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PairCalendarDay"][];
                 };
             };
             /** @description Validation Error */

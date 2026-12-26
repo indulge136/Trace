@@ -8381,6 +8381,72 @@
         }
       }
     },
+    "/api/v1/pair-days/{uid}/calendar": {
+      "get": {
+        "tags": [
+          "我们的地图册"
+        ],
+        "summary": "Pair Calendar",
+        "operationId": "pair_calendar_api_v1_pair_days__uid__calendar_get",
+        "parameters": [
+          {
+            "name": "uid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Uid"
+            }
+          },
+          {
+            "name": "since",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "Since"
+            }
+          },
+          {
+            "name": "until",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "Until"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PairCalendarDay"
+                  },
+                  "title": "Response Pair Calendar Api V1 Pair Days  Uid  Calendar Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/pair-days/{uid}": {
       "get": {
         "tags": [
@@ -12278,6 +12344,64 @@
           "matches"
         ],
         "title": "Overlap"
+      },
+      "PairCalendarDay": {
+        "properties": {
+          "day": {
+            "type": "string",
+            "format": "date",
+            "title": "Day"
+          },
+          "own_count": {
+            "type": "integer",
+            "title": "Own Count",
+            "default": 0
+          },
+          "friend_count": {
+            "type": "integer",
+            "title": "Friend Count",
+            "default": 0
+          },
+          "own_photo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Own Photo"
+          },
+          "friend_photo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Friend Photo"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "day"
+        ],
+        "title": "PairCalendarDay"
       },
       "PairDay": {
         "properties": {

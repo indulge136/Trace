@@ -5,8 +5,9 @@ import { isDay } from '@/time'
 import Modal from '@/components/Modal.vue'
 import DiaryDays from './DiaryDays.vue'
 
-const props = defineProps<{ day: string; today: string }>()
-const emit = defineEmits<{ choose: [day: string] }>()
+const props = defineProps<{ day: string; today: string; partner?: { id: string; display_name: string } }>()
+const label = computed(() => (props.partner ? '双人日历' : '足迹日历'))
+const emit = defineEmits<{ choose: [day: string]; show: []; latest: [] }>()
 const open = ref(false)
 const month = ref('')
 const currentMonth = computed(() => props.today.slice(0, 7))
@@ -21,6 +22,7 @@ const size = computed(() => {
   return end.getUTCDate()
 })
 function show() {
+  emit('show')
   month.value = props.day.slice(0, 7)
   open.value = true
 }
@@ -34,6 +36,10 @@ function jump(e: Event) {
   if (isDay(input.value + '-01') && input.value <= currentMonth.value) month.value = input.value
   else input.value = month.value
 }
+function chooseLatest() {
+  open.value = false
+  emit('latest')
+}
 function choose(day: string) {
   open.value = false
   emit('choose', day)
@@ -44,14 +50,14 @@ function choose(day: string) {
   <button
     class="trigger"
     type="button"
-    aria-label="足迹日历"
+    :aria-label="label"
     aria-haspopup="dialog"
     :aria-expanded="open"
     @click="show"
   >
     <CalendarDays :size="15" />{{ title }}<ChevronDown :size="13" />
   </button>
-  <Modal v-model="open" title="足迹日历">
+  <Modal v-model="open" :title="label">
     <div class="month-nav">
       <button
         type="button"
@@ -76,11 +82,22 @@ function choose(day: string) {
         <ChevronRight :size="20" />
       </button>
     </div>
-    <DiaryDays month :start="month + '-01'" :size="size" :today="today" :selected="day" @choose="choose" />
+    <DiaryDays
+      month
+      :partner="partner"
+      :start="month + '-01'"
+      :size="size"
+      :today="today"
+      :selected="day"
+      @choose="choose"
+    />
     <template #footer>
       <div class="month-exit">
         <button type="button" class="btn" @click="choose(today)"><CalendarCheck :size="17" />回到今天</button>
-        <RouterLink :to="{ path: '/me/recap', query: { month } }" class="btn primary"
+        <button v-if="partner" type="button" class="btn primary" @click="chooseLatest">
+          最近有分享的一天
+        </button>
+        <RouterLink v-else :to="{ path: '/me/recap', query: { month } }" class="btn primary"
           >查看本月回忆<ChevronRight :size="16"
         /></RouterLink>
       </div>
@@ -143,7 +160,7 @@ function choose(day: string) {
     gap: 2px;
   }
   .month-exit .btn {
-    padding-inline: 12px;
+    padding-inline: 9px;
     font-size: 13px;
   }
 }

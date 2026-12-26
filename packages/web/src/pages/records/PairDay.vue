@@ -20,6 +20,7 @@ import { localInput } from '@/time'
 import { reactions } from './shared'
 import { useExpiry } from './expiry'
 import PairLane from './PairLane.vue'
+import DiaryCalendar from './DiaryCalendar.vue'
 import { usePlayback } from './usePlayback'
 
 type PairDay = components['schemas']['PairDay']
@@ -68,6 +69,11 @@ function choose(date: string | null) {
   if (!date) return
   pause()
   router.replace({ query: { date } })
+}
+function latest() {
+  pause()
+  if (route.query.date || route.query.moment) router.replace({ query: {} })
+  else seek(0)
 }
 function back() {
   if (window.history.state?.back) router.back()
@@ -178,12 +184,13 @@ onBeforeUnmount(() => {
             >
               <ChevronLeft :size="18" />
             </button>
-            <input
-              type="date"
-              :value="replay.day"
-              :max="today()"
-              aria-label="选择回看日期"
-              @change="choose(($event.target as HTMLInputElement).value)"
+            <DiaryCalendar
+              :partner="replay.partner"
+              :today="today()"
+              :day="replay.day"
+              @show="pause"
+              @choose="choose"
+              @latest="latest"
             />
             <button
               :disabled="!replay.following"
@@ -337,16 +344,14 @@ onBeforeUnmount(() => {
 .date {
   gap: 3px;
 }
-.date input {
-  border: none;
-  background: var(--bg);
+.date :deep(.trigger) {
+  width: auto;
+  min-width: 100px;
+  padding: 0 8px;
   border-radius: 14px;
-  line-height: 1.3;
-  font-size: 16px;
-  font-weight: 750;
-  width: 152px;
-  padding: 5px 9px;
-  text-align: center;
+  color: var(--brand-strong);
+  background: var(--bg);
+  font-size: 15px;
 }
 .play-controls {
   margin-top: 6px;
@@ -506,9 +511,10 @@ onBeforeUnmount(() => {
   .date {
     gap: 0;
   }
-  .date input {
-    width: 134px;
-    padding-inline: 4px;
+  .date :deep(.trigger) {
+    min-width: 0;
+    padding-inline: 5px;
+    font-size: 13px;
   }
   .album {
     font-size: 12px;
@@ -519,8 +525,11 @@ onBeforeUnmount(() => {
   }
 }
 @media (max-width: 339px) {
-  .date input {
-    width: 127px;
+  .date > button {
+    width: 36px;
+  }
+  .date :deep(.trigger) {
+    width: auto;
   }
   .album {
     font-size: 12px;

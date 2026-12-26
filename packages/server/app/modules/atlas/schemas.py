@@ -159,6 +159,15 @@ class SharedMoment(BaseModel):
     lon: float | None
 
 
+class PairCalendarDay(BaseModel):
+    day: date
+    own_count: int = 0
+    friend_count: int = 0
+    own_photo: str | None = None
+    friend_photo: str | None = None
+    expires_at: AwareDatetime | None = None
+
+
 class PairDay(BaseModel):
     partner: Person
     atlas_id: str | None

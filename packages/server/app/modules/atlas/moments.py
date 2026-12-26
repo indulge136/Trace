@@ -83,12 +83,56 @@ def project(zone, record, grant, place, saved, *, viewer_id=None):
     )
 
 
-@router.get("/pair-days/{uid}")
-def pair_day(uid: str, db: DB, actor: Actor, day: date | None = None) -> dto.PairDay:
+def replay_partner(db, actor, uid):
     partner = db.get(User, uid)
     if (not partner or partner.status != "active" or not is_friend(db, actor.id, uid)
             or blocked(db, actor.id, uid)):
         fail(404, "暂时无法查看双方的分享")
+    return partner
+
+
+def replay_window(since, until, zone):
+    if since <= date.min or until >= date.max or not 0 <= (until - since).days < 42:
+        fail(422, "请选择连续 1 到 42 天")
+    # Midnight boundaries follow the viewer's clock, including 23/25-hour calendar days.
+    start = utc(datetime.combine(since, time.min, zone))
+    end = utc(datetime.combine(until + timedelta(days=1), time.min, zone))
+    return start, end
+
+
+@router.get("/pair-days/{uid}/calendar")
+def pair_calendar(uid: str, since: date, until: date, db: DB, actor: Actor) -> list[dto.PairCalendarDay]:
+    replay_partner(db, actor, uid)
+    zone = ZoneInfo(actor.timezone)
+    start, end = replay_window(since, until, zone)
+    query = (
+        replay_rows(actor.id, uid, Record.author_id, Record.occurred_at, Record.media_ids, Record.expires_at)
+        .where(Record.occurred_at >= start, Record.occurred_at < end)
+        .order_by(Record.occurred_at.desc(), Record.id)
+    )
+    days: dict[date, dto.PairCalendarDay] = {}
+    with db.execute(query.execution_options(yield_per=128)) as rows:
+        for author, occurred, photos, expires in rows:
+            day = utc(occurred).astimezone(zone).date()
+            if day not in days:
+                days[day] = dto.PairCalendarDay(day=day)
+            summary = days[day]
+            if author == actor.id:
+                summary.own_count += 1
+                if photos and not summary.own_photo:
+                    summary.own_photo = photos[0]
+            else:
+                summary.friend_count += 1
+                if photos and not summary.friend_photo:
+                    summary.friend_photo = photos[0]
+                if expires and (not summary.expires_at or utc(expires) < summary.expires_at):
+                    summary.expires_at = utc(expires)
+    return [days[d] for d in sorted(days)]
+
+
+@router.get("/pair-days/{uid}")
+def pair_day(uid: str, db: DB, actor: Actor, day: date | None = None) -> dto.PairDay:
+    partner = replay_partner(db, actor, uid)
     zone = ZoneInfo(actor.timezone)
     space = db.scalar(select(Atlas.id).filter_by(pair_key=pair_key(actor.id, uid), status="active"))
     times = replay_rows(actor.id, uid, Record.occurred_at)
@@ -97,11 +141,7 @@ def pair_day(uid: str, db: DB, actor: Actor, day: date | None = None) -> dto.Pai
         recent = times.order_by(Record.occurred_at.desc()).limit(1)
         latest = db.scalar(recent.where(Recipient.id.is_not(None))) or db.scalar(recent)
         day = utc(latest or now()).astimezone(zone).date()
-    if day in (date.min, date.max):
-        fail(422, "请选择有效日期")
-    # Consistent instants across time zones and 23/25-hour calendar days.
-    start = utc(datetime.combine(day, time.min, zone))
-    end = utc(datetime.combine(day + timedelta(days=1), time.min, zone))
+    start, end = replay_window(day, day, zone)
     before = db.scalar(times.where(Record.occurred_at < start).order_by(Record.occurred_at.desc()).limit(1))
     after = db.scalar(times.where(Record.occurred_at >= end).order_by(Record.occurred_at).limit(1))
     location_id = case((Record.author_id == actor.id, Record.location_id), else_=Record.display_location_id)

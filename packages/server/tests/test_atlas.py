@@ -132,6 +132,39 @@ def test_pair_replay_and_pinned_shares_obey_display_location_and_revocation(pair
     call(b, "/pair-days/" + me, method="GET", status=404)
 
 
+def test_pair_calendar_uses_replay_permissions_dates_and_expiry(pair):
+    from datetime import timedelta
+
+    from app.core import Record, SessionLocal, now
+
+    a, b, c, *_ = pair
+    me, friend = get(a, "/me")["id"], get(b, "/me")["id"]
+    own, shared, hidden = upload(a), upload(b), upload(b)
+    path = f"/pair-days/{friend}/calendar?since=2025-04-01&until=2025-04-30"
+    call(c, path, method="GET", status=404)
+    call(a, path.replace("04-30", "05-25"), method="GET", status=422)
+    for user, at, photo in [(b, "2025-04-01T15:59Z", hidden), (a, "2025-04-01T16:00Z", own)]:
+        call(user, "/records", {"occurred_at": at, "media_ids": [photo]}, status=201)
+    grant = b.post(API + "/records", json={
+        "occurred_at": "2025-04-01T17:00Z", "media_ids": [shared], "visibility": "selected",
+        "recipient_ids": [me], "share_duration": "2h",
+    })
+    assert grant.status_code == 201
+    month = get(a, path)
+    assert len(month) == 1 and month[0]["day"] == "2025-04-02"
+    assert month[0]["own_count"] == month[0]["friend_count"] == 1
+    assert month[0]["own_photo"] == own and month[0]["friend_photo"] == shared
+    assert month[0]["expires_at"] and hidden not in str(month)
+    assert own not in str(get(b, path.replace(friend, me)))
+    with SessionLocal.begin() as db:
+        db.get(Record, grant.json()["id"]).expires_at = now() - timedelta(seconds=1)
+    day = get(a, path)[0]
+    assert day["friend_count"] == 0 and day["friend_photo"] is None
+    assert day["own_photo"] == own and day["expires_at"] is None
+    call(a, "/friends/" + friend, method="DELETE", status=204)
+    call(a, path, method="GET", status=404)
+
+
 def test_replay_merges_all_my_stops_with_only_the_chosen_friends_grants(pair):
     a, b, c, root, *_ = pair
     friends(a, c)
