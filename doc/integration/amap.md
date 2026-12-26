@@ -31,7 +31,7 @@ $env:TRACE_VISITS_MODE="demo"
 docker compose -p trace-preview up -d --build --wait
 ```
 
-访问 [探店大厅](http://localhost:18081/visits)。手机访问需部署可访问的 HTTPS 域名并匹配高德白名单，默认 Docker 端口仅绑定本机。浏览器定位遵循授权，用户可以选择手动搜索、点选地图或输入坐标。
+访问 [帮我看看](http://localhost:18081/visits)。手机访问需部署可访问的 HTTPS 域名并匹配高德白名单，默认 Docker 端口仅绑定本机。浏览器定位遵循授权，用户可以选择手动搜索、点选地图或输入坐标。
 
 ## 业务与隐私边界
 
