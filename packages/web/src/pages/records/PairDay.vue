@@ -58,6 +58,14 @@ const formatter = new Intl.DateTimeFormat('zh-CN', {
   hourCycle: 'h23',
 })
 const clock = computed(() => formatter.format(instant.value))
+const bounds = computed(() => {
+  const moments = replay.value?.moments
+  if (!moments?.length) return
+  return {
+    first: formatter.format(Date.parse(moments[0].occurred_at)),
+    last: formatter.format(Date.parse(moments[moments.length - 1].occurred_at)),
+  }
+})
 const percent = computed(() => (max.value ? (playhead.value / max.value) * 100 + '%' : '0%'))
 let singleStep = false
 let playback = 0
@@ -149,7 +157,7 @@ async function load(quiet = false) {
 }
 async function save(item: Moment) {
   const day = replay.value
-  if (!day?.atlas_id || saving.value) return
+  if (!day?.atlas_id || !item.shared_in_pair || saving.value) return
   pause()
   saving.value = true
   try {
@@ -217,7 +225,7 @@ onBeforeUnmount(() => {
           <div class="date">
             <button
               :disabled="!replay.previous"
-              aria-label="上一个有分享的日期"
+              aria-label="上一个有足迹的日期"
               @click="choose(replay.previous)"
             >
               <ChevronLeft :size="18" />
@@ -231,7 +239,7 @@ onBeforeUnmount(() => {
             />
             <button
               :disabled="!replay.following"
-              aria-label="下一个有分享的日期"
+              aria-label="下一个有足迹的日期"
               @click="choose(replay.following)"
             >
               <ChevronRight :size="18" />
@@ -281,15 +289,19 @@ onBeforeUnmount(() => {
               <div class="ticks" aria-hidden="true" v-if="max <= 16">
                 <i v-for="n in max + 1" :key="n" :class="{ reached: n <= cursor + 1 }" />
               </div>
+              <div class="bounds" v-if="bounds">
+                <span>{{ bounds.first }}</span
+                ><span>{{ bounds.last }}</span>
+              </div>
             </div>
-            <button aria-label="上一条分享" :disabled="!playhead" @click="stepBack">
+            <button aria-label="上一条足迹" :disabled="!playhead" @click="stepBack">
               <SkipBack :size="18" />
             </button>
-            <button aria-label="下一条分享" :disabled="cursor === max" @click="start(true)">
+            <button aria-label="下一条足迹" :disabled="cursor === max" @click="start(true)">
               <SkipForward :size="18" />
             </button>
           </template>
-          <small v-else class="grow muted">这一天有 1 条分享</small>
+          <small v-else class="grow muted">这一天有 1 条足迹</small>
         </div>
       </section>
       <div v-if="active" class="split" :key="replay.day">
@@ -315,13 +327,13 @@ onBeforeUnmount(() => {
       </div>
       <div v-else class="card empty">
         <UsersRound :size="34" />
-        <h2>这天还没有彼此分享的足迹</h2>
-        <button v-if="replay.previous" class="btn" @click="choose(replay.previous)">上一天的分享</button>
+        <h2>这天没有可回看的足迹</h2>
+        <button v-if="replay.previous" class="btn" @click="choose(replay.previous)">上一次足迹</button>
         <RouterLink class="btn primary" to="/record">记一条足迹</RouterLink>
       </div>
-      <small class="policy">仅展示相互指定分享的内容 · {{ me.timezone }}</small>
+      <small class="policy">我的全部足迹和好友分享给我的足迹 · {{ me.timezone }}</small>
     </template>
-    <div v-else class="empty" role="status">正在读取双方的分享…</div>
+    <div v-else class="empty" role="status">正在读取足迹…</div>
   </section>
 </template>
 
@@ -426,7 +438,18 @@ onBeforeUnmount(() => {
 .timeline::before,
 .ticks {
   position: absolute;
-  inset: 19px 8px;
+  inset: 14px 8px 24px;
+  pointer-events: none;
+}
+.bounds {
+  position: absolute;
+  inset: auto 0 0;
+  display: flex;
+  justify-content: space-between;
+  color: var(--muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  line-height: 15px;
   pointer-events: none;
 }
 .timeline::before {
@@ -451,6 +474,7 @@ onBeforeUnmount(() => {
 }
 .play-controls input {
   position: relative;
+  top: -5px;
   display: block;
   z-index: 1;
   appearance: none;

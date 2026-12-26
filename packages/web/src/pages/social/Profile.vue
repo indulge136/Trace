@@ -334,8 +334,7 @@ function count(n: number) {
 .stats,
 .actions,
 .post-tabs,
-.post-tabs button,
-.options button {
+.post-tabs button {
   display: flex;
   align-items: center;
 }
@@ -605,18 +604,23 @@ dd {
 .options {
   display: grid;
 }
-.options button {
+.options > :deep(button) {
+  display: grid;
+  grid-template-columns: 18px auto;
+  align-items: center;
   gap: 12px;
   justify-content: start;
   min-height: 48px;
   width: 100%;
   padding-inline: 12px;
+  border: 0;
   border-radius: 12px;
+  font: inherit;
 }
 .options .danger {
   color: var(--danger);
 }
-.options button:hover {
+.options > :deep(button:hover) {
   background: var(--bg);
 }
 .waiting {

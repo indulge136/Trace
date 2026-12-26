@@ -101,7 +101,11 @@ def test_pair_replay_and_pinned_shares_obey_display_location_and_revocation(pair
     assert replay["day"] == "2025-04-02" and replay["previous"] == "2025-04-01"
     assert replay["segments"] == [[mine], [other]]
     assert [m["id"] for m in replay["moments"]] == [mine, other]
-    earlier = get(a, path + "?day=2025-04-01")
+    # Only the person who recorded the visit can replay its precise location.
+    personal = get(a, path + "?day=2025-04-01")
+    assert personal["segments"] == [[yesterday]]
+    assert personal["moments"][0]["place_id"] == pin
+    earlier = get(b, "/pair-days/" + me + "?day=2025-04-01")
     assert earlier["following"] == "2025-04-02" and earlier["segments"] == []
     point = earlier["moments"][0]
     assert point["id"] == yesterday and point["place_id"] is point["lat"] is None
@@ -116,6 +120,9 @@ def test_pair_replay_and_pinned_shares_obey_display_location_and_revocation(pair
     with SessionLocal.begin() as db:
         db.get(Record, other).expires_at = now() - timedelta(seconds=1)
     assert [m["id"] for m in get(a, path)["moments"]] == [mine]
+    expired = get(b, "/pair-days/" + me)["moments"][1]
+    assert expired["id"] == other and not expired["shared_in_pair"]
+    assert not expired["saved"] and expired["expires_at"] is None
     assert not get(b, root + "/map").get("moments")
     assert not get(a, root + "/map").get("crossings")
     call(a, root + "/moments/" + mine, {"wanted": True}, "PUT")
@@ -123,6 +130,47 @@ def test_pair_replay_and_pinned_shares_obey_display_location_and_revocation(pair
     assert not get(b, root + "/map").get("moments")
     call(a, "/friends/" + friend, method="DELETE", status=204)
     call(b, "/pair-days/" + me, method="GET", status=404)
+
+
+def test_replay_merges_all_my_stops_with_only_the_chosen_friends_grants(pair):
+    a, b, c, root, *_ = pair
+    friends(a, c)
+    me, friend, third = [get(u, "/me")["id"] for u in (a, b, c)]
+    place = a.post(API + "/places", json={
+        "name": "自家楼下", "kind": "place", "scope": "private", "lat": 30.4, "lon": 110.1,
+    }).json()["id"]
+
+    def write(client, at, **options):
+        result = client.post(API + "/records", json={"occurred_at": at, "body": at, **options})
+        assert result.status_code == 201, result.text
+        return result.json()["id"]
+
+    yesterday = write(a, "2025-05-01T15:59Z")
+    first = write(a, "2025-05-01T16:00Z", location_id=place)
+    message = write(b, "2025-05-02T02:00Z", visibility="selected", recipient_ids=[me])
+    write(b, "2025-05-02T03:00Z")
+    write(b, "2025-05-02T04:00Z", visibility="public")
+    group = write(a, "2025-05-02T05:00Z", visibility="selected", recipient_ids=[friend, third])
+    call(c, "/records/" + group + "/reaction", {"kind": "pat"}, "PUT")
+    public = write(a, "2025-05-02T06:00Z", visibility="public")
+    last = write(a, "2025-05-02T15:59Z", visibility="selected", recipient_ids=[third])
+    tomorrow = write(a, "2025-05-02T16:00Z")
+    path = "/pair-days/" + friend
+    day = get(a, path)
+    assert (day["previous"], day["day"], day["following"]) == ("2025-05-01", "2025-05-02", "2025-05-03")
+    assert [m["id"] for m in day["moments"]] == [first, message, group, public, last]
+    assert [m["shared_in_pair"] for m in day["moments"]] == [False, True, True, False, False]
+    assert day["moments"][0]["place_id"] == place
+    assert day["moments"][2]["reaction"] is None
+    assert get(a, path + "?day=2025-05-01")["moments"][0]["id"] == yesterday
+    assert get(a, path + "?day=2025-05-03")["moments"][0]["id"] == tomorrow
+    assert get(b, "/pair-days/" + me)["previous"] is None
+    assert [m["id"] for m in get(b, "/pair-days/" + me)["moments"] if m["author_id"] == me] == [group]
+    other = get(a, "/pair-days/" + third)["moments"]
+    assert [m["id"] for m in other] == [first, group, public, last]
+    assert other[1]["reaction"] == "pat"
+    for record_id in (first, public, last):
+        call(a, root + "/moments/" + record_id, {"wanted": True}, "PUT", status=404)
 
 
 def test_voice_replies_are_private_to_author_and_sender(pair):

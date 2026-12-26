@@ -1,10 +1,10 @@
-"""Two synchronized views of the same explicit, revocable shares."""
+"""Personal day replay and explicitly shared memories in a joint atlas."""
 
 from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import and_, case, func, or_, select
 
 from app.core import DB, Actor, Place, Record, User, blocked, fail, is_friend, now, utc
 from app.modules.records import Recipient, RoutePoint, route_caption, route_segments, visible_location
@@ -17,20 +17,39 @@ from .models import Atlas, Moment
 router = APIRouter()
 
 
+def pair_grant(a, b):
+    # Match just the recipient in this pair, including for a post sent to several friends.
+    return and_(
+        Recipient.record_id == Record.id,
+        Record.share_active,
+        Record.visibility == "selected",
+        or_(
+            and_(Record.author_id == a, Recipient.user_id == b),
+            and_(Record.author_id == b, Recipient.user_id == a),
+        ),
+    )
+
+
 def shared(a, b, *columns):
-    # Never join through location_id. Even the sender sees only the shared precision here.
     return (
         select(*columns)
         .select_from(Record)
-        .join(Recipient, Recipient.record_id == Record.id)
+        .join(Recipient, pair_grant(a, b))
+        .where(Record.status == "active")
+    )
+
+
+def replay_rows(viewer, friend, *columns):
+    # My entire journal is available in my own replay. Only an active grant from
+    # this friend can add their precise timestamp to the same timeline.
+    return (
+        select(*columns)
+        .select_from(Record)
+        .outerjoin(Recipient, pair_grant(viewer, friend))
         .where(
-            Record.share_active,
-            Record.visibility == "selected",
             Record.status == "active",
-            or_(
-                and_(Record.author_id == a, Recipient.user_id == b),
-                and_(Record.author_id == b, Recipient.user_id == a),
-            ),
+            Record.author_id.in_([viewer, friend]),
+            or_(Record.author_id == viewer, Recipient.id.is_not(None)),
         )
     )
 
@@ -43,18 +62,20 @@ def entries(a, b, space):
     )
 
 
-def project(zone, record, grant, place, saved):
-    location = visible_location(place) or {}
+def project(zone, record, grant, place, saved, *, viewer_id=None):
+    owner = viewer_id if record.author_id == viewer_id else None
+    location = visible_location(place, owner) or {}
     precise = location.get("kind") == "place"
     return dto.SharedMoment(
         id=record.id,
         author_id=record.author_id,
         occurred_at=utc(record.occurred_at).astimezone(zone),
-        expires_at=utc(record.expires_at) if record.expires_at else None,
+        expires_at=utc(record.expires_at) if grant and record.expires_at else None,
         body=route_caption(record.body, record.voice_ms),
         media_id=record.media_ids[0] if record.media_ids else None,
         saved=saved is not None,
-        reaction=grant.reaction,
+        shared_in_pair=grant is not None,
+        reaction=grant.reaction if grant else None,
         name=location.get("name"),
         place_id=location.get("id") if precise else None,
         lat=location.get("lat") if precise else None,
@@ -70,9 +91,11 @@ def pair_day(uid: str, db: DB, actor: Actor, day: date | None = None) -> dto.Pai
         fail(404, "暂时无法查看双方的分享")
     zone = ZoneInfo(actor.timezone)
     space = db.scalar(select(Atlas.id).filter_by(pair_key=pair_key(actor.id, uid), status="active"))
-    times = shared(actor.id, uid, Record.occurred_at)
+    times = replay_rows(actor.id, uid, Record.occurred_at)
     if day is None:
-        latest = db.scalar(times.order_by(Record.occurred_at.desc()).limit(1))
+        # Start on the latest shared day, even if I have a newer private entry.
+        recent = times.order_by(Record.occurred_at.desc()).limit(1)
+        latest = db.scalar(recent.where(Recipient.id.is_not(None))) or db.scalar(recent)
         day = utc(latest or now()).astimezone(zone).date()
     if day in (date.min, date.max):
         fail(422, "请选择有效日期")
@@ -81,12 +104,15 @@ def pair_day(uid: str, db: DB, actor: Actor, day: date | None = None) -> dto.Pai
     end = utc(datetime.combine(day + timedelta(days=1), time.min, zone))
     before = db.scalar(times.where(Record.occurred_at < start).order_by(Record.occurred_at.desc()).limit(1))
     after = db.scalar(times.where(Record.occurred_at >= end).order_by(Record.occurred_at).limit(1))
+    location_id = case((Record.author_id == actor.id, Record.location_id), else_=Record.display_location_id)
     rows = (
-        entries(actor.id, uid, space)
+        replay_rows(actor.id, uid, Record, Recipient, Place, Moment.recipient_id)
+        .outerjoin(Place, location_id == Place.id)
+        .outerjoin(Moment, and_(Moment.atlas_id == space, Moment.recipient_id == Recipient.id))
         .where(Record.occurred_at >= start, Record.occurred_at < end)
         .order_by(Record.occurred_at, Record.id)
     )
-    items = [project(zone, *row) for row in db.execute(rows)]
+    items = [project(zone, *row, viewer_id=actor.id) for row in db.execute(rows)]
     segments = []
     for user_id in (actor.id, uid):
         points = [

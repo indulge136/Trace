@@ -12360,6 +12360,10 @@
             "type": "string",
             "title": "Author Id"
           },
+          "shared_in_pair": {
+            "type": "boolean",
+            "title": "Shared In Pair"
+          },
           "occurred_at": {
             "type": "string",
             "format": "date-time",
@@ -12456,6 +12460,7 @@
         "required": [
           "id",
           "author_id",
+          "shared_in_pair",
           "occurred_at",
           "body",
           "media_id",

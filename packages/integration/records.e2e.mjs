@@ -528,6 +528,31 @@ test('好友头像直达分享地图，收回足迹和解除好友后更新主�
   await replay.locator('.hiker.eating').waitFor()
   await click(page, '暂停回看')
   assert.equal(await replay.locator('.route-stop').count(), 1)
+
+  // My unshared stops can bookend the friend's three incoming shares.
+  for (const [when, body, place] of [
+    ['06:20', '出发', home],
+    ['21:40', '回到楼下', park],
+  ]) {
+    await json(viewer.context, '/records', {
+      occurred_at: '2025-03-16T' + when + ':00+08:00',
+      visibility: 'private',
+      body,
+      location_id: place.id,
+    })
+  }
+  await page.reload()
+  await replay.getByText('出发', { exact: true }).waitFor()
+  assert.deepEqual(await replay.locator('.bounds span').allTextContents(), ['06:20', '21:40'])
+  const slider = replay.getByRole('slider', { name: '双人时间轴' })
+  assert.equal(await slider.getAttribute('max'), '4')
+  assert.equal(await replay.locator('.lane:not(.own) .route-stop').count(), 0)
+  await slider.press('End')
+  await replay.getByText('回到楼下', { exact: true }).waitFor()
+  await replay.locator('.own .route-line').waitFor()
+  assert.equal(await replay.locator('.own .route-stop').count(), 2)
+  assert.equal(await replay.getByText('私人日记').count(), 0)
+  assert.equal(await replay.getByText('花开了').count(), 0)
   await click(page, '返回')
   await map.locator('.route-line').waitFor()
   await click(map, '高频路线')

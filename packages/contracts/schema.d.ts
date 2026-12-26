@@ -3727,6 +3727,8 @@ export interface components {
             id: string;
             /** Author Id */
             author_id: string;
+            /** Shared In Pair */
+            shared_in_pair: boolean;
             /**
              * Occurred At
              * Format: date-time

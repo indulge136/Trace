@@ -55,11 +55,11 @@ const arrived = computed(() =>
   props.day.moments.slice(0, props.index + 1).filter((m) => m.author_id === props.user.id),
 )
 const trail = computed(() => trailThrough(route.value, new Set(arrived.value.map((item) => item.id))))
-const current = computed(() => {
-  const last = arrived.value.at(-1)
-  // A morning post should not imply the person stayed there all afternoon.
-  if (last && props.instant - Date.parse(last.occurred_at) <= 3 * 3600_000) return last
-})
+const current = computed(() => arrived.value.at(-1))
+// Retain the last entry and its timestamp, even after the location marker goes stale.
+const stale = computed(
+  () => current.value && props.instant - Date.parse(current.value.occurred_at) > 3 * 3600_000,
+)
 const nextLeg = computed(() => {
   const next = props.day.moments[props.index + 1]
   if (next?.author_id !== props.user.id) return
@@ -94,12 +94,12 @@ const pose = computed(() => {
 </script>
 
 <template>
-  <section class="lane" :class="{ own }" :aria-label="user.display_name + '的分享'">
+  <section class="lane" :class="{ own }" :aria-label="user.display_name + '的足迹'">
     <header>
       <RouterLink class="person" :to="'/users/' + user.id">
         <Avatar :user="{ ...user, bio: '' }" :size="30" /><strong>{{ user.display_name }}</strong>
       </RouterLink>
-      <span>{{ arrived.length }} 条分享</span>
+      <span>{{ arrived.length }} / {{ items.length }}</span>
     </header>
     <div
       class="lane-map"
@@ -110,7 +110,7 @@ const pose = computed(() => {
       <GeoMap
         v-if="trail.points.length"
         :trail="trail"
-        :active="current?.id"
+        :active="stale ? undefined : current?.id"
         :playback="playback"
         :frame="0"
         instant-zoom
@@ -127,7 +127,15 @@ const pose = computed(() => {
       </GeoMap>
       <div v-else class="map-empty">
         <span><Footprints :size="23" /></span
-        >{{ current ? '这条分享未标记具体位置' : arrived.length ? '这段时间暂无分享' : '还没留下足迹' }}
+        >{{
+          current
+            ? '这条足迹未标记具体位置'
+            : items.length
+              ? '还没到第一条足迹'
+              : own
+                ? '这天没有留下足迹'
+                : '这天没有分享给我的足迹'
+        }}
       </div>
     </div>
     <div class="instant" v-if="current" :key="current.id" @pointerdown="emit('pause')">
@@ -135,15 +143,17 @@ const pose = computed(() => {
         <img v-if="current.media_id" :src="mediaUrl(current.media_id, true)" alt="查看分享照片" />
         <div class="text">
           <small
-            ><time>{{ current.occurred_at.slice(11, 16) }}</time
-            ><MapPin v-if="current.name" :size="13" /><span>{{ current.name || '未分享位置' }}</span></small
+            ><span v-if="stale" class="last">上一条</span><time>{{ current.occurred_at.slice(11, 16) }}</time
+            ><MapPin v-if="current.name" :size="13" /><span>{{
+              current.name || (own ? '未标记位置' : '未分享位置')
+            }}</span></small
           >
           <b>{{ current.body || (current.media_id ? '分享了一张照片' : '在这里留了个足迹') }}</b>
         </div>
       </RouterLink>
       <button
         type="button"
-        v-if="day.atlas_id"
+        v-if="day.atlas_id && current.shared_in_pair"
         class="save"
         :aria-pressed="current.saved"
         :disabled="saving"
@@ -155,7 +165,6 @@ const pose = computed(() => {
         }}
       </button>
     </div>
-    <div class="instant vacant" v-else-if="trail.points.length">这段时间暂无分享</div>
     <div v-if="current && !own" class="react" @pointerdown="emit('pause')" @focusin="emit('pause')">
       <ReactionBar
         :key="current.id"
@@ -200,7 +209,6 @@ header,
 .instant,
 .content,
 small,
-.vacant,
 .react,
 .their-reply {
   display: flex;
@@ -276,14 +284,12 @@ header > span {
     opacity: 0.4;
   }
 }
-.vacant {
-  color: var(--muted);
-  font-size: 13px;
-  justify-content: center;
-}
 .content {
   flex: 1;
   gap: 11px;
+}
+.last {
+  flex: none;
 }
 .content img {
   width: 51px;
@@ -372,7 +378,8 @@ time {
     background: var(--surface);
     box-shadow: 0 2px 10px #153f311c;
     z-index: 1;
-    max-width: 42%;
+    max-width: 55%;
+    gap: 6px;
   }
   .person {
     min-height: 38px;
@@ -384,7 +391,8 @@ time {
     height: 27px !important;
   }
   header > span {
-    display: none;
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
   }
   .lane-map {
     --map-height: clamp(158px, 50svh - 224px, 236px);
@@ -406,9 +414,6 @@ time {
   /* Keep the second map stationary when the first stop has no reply. */
   .own .instant:last-child {
     min-height: 91px;
-  }
-  .lane:not(.own) .instant.vacant {
-    min-height: 115px;
   }
   .content img {
     width: 44px;

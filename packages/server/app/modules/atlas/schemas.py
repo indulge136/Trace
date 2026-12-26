@@ -145,6 +145,7 @@ class AtlasBook(Item):
 class SharedMoment(BaseModel):
     id: str
     author_id: str
+    shared_in_pair: bool
     occurred_at: AwareDatetime
     body: str
     media_id: str | None
