@@ -41,7 +41,7 @@ export function localTime(value?: string) {
   const time = value ? new Date(value) : new Date()
   return new Date(time.getTime() - time.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
 }
-export async function allPages<T>(path: string) {
+export async function allPages<T>(path: string, signal?: AbortSignal) {
   let cursor: string | null = null
   const items: T[] = []
   do {
@@ -50,6 +50,7 @@ export async function allPages<T>(path: string) {
         (path.includes('?') ? '&' : '?') +
         'limit=100' +
         (cursor ? '&cursor=' + encodeURIComponent(cursor) : ''),
+      { signal },
     )
     cursor = response.next_cursor
     items.push(...response.items)

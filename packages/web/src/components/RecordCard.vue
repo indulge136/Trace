@@ -76,7 +76,7 @@ const distance = computed(() => postDistance(props.record.distance_m))
     <span v-if="remaining" class="countdown"><Timer :size="13" />{{ remaining }}</span>
     <div class="meta" v-if="!compact && record.kind !== 'question'">
       <span v-for="topic in record.topics.slice(0, 3)" :key="topic.name">#{{ topic.name }}</span>
-      <span v-if="record.my_reaction" class="muted">已回应</span>
+      <span v-if="record.my_reaction && !$slots.actions" class="muted">已回应</span>
       <span v-if="record.recipients?.some((r) => r.reaction)" class="muted">有好友回应</span>
     </div>
     <footer>
@@ -94,6 +94,7 @@ const distance = computed(() => postDistance(props.record.distance_m))
       /></RouterLink>
       <RecordActions v-else :record="record" @change="emit('change', $event)" />
     </footer>
+    <div v-if="$slots.actions" class="record-extras"><slot name="actions" /></div>
   </article>
 </template>
 <style scoped>
@@ -181,9 +182,30 @@ footer,
 .author,
 .location,
 .answer,
+.record-extras,
 footer :deep(.engagement) {
   position: relative;
   z-index: 1;
+}
+.record-extras {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-top: -5px;
+  margin-bottom: -3px;
+  padding-top: 4px;
+  border-top: 1px solid var(--line);
+  pointer-events: none;
+}
+.record-extras :slotted(*) {
+  pointer-events: auto;
+}
+.record-card:has(.record-extras .day-link time) header time:not(.recent) {
+  display: none;
+}
+.record-card:has(.record-extras .day-link time) .author {
+  margin-right: auto;
 }
 .author,
 .location,
