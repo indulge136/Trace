@@ -847,6 +847,15 @@ input[type='radio'] {
     gap: 13px;
   }
 }
+@media (max-width: 760px) {
+  /* Stacked playback keeps the top back button and needs room for both maps. */
+  .app-main:has(.paired) {
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .app-main:has(.paired) + .bottom-nav {
+    display: none;
+  }
+}
 @media (max-width: 349px) {
   .mobile-head {
     padding: 0 12px;

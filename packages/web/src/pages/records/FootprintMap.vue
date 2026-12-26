@@ -71,16 +71,18 @@ function applyDates() {
 const data = shallowRef<FootprintData>()
 const error = ref('')
 const active = ref('')
+// Sample records keep their real creation dates across restarts, including after midnight.
+const useLatestDay = computed(
+  () => !!props.authorId || (app.config.demo_enabled && app.me?.handle === 'trace_demo'),
+)
 const query = computed(() => {
   const params = new URLSearchParams(range.value)
-  if (props.authorId) {
-    params.set('author_id', props.authorId)
-    if (mode.value === 'today') {
-      // The latest share may already be tomorrow in the author's time zone.
-      params.set('since', '0001-01-01')
-      params.set('until', '9999-12-31')
-      params.set('latest', 'true')
-    }
+  if (props.authorId) params.set('author_id', props.authorId)
+  if (useLatestDay.value && mode.value === 'today') {
+    // The latest share may already be tomorrow in the author's time zone.
+    params.set('since', '0001-01-01')
+    params.set('until', '9999-12-31')
+    params.set('latest', 'true')
   }
   return params.toString()
 })
@@ -129,7 +131,7 @@ async function load(background = false) {
       signal: controller.signal,
     })
     if (controller.signal.aborted) return
-    if (props.authorId && mode.value === 'today')
+    if (useLatestDay.value && mode.value === 'today')
       latestDay.value = result.points[0]?.occurred_at.slice(0, 10) || ''
     // Keep the current zoom and selection if a background check found no changes.
     if (!background || JSON.stringify(result) !== JSON.stringify(data.value)) data.value = result

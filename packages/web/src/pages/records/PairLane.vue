@@ -124,7 +124,8 @@ const current = computed(() => {
       /></RouterLink>
     </div>
     <div v-if="own && current?.reaction" class="their-reply">
-      <component :is="reactionIcon[current.reaction]" :size="16" />{{ day.partner.display_name }} 回应了你 ·
+      <component :is="reactionIcon[current.reaction]" :size="16" /><span>{{ day.partner.display_name }}</span
+      >回应了你 ·
       {{ reactions[current.reaction] }}
     </div>
   </section>
@@ -279,6 +280,11 @@ time {
   color: var(--brand-strong);
   font-size: 13px;
   gap: 6px;
+  white-space: nowrap;
+}
+.their-reply span {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .comment {
   width: 44px;
@@ -316,7 +322,7 @@ time {
     display: none;
   }
   .lane-map {
-    height: clamp(166px, 22svh, 236px);
+    height: clamp(166px, 50svh - 224px, 236px);
   }
   .lane-map :deep(.geo-controls) {
     right: 8px;
@@ -325,6 +331,13 @@ time {
   .instant {
     padding: 6px 9px;
     min-height: 60px;
+  }
+  /* Keep the second map stationary when the first stop has no reply. */
+  .own .instant:last-child {
+    min-height: 91px;
+  }
+  .lane:not(.own) .instant.vacant {
+    min-height: 115px;
   }
   .content img {
     width: 44px;

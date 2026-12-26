@@ -37,10 +37,14 @@ export function freshLabel(published: string | null | undefined, now: number) {
 
 export function countdown(expires: string | null | undefined, now: number) {
   if (!expires) return ''
-  const minutes = Math.ceil((Date.parse(expires) - now) / 60000)
-  if (!Number.isFinite(minutes) || minutes <= 0) return ''
+  const remaining = Date.parse(expires) - now
+  if (!Number.isFinite(remaining) || remaining <= 0) return ''
+  // The HTTP clock is rounded down to seconds. A new 30-minute share can otherwise say 31.
+  const minutes = Math.max(1, Math.round(remaining / 60000))
   if (minutes < 60) return '剩 ' + minutes + ' 分钟'
-  return '剩 ' + Math.floor(minutes / 60) + ' 小时'
+  const hours = Math.floor(minutes / 60)
+  const rest = minutes % 60
+  return rest ? '剩 ' + hours + ' 时 ' + rest + ' 分' : '剩 ' + hours + ' 小时'
 }
 
 const key = (user?: string) => 'trace:read:' + (user || 'guest')
