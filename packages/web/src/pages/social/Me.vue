@@ -30,7 +30,7 @@ const sections = computed(() => [
     { label: '我的问答', path: '/me/questions', icon: MessageCircleQuestion },
     { label: '我的搭子帖', path: '/me/mates', icon: UsersRound },
     ...(app.config.visits_enabled || app.me?.has_visits
-      ? [{ label: '我的探店', path: '/visits?scope=posted', icon: MapPin }]
+      ? [{ label: '我的探店', path: '/me/visits', icon: MapPin }]
       : []),
     { label: '消息与申请', path: '/inbox', icon: Bell },
   ],

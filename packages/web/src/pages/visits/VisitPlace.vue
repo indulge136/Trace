@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import { MapPin } from 'lucide-vue-next'
 import type { Place } from '@/types'
 
-const props = defineProps<{ place: Place; distance?: number | null }>()
+const props = defineProps<{ place: Place; distance?: number | null; alongRoute?: boolean }>()
 const emit = defineEmits<{ locate: [center: [number, number]] }>()
 const center = computed<[number, number] | undefined>(() => {
   const { lat, lon } = props.place
@@ -25,7 +25,7 @@ const center = computed<[number, number] | undefined>(() => {
     @click="emit('locate', center)"
   >
     <MapPin :size="15" /><span>{{ place.name }}</span>
-    <small v-if="distance != null">{{ distance }} m</small>
+    <small v-if="distance != null">{{ alongRoute ? '距路线约 ' : '' }}{{ distance }} m</small>
   </button>
 </template>
 

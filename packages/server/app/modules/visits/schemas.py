@@ -147,6 +147,16 @@ class Search(Input):
     q: str = Field(default="", max_length=80)
 
 
+class RouteSearch(Input):
+    start_id: str = Field(min_length=1, max_length=100)
+    end_id: str = Field(min_length=1, max_length=100)
+    radius: int = Field(default=500, ge=100, le=2000)
+    cursor: str | None = None
+    limit: int = Field(default=20, ge=1, le=100)
+    at: AwareDatetime | None = None
+    q: str = Field(default="", max_length=80)
+
+
 class TaskView(BaseModel):
     id: str
     version: int
@@ -182,3 +192,8 @@ class TaskView(BaseModel):
 class TaskPage(BaseModel):
     items: list[TaskView]
     next_cursor: str | None = None
+
+
+class RoutePage(TaskPage):
+    path: list[tuple[float, float]]
+    length_m: int

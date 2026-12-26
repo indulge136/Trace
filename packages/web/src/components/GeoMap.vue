@@ -34,6 +34,7 @@ const props = defineProps<{
   zoom?: number
   instantZoom?: boolean
   frame?: number
+  tripPath?: [number, number][]
 }>()
 const emit = defineEmits<{
   select: [id: string]
@@ -103,7 +104,7 @@ function viewChanged() {
 function fit(allPins = false) {
   if (!map) return
   focusedArea.value = false
-  const all = located.value.map(coords)
+  const all = [...located.value.map(coords), ...(props.tripPath ?? [])]
   const multiDay = props.trail && props.trail.mode !== 'today'
   fitting = true
   if (props.center && (!allPins || !all.length))
@@ -136,6 +137,31 @@ function draw() {
   grouped.value = []
   cluster.value = []
   positionBubble()
+  const path = props.tripPath
+  if (path && path.length > 1) {
+    L.polyline(path, { color: '#fff', weight: 8, opacity: 0.9, interactive: false }).addTo(pins)
+    L.polyline(path, {
+      color: '#206bd2',
+      weight: 4,
+      opacity: 0.92,
+      interactive: false,
+      className: 'visit-path',
+    }).addTo(pins)
+    for (const [i, point] of [path[0], path[path.length - 1]].entries()) {
+      const label = i ? '终' : '起'
+      L.marker(point, {
+        icon: L.divIcon({
+          className: 'trip-end ' + (i ? 'finish' : 'start'),
+          html: label,
+          iconSize: [24, 24],
+        }),
+        title: label + '点',
+        interactive: false,
+        keyboard: false,
+        zIndexOffset: -200,
+      }).addTo(pins)
+    }
+  }
   if (props.origin) {
     L.circleMarker(props.origin, {
       color: '#fff',
@@ -324,13 +350,16 @@ onMounted(() => {
   observer.observe(root.value!)
   draw()
 })
-watch([located, () => props.frame, () => props.origin], ([, frame], [, old]) => {
-  if (frame == null || frame !== old) {
-    showPin.value = !props.moving
-    fit()
-  }
-  draw()
-})
+watch(
+  [located, () => props.frame, () => props.origin, () => props.tripPath],
+  ([, frame], [, old]) => {
+    if (frame == null || frame !== old) {
+      showPin.value = !props.moving
+      fit()
+    }
+    draw()
+  },
+)
 watch(
   () => props.center,
   () => {
@@ -419,6 +448,20 @@ onBeforeUnmount(() => {
   </div>
 </template>
 <style scoped>
+:deep(.trip-end) {
+  display: grid;
+  place-items: center;
+  background: #1765c4;
+  border: 2px solid white;
+  color: white;
+  font-size: 12px;
+  font-weight: 700;
+  border-radius: 50%;
+  box-shadow: 0 2px 6px #12304944;
+}
+:deep(.trip-end.finish) {
+  background: #b54b20;
+}
 .geo-canvas {
   isolation: isolate;
   position: relative;

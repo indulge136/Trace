@@ -9,6 +9,7 @@ WORKDIR /srv
 ENV PATH="/srv/.venv/bin:$PATH" PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 COPY --from=build /srv/.venv /srv/.venv
 COPY packages/server/app/ app/
+COPY packages/web/src/assets/wuhan.json /srv/wuhan.json
 COPY packages/server/migrations/ migrations/
 RUN mkdir -p /srv/data && chown 10001:10001 /srv/data
 USER 10001:10001

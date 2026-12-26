@@ -5,7 +5,7 @@ import { ChevronDown, LocateFixed, MapPin, Plus, RefreshCw, Search, SlidersHoriz
 import { useApp } from '@/store'
 
 const props = defineProps<{
-  mode: 'hot' | 'latest' | 'visits'
+  mode: 'hot' | 'latest' | 'visits' | 'posted' | 'taken'
   placeId?: string
   positionLabel: string
   hasFilters: boolean
@@ -14,6 +14,7 @@ const props = defineProps<{
   locating: boolean
   nearby?: boolean
   hideLocation?: boolean
+  personal?: boolean
 }>()
 const emit = defineEmits<{
   sort: [mode: string]
@@ -32,6 +33,7 @@ const tabs = computed(() => [
   ...(app.config.visits_enabled || props.mode === 'visits' ? [{ id: 'visits', label: '探店' }] : []),
 ])
 function switchMode(id: string) {
+  if (props.personal) return emit('sort', id)
   if (id === props.mode) return
   expanded.value = false
   if (id === 'visits') router.push({ path: '/visits', query: { place_id: props.placeId || undefined } })
@@ -64,7 +66,19 @@ function finishSwipe(e: TouchEvent) {
         </button>
       </div>
       <div class="row between discover-switches">
-        <div class="row modes" aria-label="浏览内容">
+        <div v-if="personal" class="row modes" aria-label="我的探店">
+          <strong>我的探店</strong>
+          <button
+            v-for="(label, id) in { posted: '发布', taken: '接单' }"
+            :key="id"
+            :aria-pressed="mode === id"
+            :class="{ current: mode === id }"
+            @click="switchMode(id)"
+          >
+            {{ label }}
+          </button>
+        </div>
+        <div v-else class="row modes" aria-label="浏览内容">
           <button
             v-for="tab in tabs"
             :key="tab.id"

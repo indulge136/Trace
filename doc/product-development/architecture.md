@@ -6,7 +6,7 @@
 
 | 功能 | Web 路由 | 服务端目录（相对 `packages/server/app/`） |
 | --- | --- | --- |
-| [探店委托、报告、模拟积分和争议](../integration/visits.md) | `/visits`、`/visits/new`、`/visits/:id`、`/visits/:id/report`、`/visits/wallet`、`/admin/visits` | `modules/visits/`、`media.py`、`modules/social/` |
+| [探店委托、沿途推荐、报告、模拟积分和争议](../integration/visits.md) | `/visits`、`/me/visits`、`/visits/new`、`/visits/:id`、`/visits/:id/report`、`/visits/wallet`、`/admin/visits` | `modules/visits/`、`media.py`、`modules/social/` |
 | 发现、检索、地点、私人地点簿、问答 | `/home/discover`、`/search`、`/places/:id`、`/me/places`、`/questions/new`、`/me/questions` | `modules/places/` |
 | 日常与体验、草稿、受众、个人/亲友时间线、行程 | `/record`、`/records/:id`、`/me/drafts`、`/me/records`、`/home/friends`、`/day/:userId`、`/me/journey` | `modules/records.py`、`modules/record_engagement.py`、`media.py` |
 | 搭子检索、发布、管理、讨论 | `/mates`、`/mates/new`、`/me/mates` | `modules/mates/` |

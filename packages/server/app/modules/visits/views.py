@@ -14,7 +14,8 @@ from app.core import (
     utc,
 )
 
-from .models import Event, Report, Task
+from .models import Claim, Event, Report, Task
+from .routing import offset
 from .service import ACTIVE, case_of, claim_of, enabled, unsafe
 
 
@@ -140,7 +141,9 @@ def view(db, t, user, detail=True, admin=False):
     return result
 
 
-def listing(db, user, scope, place_id, q, at, limit, cursor, near=None):
+def listing(
+    db, user, scope, place_id, q, at, limit, cursor, near=None, *, route=None, path=None
+):
     stmt = select(Task).join(Place, Task.place_id == Place.id)
     if scope == "open":
         if not enabled():
@@ -156,6 +159,13 @@ def listing(db, user, scope, place_id, q, at, limit, cursor, near=None):
         stmt = stmt.where(
             (Task.requester_id if scope == "posted" else Task.helper_id) == user.id
         )
+    if route:
+        stmt = stmt.where(Place.lat.is_not(None), Place.lon.is_not(None))
+        if user:
+            stmt = stmt.where(
+                Task.requester_id != user.id,
+                ~Task.id.in_(select(Claim.task_id).where(Claim.helper_id == user.id)),
+            )
     if place_id:
         stmt = stmt.where(
             Task.place_id.in_(descendant_ids(db, get_place(db, place_id).id))
@@ -178,12 +188,20 @@ def listing(db, user, scope, place_id, q, at, limit, cursor, near=None):
         else stmt.order_by(Task.updated_at.desc(), Task.id)
     )
     items = []
+    order = {}
     for t in db.scalars(stmt):
         if scope == "open" and unsafe(db, t):
             continue
         if scope != "open" and (q or place_id) and unsafe(db, t):
             continue
         item = view(db, t, user, False)
+        if route:
+            p = item["place"]
+            distance, progress = offset(path, (p["lat"], p["lon"]))
+            if distance > route.radius:
+                continue
+            item["distance_m"] = round(distance)
+            order[t.id] = (progress, distance)
         if near:
             p = item["place"]
             if p.get("lat") is None or p.get("lon") is None:
@@ -193,11 +211,14 @@ def listing(db, user, scope, place_id, q, at, limit, cursor, near=None):
                 continue
             item["distance_m"] = round(d)
         items.append(item)
+    if route:
+        items.sort(key=lambda row: order[row["id"]])
     if near:
         items.sort(key=lambda row: row["distance_m"])
+    search = route or near
     return page(
         items,
         cursor,
         limit,
-        filters=near.model_dump(exclude={"cursor", "limit"}) if near else None,
+        filters=search.model_dump(exclude={"cursor", "limit"}) if search else None,
     )

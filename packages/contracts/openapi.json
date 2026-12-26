@@ -223,6 +223,47 @@
         }
       }
     },
+    "/api/v1/visits/route": {
+      "post": {
+        "tags": [
+          "探店委托"
+        ],
+        "summary": "Along Route",
+        "operationId": "along_route_api_v1_visits_route_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RouteSearch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoutePage"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/visits/wallet": {
       "get": {
         "tags": [
@@ -9098,6 +9139,56 @@
         ],
         "title": "RouteMap"
       },
+      "RoutePage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TaskView"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          },
+          "path": {
+            "items": {
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array",
+              "maxItems": 2,
+              "minItems": 2
+            },
+            "type": "array",
+            "title": "Path"
+          },
+          "length_m": {
+            "type": "integer",
+            "title": "Length M"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "path",
+          "length_m"
+        ],
+        "title": "RoutePage"
+      },
       "RoutePoint": {
         "properties": {
           "id": {
@@ -9154,6 +9245,72 @@
           "body"
         ],
         "title": "RoutePoint"
+      },
+      "RouteSearch": {
+        "properties": {
+          "start_id": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Start Id"
+          },
+          "end_id": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "End Id"
+          },
+          "radius": {
+            "type": "integer",
+            "maximum": 2000.0,
+            "minimum": 100.0,
+            "title": "Radius",
+            "default": 500
+          },
+          "cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cursor"
+          },
+          "limit": {
+            "type": "integer",
+            "maximum": 100.0,
+            "minimum": 1.0,
+            "title": "Limit",
+            "default": 20
+          },
+          "at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "At"
+          },
+          "q": {
+            "type": "string",
+            "maxLength": 80,
+            "title": "Q",
+            "default": ""
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "start_id",
+          "end_id"
+        ],
+        "title": "RouteSearch"
       },
       "Search": {
         "properties": {
