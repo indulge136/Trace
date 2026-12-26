@@ -207,6 +207,7 @@ onUnmounted(() => {
           <RouterLink class="btn" :to="{ path: '/record', query: { node_id: place.id } }"
             ><PencilLine :size="17" />记一笔</RouterLink
           >
+          <RouterLink v-if="place.kind === 'place'" class="btn" :to="{ path: '/me/capsules', query: { write: place.id } }">写时光胶囊</RouterLink>
           <template v-if="!isPrivate">
             <template v-if="app.config.visits_enabled && place.kind === 'place'">
               <RouterLink class="btn" :to="{path:'/visits/new',query:{place_id:place.id}}">帮我看看</RouterLink>

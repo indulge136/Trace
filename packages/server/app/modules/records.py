@@ -335,7 +335,8 @@ def write(db, actor, inp: Input, r=None, *, draft_id=None):
         ).all()
         if any(not is_friend(db, actor.id, k) or blocked(db, actor.id, k) for k in requested):
             fail(422, "部分好友关系已失效，请重新选择")
-    if not r:
+    creating = r is None
+    if creating:
         r = Record(author_id=actor.id)
         db.add(r)
     r.body = inp.body.strip()
@@ -349,6 +350,10 @@ def write(db, actor, inp: Input, r=None, *, draft_id=None):
     r.experience = inp.experience.model_dump(exclude_none=True) if r.kind == "review" else {}
     r.topics = topic_items(db, inp.topics, r.visibility == "public")
     db.flush()
+    if creating and r.location_id:
+        from app.modules.capsules import record_return
+
+        record_return(db, r)
     bind_media(db, actor, r.media_ids, "record", r.id, draft_id=draft_id)
     old = audience(db, r)
     for key in old.keys() - requested:

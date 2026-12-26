@@ -271,6 +271,10 @@ def delete_private_place(place_id: str, db: DB, actor: Actor, request: Request):
     ):
         fail(409, "这个地点仍有体验记录，请先为它们更换地点或改成日常")
     check_version(place, request)
+    from app.modules.capsules import Capsule
+
+    if db.scalar(select(Capsule.id).filter_by(place_id=place.id).limit(1)):
+        fail(409, "此处还有时光胶囊，请先在「我的」中处理胶囊")
     place.status = "hidden"
     for record in db.scalars(select(Record).where(Record.location_id == place.id)):
         record.location_id = record.display_location_id = None
@@ -404,6 +408,10 @@ def merge_places(body: Merge, db: DB, actor: Actor):
             db.delete(fav)
         else:
             fav.target_id = target.id
+    from app.modules.capsules import Capsule
+
+    for capsule in db.scalars(select(Capsule).filter_by(place_id=source.id)):
+        capsule.place_id = target.id
     source.status, source.merged_into = "merged", target.id
     db.add(
         DirectoryAction(

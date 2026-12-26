@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import {
   Bell,
   BookHeart,
+  Mail,
   MapPin,
   Bookmark,
   ChevronRight,
@@ -22,6 +23,7 @@ const app = useApp()
 const sections = computed(() => [
   [
     ...(!app.me ? [{ label: '我的足迹', path: '/me/records', icon: Footprints }] : []),
+    { label: '地点时光胶囊', path: '/me/capsules', icon: Mail },
     { label: '草稿箱', path: '/me/drafts', icon: FilePenLine },
     { label: '私人地点簿', path: '/me/places', icon: MapPin },
     { label: '收藏与关注', path: '/me/favorites', icon: Bookmark },

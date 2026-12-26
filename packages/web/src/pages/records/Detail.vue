@@ -22,6 +22,7 @@ const item = ref<FeedRecord>(),
   loading = ref(false),
   photo = ref('')
 const mine = computed(() => !!item.value && item.value.author.id === app.me?.id)
+const readyPlace = ref('')
 const comments = ref<InstanceType<typeof Comments>>()
 function back() {
   history.state?.back ? router.back() : router.replace('/')
@@ -76,7 +77,12 @@ async function act(type: 'delete' | 'private' | 'reaction', kind?: string) {
 }
 let timer = 0
 onMounted(() => {
-  load()
+  load().then(async () => {
+    const id = item.value?.place?.id
+    if (!mine.value || !id) return
+    const rows = await api<{ ready: boolean; opened_at: string | null }[]>('/me/capsules?place_id=' + encodeURIComponent(id))
+    if (rows.some(c => c.ready && !c.opened_at)) readyPlace.value = id
+  }).catch(() => {})
   window.addEventListener('focus', load)
   timer = window.setInterval(() => {
     if (!document.hidden && !loading.value) load()
@@ -149,6 +155,10 @@ onBeforeUnmount(() => {
         </button>
       </div>
       <footer v-if="mine" class="row wrap controls">
+        <template v-if="item.place?.kind === 'place'">
+          <RouterLink v-if="readyPlace === item.place.id" class="btn primary sm" :to="{path:'/me/capsules',query:{at:item.place.id}}">有一封信可以拆开</RouterLink>
+          <RouterLink class="btn sm" :to="{path:'/me/capsules',query:{write:item.place.id}}">写时光胶囊</RouterLink>
+        </template>
         <RouterLink class="btn sm" :to="'/record?edit=' + item.id"
           ><PenLine :size="15" />编辑与分享</RouterLink
         ><button class="btn sm" v-if="item.visibility !== 'private'" @click="act('private')">收回</button
