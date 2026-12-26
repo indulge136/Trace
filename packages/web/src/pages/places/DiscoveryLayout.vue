@@ -48,7 +48,10 @@ const tabs = computed(() => [
 ])
 function switchMode(id: string) {
   if (props.personal) return emit('sort', id)
-  if (id === props.mode) return
+  if (id === props.mode) {
+    if (id !== 'visits') emit('sort', id)
+    return
+  }
   expanded.value = false
   if (id === 'visits') router.push({ path: '/visits', query: { place_id: props.placeId || undefined } })
   else if (props.mode === 'visits')

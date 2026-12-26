@@ -10,6 +10,7 @@ import Avatar from './Avatar.vue'
 import PostKind from './PostKind.vue'
 import type { Leg, RouteStop, Trail } from './footprints'
 import { drawRoutes, stopIcon } from './routeLayer'
+import { pinMotion } from './pinMotion'
 import { Density, type WeightedPoint } from './density'
 export type Viewport = {
   center: [number, number]
@@ -40,6 +41,7 @@ const props = defineProps<{
   points?: Pin[]
   active?: string
   followActive?: boolean
+  entrance?: number | string
   trail?: Trail
   playback?: { leg?: Leg; progress: number; running: boolean; reduced: boolean; overview: boolean }
   cityTrail?: Trail
@@ -69,6 +71,7 @@ const fallingBack = ref(false)
 let stopMap: (() => void) | undefined
 const app = useApp()
 const controller = new AbortController()
+const motion = pinMotion(controller.signal)
 const localMap = ref(false)
 const mapReady = ref(false)
 const grouped = ref<Located[]>([])
@@ -103,7 +106,7 @@ let picked: L.CircleMarker | undefined
 let fitting = false
 let fittedRadius = false
 let lastZoom = 0
-const appeared = new Set<string>()
+let following = false
 
 // During playback update only the moving path and traveler between stops.
 let advance: ((progress: number) => L.LatLng) | undefined
@@ -236,8 +239,49 @@ function viewChanged(reset = false) {
   }
   emit('viewport', view)
 }
+function stopFollow() {
+  if (!map || !following) return
+  const before = fitting
+  fitting = true
+  map.stop()
+  following = false
+  fitting = before
+}
+
+function followPin(target: Located) {
+  if (!map) return
+  stopFollow()
+  const position = onScreen(coords(target))
+  const pixel = map.latLngToContainerPoint(position)
+  const size = map.getSize()
+  const glide = !!target.author && !motion.reduced.matches
+  const x = glide ? Math.min(124, size.x * 0.25) : Math.min(72, size.x / 3)
+  const top = glide ? Math.min(124, Math.max(70, size.y * 0.33)) : Math.min(70, size.y / 2)
+  const bottom = glide ? Math.min(92, size.y * 0.25) : 28
+  const shift = L.point(
+    pixel.x - Math.max(x, Math.min(pixel.x, size.x - x)),
+    pixel.y - Math.max(top, Math.min(pixel.y, size.y - bottom)),
+  ).round()
+  if (!shift.x && !shift.y) return
+  // Short pans keep the selected item in the safe area. Jump for a distant
+  // result instead of flying through several cities while the list scrolls.
+  const distance = shift.distanceTo([0, 0])
+  if (glide && distance > 4 && distance < Math.min(360, size.x, size.y)) {
+    following = true
+    map.panBy(shift, { animate: true, duration: 0.23, easeLinearity: 0.35 })
+    return
+  }
+  fitting = true
+  try {
+    map.panBy(shift, { animate: false })
+  } finally {
+    fitting = false
+  }
+}
+
 function fit(allPins = false) {
   if (!map) return
+  stopFollow()
   focusedArea.value = false
   const all = [
     ...located.value.map(coords),
@@ -353,6 +397,7 @@ function draw() {
       }).addTo(pins)
     }
   }
+  let originDot: L.CircleMarker | undefined
   if (props.origin) {
     const origin = onScreen(props.origin)
     if (props.radiusMeters) {
@@ -373,7 +418,7 @@ function draw() {
         interactive: false,
       }).addTo(pins)
     }
-    L.circleMarker(origin, {
+    originDot = L.circleMarker(origin, {
       pane: props.radiusMeters ? 'location' : 'overlayPane',
       className: props.radiusMeters ? 'nearby-origin' : '',
       color: '#fff',
@@ -405,6 +450,19 @@ function draw() {
     const near = groups.find((g) => pixels.get(g[0].id)!.distanceTo(pixel) < clusterDistance)
     if (near) near.push(item)
     else if (groups.length < limit) groups.push([item])
+  }
+  if (props.entrance != null) {
+    const center = props.origin ? map.latLngToContainerPoint(onScreen(props.origin)) : size.divideBy(2)
+    const visible = groups.map((group) => {
+      const first = group.find((p) => p.id === props.active) || group[0]
+      return {
+        id: first.id,
+        position: pixels.get(first.id)!,
+        fresh: group.some((p) => p.fresh && !p.read),
+      }
+    })
+    motion.layout(props.entrance, visible, props.active, center, [root.value, base.value], !!props.trail)
+    if (props.radiusMeters) motion.locate(originDot?.getElement())
   }
   for (const group of groups) {
     const active = group.find((p) => p.id === props.active)
@@ -461,6 +519,7 @@ function draw() {
         keyboard: true,
         zIndexOffset: active ? 400 : 0,
       }).addTo(pins)
+      if (props.entrance != null) motion.decorate(marker.getElement()?.querySelector('.stop-face'), first.id)
       marker
         .getElement()
         ?.setAttribute(
@@ -488,9 +547,8 @@ function draw() {
         const dot = document.createElement('span')
         dot.className = 'unread-dot'
         wrap.append(dot)
-        if (!appeared.has(first.id)) wrap.classList.add('arriving')
       }
-      appeared.add(first.id)
+      if (props.entrance != null) motion.decorate(wrap, first.id)
     }
     if (active) cluster.value = group
     const fallback =
@@ -551,13 +609,14 @@ function select(id: string) {
   emit('select', id)
 }
 function zoom(by: number) {
+  stopFollow()
   if (map) map.setZoom(map.getZoom() + by)
 }
 onMounted(() => {
   map = L.map(root.value!, {
     zoomControl: false,
     crs: app.config.amap_key ? amapCRS : L.CRS.EPSG3857,
-    zoomAnimation: !props.instantZoom && !app.config.amap_key,
+    zoomAnimation: !props.instantZoom && !app.config.amap_key && !motion.reduced.matches,
     trackResize: !props.limitPins,
     attributionControl: false,
     maxZoom: 19,
@@ -633,7 +692,26 @@ onMounted(() => {
   } else localLayers(map)
   if (!props.limitPins) map.on('zoomend', draw)
   map.on('move zoom resize', positionBubble)
-  map.on('moveend', () => viewChanged())
+  map.on('moveend', () => {
+    if (following) {
+      following = false
+      if (!fitting) draw()
+      return
+    }
+    viewChanged()
+  })
+  function interrupt() {
+    stopFollow()
+    motion.settle()
+  }
+  for (const event of ['pointerdown', 'wheel', 'keydown']) {
+    root.value!.addEventListener(event, interrupt, {
+      capture: true,
+      passive: true,
+      signal: controller.signal,
+    })
+  }
+  motion.reduced.addEventListener('change', stopFollow, { signal: controller.signal })
   map.on('click', ({ latlng }) => {
     showPin.value = !!grouped.value.length
     grouped.value = []
@@ -675,6 +753,7 @@ watch(
     () => props.heat,
     () => props.circle,
     () => props.playback?.leg,
+    () => props.entrance,
   ],
   ([, frame, radius, origin], [, oldFrame, oldRadius, oldOrigin]) => {
     const recentered = radius && (origin?.[0] !== oldOrigin?.[0] || origin?.[1] !== oldOrigin?.[1])
@@ -702,19 +781,13 @@ watch(
     const target = located.value.find((p) => p.id === id)
     if (!target || !map) return draw()
     if (frame == null) {
-      map.panInside(coords(target), { paddingTopLeft: [42, 50], paddingBottomRight: [72, 68] })
+      map.panInside(coords(target), {
+        paddingTopLeft: [42, 50],
+        paddingBottomRight: [72, 68],
+        animate: motion.reduced.matches ? false : undefined,
+      })
     } else if (props.followActive && !props.moving) {
-      // Following a result must not start a new area search or move a pending one.
-      fitting = true
-      try {
-        map.panInside(onScreen(coords(target)), {
-          paddingTopLeft: [72, 70],
-          paddingBottomRight: [72, 28],
-          animate: false,
-        })
-      } finally {
-        fitting = false
-      }
+      followPin(target)
     }
     draw()
   },
@@ -737,6 +810,7 @@ watch(
   },
 )
 onBeforeUnmount(() => {
+  stopFollow()
   controller.abort()
   observer?.disconnect()
   stopMap?.()
@@ -754,7 +828,7 @@ onBeforeUnmount(() => {
     <div v-if="moving" class="aim" aria-hidden="true" />
     <div
       v-if="showPin && selected && selected.author && bubble && !grouped.length"
-      :key="selected.id"
+      :key="selected.id + ':' + (entrance ?? '')"
       class="pin-preview"
       :class="{ compact: bubble.compact }"
       :style="bubble.style"
@@ -1136,6 +1210,7 @@ onBeforeUnmount(() => {
   --badge: #6c4eb2;
 }
 :deep(.pin-face.already-read:not(.focused)) {
+  --pin-opacity: 0.75;
   filter: saturate(0.55);
   opacity: 0.75;
   box-shadow:
@@ -1160,14 +1235,87 @@ onBeforeUnmount(() => {
   font-size: 12px;
 }
 @media (prefers-reduced-motion: no-preference) {
-  :deep(.pin-face.arriving) {
-    animation: arrive 0.28s cubic-bezier(0.25, 0.75, 0.35, 1.3);
+  /* Keep Leaflet's positioning transform and the selected pin's scale intact. */
+  :deep(.pin-arrive) {
+    animation: pin-arrive 380ms cubic-bezier(0.22, 0.69, 0.35, 1) backwards;
   }
-  @keyframes arrive {
+  :deep(.pin-lift) {
+    animation: pin-lift 320ms cubic-bezier(0.22, 0.72, 0.3, 1) var(--lift-delay) backwards;
+  }
+  :deep(.pin-face.pin-lift::before) {
+    content: '';
+    pointer-events: none;
+    position: absolute;
+    inset: -8px;
+    border-radius: inherit;
+    border: 2px solid var(--pin);
+    opacity: 0;
+    animation: pin-halo 320ms ease-out var(--lift-delay) backwards;
+  }
+  :deep(.nearby-origin.locating) {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: locate 680ms ease-out backwards;
+  }
+  @keyframes pin-arrive {
+    0% {
+      opacity: 0;
+      scale: 0.42;
+      translate: 0 13px;
+    }
+    42% {
+      opacity: var(--pin-opacity, 1);
+    }
+    54% {
+      scale: 1.095;
+      translate: 0 -2px;
+    }
+    78% {
+      scale: 0.978;
+      translate: 0 1px;
+    }
+    100% {
+      scale: 1;
+      translate: 0 0;
+    }
+  }
+  @keyframes pin-lift {
+    0% {
+      scale: 0.84;
+      translate: 0 4px;
+    }
+    58% {
+      scale: 1.045;
+      translate: 0 -1px;
+    }
+    100% {
+      scale: 1;
+      translate: 0 0;
+    }
+  }
+  @keyframes pin-halo {
     from {
-      opacity: 0.2;
-      scale: 0.6;
-      translate: 0 8px;
+      scale: 1;
+      opacity: 0.5;
+    }
+    to {
+      scale: 1.42;
+      opacity: 0;
+    }
+  }
+  @keyframes locate {
+    from {
+      scale: 0.7;
+    }
+    34% {
+      scale: 1.18;
+      stroke-opacity: 0.55;
+      stroke-width: 10px;
+    }
+    to {
+      scale: 1;
+      stroke-opacity: 1;
+      stroke-width: 3px;
     }
   }
 }
@@ -1241,7 +1389,7 @@ onBeforeUnmount(() => {
     0 6px 22px #1838302b,
     0 1px 5px #13372920;
   border-radius: 19px;
-  animation: appear 0.17s ease-out;
+  animation: appear 0.23s cubic-bezier(0.18, 0.74, 0.27, 1) 45ms backwards;
   display: grid;
   gap: 4px;
   padding: 10px 12px;
@@ -1359,8 +1507,8 @@ onBeforeUnmount(() => {
 }
 @keyframes appear {
   from {
-    opacity: 0.3;
-    transform: translateY(4px) scale(0.98);
+    opacity: 0;
+    transform: translateY(5px) scale(0.975);
   }
 }
 </style>

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { isNavigationFailure, NavigationFailureType, useRoute, useRouter } from 'vue-router'
 import {
   ArrowUpRight,
   ArrowLeft,
@@ -150,6 +150,7 @@ const mapView = shallowRef<Viewport>()
 const pendingView = shallowRef<Viewport>()
 const zoomView = shallowRef<Viewport>()
 const frame = ref(0)
+const entrance = ref(0)
 let inView = false
 let locationRequest = 0
 let zoomTimer = 0
@@ -260,6 +261,7 @@ async function load(more = false, preserve = false) {
     if (!more) {
       if (!preserve) {
         frame.value++
+        if (!count && !zoomView.value) entrance.value++
         if (!count) active.value = ''
       }
       if (!rows.value.some((row) => row.id === active.value))
@@ -277,8 +279,21 @@ async function load(more = false, preserve = false) {
   }
 }
 
+function replayPins() {
+  if (!busy.value && !walking.value && !pendingView.value && points.value.length) {
+    expanded.value = false
+    entrance.value++
+  }
+}
+// A second tap on Home can resolve to the exact same route. Replay only on
+// that deliberate navigation, never on a focus refresh or return from detail.
+const stopHomeTap = router.afterEach((to, from, failure) => {
+  if (to.fullPath !== '/home/discover' || from.path !== to.path) return
+  if (failure && !isNavigationFailure(failure, NavigationFailureType.duplicated)) return
+  if (!from.query.node_id && !from.query.view && (!from.query.sort || from.query.sort === 'hot')) replayPins()
+})
 function changeSort(id: string) {
-  if (sort.value === id) return
+  if (sort.value === id) return replayPins()
   router.replace({
     query: {
       ...route.query,
@@ -517,6 +532,7 @@ function savePosition() {
 }
 onBeforeUnmount(() => {
   inView = false
+  stopHomeTap()
   cancelLocation()
   cancelLoad()
   window.removeEventListener('focus', refresh)
@@ -592,6 +608,7 @@ onBeforeUnmount(() => {
         :points="walking ? points.filter((point) => walkIds.includes(point.id)) : points"
         follow-active
         :limit-pins="!walking"
+        :entrance="walking ? undefined : entrance"
         :active="active"
         :frame="walking ? undefined : frame"
         :center="walking ? walkCenter : (mapView?.center ?? anchor?.center)"

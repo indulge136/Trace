@@ -181,11 +181,18 @@ test('发现按帖子展示和排序，支持地图预览、整卡跳转、互�
   const neighbor = await publish(outside, '沿江走走' + suffix)
 
   const discover = '/home/discover?node_id=' + city.id
+  await mobile.emulateMedia({ reducedMotion: 'no-preference' })
   await mobile.goto(discover)
   const cards = mobile.locator('.discover .record-card')
   const cat = mobile.locator('[data-spot="' + note.id + '"]')
   await cat.waitFor()
   assert.equal(await cards.count(), 2)
+  const pins = mobile.locator('.trace-pin .pin-face')
+  const delays = await pins.evaluateAll((items) =>
+    items.map((el) => parseFloat(getComputedStyle(el).animationDelay)),
+  )
+  assert.equal(delays.length, 2)
+  assert.ok(delays[1] > delays[0] && delays[1] - delays[0] < 0.1)
   assert.equal(await cards.first().locator('.summary').textContent(), review.body)
   assert.equal(await cards.first().locator('.post-kind').textContent(), '探店')
   assert.equal(await cat.locator('.post-kind').textContent(), '足迹')
@@ -303,6 +310,7 @@ test('发现按帖子展示和排序，支持地图预览、整卡跳转、互�
   assert.deepEqual(params.center, { lat: garden.lat, lon: garden.lon })
   await mobile.locator('.nearby-radius').waitFor()
   await cat.waitFor()
+  await mobile.locator('.pin-face.pin-arrive').first().waitFor({ state: 'attached' })
   const far = mobile.locator('[data-spot="' + neighbor.id + '"]')
   assert.equal(await far.count(), 0)
   await click(mobile, '1 公里')
@@ -313,6 +321,8 @@ test('发现按帖子展示和排序，支持地图预览、整卡跳转、互�
   await click(mobile, '返回')
   await far.waitFor()
   assert.equal(await mobile.getByRole('button', { name: '1 公里' }).getAttribute('aria-pressed'), 'true')
+  await pins.first().waitFor()
+  assert.equal(await mobile.locator('.pin-face.pin-arrive').count(), 0)
 
   // 漫游只使用当前范围内的公开足迹。进入详情再返回时，应保留顺序、当前站和筛选。
   const inRange = await cards.locator('a.summary').evaluateAll((links) => links.map((a) => a.pathname))
@@ -339,7 +349,11 @@ test('发现按帖子展示和排序，支持地图预览、整卡跳转、互�
     await mobile.getByRole('button', { name: '随心逛' }).count(),
     Number((await cards.count()) > 1),
   )
+  await mobile.emulateMedia({ reducedMotion: 'reduce' })
   await click(mobile, '最新')
   await mobile.locator('.nearby-radius').waitFor({ state: 'detached' })
+  await pins.first().waitFor()
+  assert.equal(await mobile.locator('.pin-face.pin-arrive').count(), 0)
+  assert.equal(await mobile.locator('.map-body').evaluate((el) => el.getAnimations().length), 0)
   assert.deepEqual(errors, [])
 })

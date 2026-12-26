@@ -279,7 +279,13 @@ onBeforeUnmount(() => {
       </button>
     </div>
     <div class="canvas" :class="{ vacant: data && !selected }" :aria-busy="!data && !error">
-      <GeoMap v-if="trail && selected" :trail="trail" :active="highlighted" @select="active = $event" />
+      <GeoMap
+        v-if="trail && selected"
+        :trail="trail"
+        :active="highlighted"
+        :entrance="mode === 'today' ? displayedDay : undefined"
+        @select="active = $event"
+      />
       <div v-if="error" role="alert" class="placeholder">
         <span>{{ error }}</span
         ><button class="btn sm" @click="load()"><RotateCw :size="15" />重试</button>

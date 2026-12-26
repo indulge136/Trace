@@ -60,6 +60,7 @@ function move(step: number) {
       follow-active
       limit-pins
       :frame="frame"
+      :entrance="1"
       @select="emit('select', $event)"
     />
   </section>
