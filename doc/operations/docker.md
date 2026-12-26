@@ -16,7 +16,7 @@ docker compose ps -a
 
 | 变量 | 默认值和语义 |
 | --- | --- |
-| `TRACE_VISITS_MODE` | 留空时仅武汉样例默认启用模拟积分。设为 `off` 暂停新单和接单，存量订单仍可处理。`demo` 仅限样例和隔离测试环境。无现金模式 |
+| `TRACE_VISITS_MODE` | 留空或 `community` 开放免费互助和模拟积分悬赏。设为 `off` 暂停新单和接单，存量订单仍可处理。`demo` 仅限样例和隔离测试环境。无现金模式 |
 | `TRACE_PORT` | `18080`，只绑定 127.0.0.1 |
 | `TRACE_DB_PASSWORD` | 本机初始值 `trace-local`。新环境可在第一次启动前设置随机字母数字密码。已经初始化的 PostgreSQL 需要同时在库中轮换密码 |
 | `TRACE_SAMPLE` | `0`。设为 `1` 后初始化空库或补充旧版武汉样例，导入后提供一键登录展示账号。重启保留已有内容 |
@@ -28,7 +28,7 @@ docker compose ps -a
 
 ## 日常操作
 
-探店的 `visit-worker` 与 API 使用同一镜像，迁移完成后每 30 秒处理到期、权限变化与样例补充。使用 `docker compose -p trace-preview logs --tail=50 visit-worker` 检查异常。健康检查依据最近一次完整扫描成功时写入的心跳文件。具体启动与验证见[探店第一阶段](../integration/visits.md)。
+「帮我看看」的 `visit-worker` 与 API 使用同一镜像，迁移完成后每 30 秒处理到期、权限变化与样例补充。使用 `docker compose -p trace-preview logs --tail=50 visit-worker` 检查异常。健康检查依据最近一次完整扫描成功时写入的心跳文件。具体启动与验证见[帮我看看](../integration/visits.md)。
 
 ```sh
 docker compose logs --tail=100 migrate server web

@@ -37,7 +37,7 @@ const items = [
 const navigation = computed(() =>
   items.flatMap((n) => {
     if (n.path === '/record')
-      return app.config.visits_enabled ? [{ path: '/visits', name: '探店', icon: Store }] : []
+      return app.config.visits_enabled ? [{ path: '/visits', name: '帮我看看', icon: Store }] : []
     return [n]
   }),
 )

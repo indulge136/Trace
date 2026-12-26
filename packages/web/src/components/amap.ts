@@ -40,7 +40,7 @@ declare global {
 let loading: Promise<SDK> | undefined
 function load(key: string) {
   if (loading) return loading
-  window._AMapSecurityConfig = { serviceHost: location.origin + '/api/v1/_AMapService' }
+  window._AMapSecurityConfig = { serviceHost: location.origin + '/_AMapService' }
   loading = new Promise<SDK>((resolve, reject) => {
     const script = document.createElement('script')
     script.src = 'https://webapi.amap.com/maps?v=2.0&key=' + encodeURIComponent(key)

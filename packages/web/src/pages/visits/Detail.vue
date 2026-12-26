@@ -123,21 +123,20 @@ function locate() {
 <template>
   <section class="page stack visits">
     <div class="between">
-      <RouterLink class="v-link" :to="back">‹ {{ admin ? '争议队列' : '探店大厅' }}</RouterLink
+      <RouterLink class="v-link" :to="back">‹ {{ admin ? '争议队列' : '帮我看看' }}</RouterLink
       ><button class="v-link" @click="load()">刷新</button>
     </div>
     <template v-if="t">
       <div class="card stack v-summary">
         <div class="between wrap">
-          <span class="v-tag" :data-status="t.status">{{ statusLabel[t.status] }}</span
-          ><strong class="v-amount"
-            ><Coins :size="16" />{{ t.reward.amount }} 积分 · {{ points[t.reward.status] }}</strong
-          >
+          <span class="v-tag" :data-status="t.status">{{ statusLabel[t.status] }}</span>
+          <strong v-if="!t.reward.amount" class="v-tag">免费互助</strong>
+          <strong v-else class="v-amount">
+            <Coins :size="16" />{{ t.reward.amount }} 积分 · {{ points[t.reward.status] }}
+          </strong>
         </div>
         <h1>{{ t.title }}</h1>
-        <p v-if="t.restricted">
-          权限发生变化，现场材料已隐藏。未结案的委托由管理员复核，积分进度请查看积分明细。
-        </p>
+        <p v-if="t.restricted">权限发生变化，现场材料已隐藏。未结案的委托由管理员复核。</p>
         <template v-else>
           <div class="between">
             <VisitPlace :place="t.place" @locate="mapCenter = $event" />
@@ -149,14 +148,21 @@ function locate() {
           <p v-if="t.place.sample_poi" class="small muted">
             高德地图 · {{ t.place.description }}<br />示例委托，配图仅作示意，未核实商家现场情况。
           </p>
-          <RouterLink v-else-if="mapCenter" class="v-link" :to="'/places/' + t.place.id">查看地点详情</RouterLink>
+          <RouterLink v-else-if="mapCenter" class="v-link" :to="'/places/' + t.place.id"
+            >查看地点详情</RouterLink
+          >
         </template>
         <div class="v-note">
           <b><Clock3 :size="16" /> 观察 {{ fmt(t.starts_at) }} 至 {{ fmt(t.ends_at) }}</b>
           <p>交付截止 {{ fmt(t.due_at) }} · {{ t.timezone }}</p>
           <p v-if="t.next_action_at">{{ nextLabel[t.status] }} {{ fmt(t.next_action_at) }}</p>
         </div>
-        <p class="small muted">模拟赏金，不可提现。交付后 24 小时无异议自动验收，结论好坏不影响报酬。</p>
+        <p v-if="!t.reward.amount" class="small muted">
+          谢谢你愿意顺路帮忙。此单无报酬，交付后 24 小时无异议自动验收。
+        </p>
+        <p v-else class="small muted">
+          模拟赏金，不可提现。交付后 24 小时无异议自动验收，结论好坏不影响报酬。
+        </p>
       </div>
       <div v-if="t.questions.length" class="card stack">
         <h2>现场清单</h2>
@@ -218,7 +224,7 @@ function locate() {
       <div v-if="t.dispute" class="card stack">
         <h3>争议记录</h3>
         <p>{{ t.dispute.reason }}</p>
-        <p>{{ t.dispute.explanation || '积分暂时冻结，等待人工复核。' }}</p>
+        <p>{{ t.dispute.explanation || '等待人工复核。' }}</p>
       </div>
       <div v-if="can('claim')" class="card stack">
         <h3>接单前确认</h3>
@@ -228,7 +234,7 @@ function locate() {
         </p>
         <label class="row"><input type="checkbox" v-model="independent" />我与商家没有利益关系</label>
         <button class="btn primary" :disabled="busy || !independent" @click="send('claim', { independent })">
-          顺路接单
+          {{ t.reward.amount ? '顺路接单' : '我来帮忙' }}
         </button>
       </div>
       <div v-if="can('check-in')" class="card stack">
@@ -240,7 +246,7 @@ function locate() {
       </div>
       <div v-if="can('decision')" class="card stack">
         <h3>这份报告帮你决定了吗？</h3>
-        <p class="muted small">自愿反馈，仅自己可见，不影响验收与积分。</p>
+        <p class="muted small">自愿反馈，仅自己可见，不影响验收。</p>
         <select aria-label="行程决定" v-model="choice">
           <option value="">请选择</option>
           <option value="keep">按原计划出行</option>
@@ -302,7 +308,15 @@ function locate() {
             :disabled="!reason || busy"
             @click="send('resolve', { reason, verdict })"
           >
-            {{ verdict === 'accept' ? '全额发放' : '全额退回' }}
+            {{
+              verdict === 'accept'
+                ? t.reward.amount
+                  ? '全额发放'
+                  : '通过验收'
+                : t.reward.amount
+                  ? '全额退回'
+                  : '不通过验收'
+            }}
           </button>
         </div>
         <div class="row" v-else>

@@ -29,7 +29,7 @@ async function assign(item: Item) {
 </script>
 <template>
   <section class="page stack visits">
-    <h1>探店争议</h1>
+    <h1>互助争议</h1>
     <p v-if="error" class="v-error">{{ error }}</p>
     <p v-else-if="!items.length">暂无待处理争议</p>
     <div class="card between wrap" v-for="item in items" :key="item.id">

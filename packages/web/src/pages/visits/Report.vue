@@ -74,7 +74,7 @@ async function save(draft: boolean) {
         {{ count }} / 9 张图
       </p>
       <div class="v-note">
-        请如实填写，结论好坏不影响积分。不可偷拍，请裁掉人脸和个人信息。<br />{{ task.timezone }} · 交付截止
+        请如实记录你看到的情况。不可偷拍，请裁掉人脸和个人信息。<br />{{ task.timezone }} · 交付截止
         {{ format(task.next_action_at, task.timezone) }}
         <p v-if="task.revision?.reason">
           补充原因：{{ task.revision.reason }}。首版及照片已保留，补充时无需再次到场。

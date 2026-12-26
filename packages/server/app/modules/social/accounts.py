@@ -364,6 +364,7 @@ def update_password(payload: PasswordChange, db: DB, actor: Actor, response: Res
 
 @router.delete("/me", status_code=204)
 def delete_account(payload: PasswordState, db: DB, actor: Actor, response: Response):
+    from app.modules.capsules import Capsule
     from app.modules.record_engagement import RecordComment, RecordLike
     from app.modules.records import Draft
 
@@ -394,6 +395,7 @@ def delete_account(payload: PasswordState, db: DB, actor: Actor, response: Respo
         if draft.payload.get("voice_pcm"):
             draft.payload = {**draft.payload, "voice_pcm": None}
     for model, field in [
+        (Capsule, Capsule.owner_id),
         (SessionToken, SessionToken.user_id),
         (ExportJob, ExportJob.user_id),
         (Favorite, Favorite.user_id),

@@ -20,6 +20,7 @@ const router = createRouter({
     ...visits,
     ...mates,
     ...social,
+    { path: '/me/capsules', component: () => import('./pages/records/Capsules.vue') },
     { path: '/me/atlas', component: () => import('./pages/atlas/Atlas.vue') },
     { path: '/status', component: () => import('./pages/StatusPage.vue') },
     { path: '/record', component: () => import('./pages/records/Editor.vue') },

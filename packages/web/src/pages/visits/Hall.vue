@@ -350,7 +350,7 @@ function deadline(t: Visit) {
           v-model="q"
           aria-label="搜索地点或需求"
           type="search"
-          placeholder="搜索地点、探店需求…"
+          placeholder="搜索地点、求助内容…"
           @search="!q && apply()"
         />
       </form>
@@ -386,7 +386,7 @@ function deadline(t: Visit) {
       />
     </template>
     <div class="between visit-actions">
-      <RouterLink v-if="personal" class="v-link" to="/visits">探店大厅</RouterLink>
+      <RouterLink v-if="personal" class="v-link" to="/visits">帮我看看</RouterLink>
       <button v-else class="btn sm trip-btn" @click="planner = true">
         <Route :size="16" />{{ trip ? '修改路线' : '顺路接单' }}
       </button>
@@ -422,7 +422,10 @@ function deadline(t: Visit) {
             <span>{{ t.questions.length }} 个问题</span>
             <span v-if="['open', 'claimed', 'observing'].includes(t.status)">{{ deadline(t) }}</span>
           </div>
-          <strong class="v-amount"><Coins :size="15" />{{ t.reward.amount }} <small>模拟积分</small></strong>
+          <strong v-if="!t.reward.amount" class="v-tag">免费互助</strong>
+          <strong v-else class="v-amount">
+            <Coins :size="15" />{{ t.reward.amount }} <small>模拟积分</small>
+          </strong>
         </div>
         <h2>
           <RouterLink :to="'/visits/' + t.id" @click="remember">{{ t.title }}</RouterLink>
@@ -472,7 +475,7 @@ function deadline(t: Visit) {
       </div>
       <button v-if="cursor" class="btn" :disabled="loading" @click="load(true)">加载更多</button>
       <p v-if="loading" class="small muted">正在查找…</p>
-      <p class="small muted">模拟赏金 · 积分不可提现 · 无需消费</p>
+      <p class="small muted">免费互助或积分悬赏 · 模拟积分不可提现 · 无需消费</p>
     </div>
   </DiscoveryLayout>
   <TripPlanner v-if="planner" :trip="trip" @plan="planTrip" @close="planner = false" />
@@ -486,7 +489,7 @@ function deadline(t: Visit) {
       </div>
     </template>
   </PlacePicker>
-  <Modal v-model="filters" title="筛选探店需求">
+  <Modal v-model="filters" title="筛选求助内容">
     <div class="stack">
       <label class="field">观察时间（北京时间）<input v-model="filterAt" type="datetime-local" /></label>
       <label v-if="scope === 'open' && !trip" class="field"
@@ -591,6 +594,9 @@ function deadline(t: Visit) {
 }
 .v-task .small {
   font-size: 12px;
+}
+.v-task .v-tag {
+  white-space: nowrap;
 }
 .v-task .v-amount {
   font-size: 15px;

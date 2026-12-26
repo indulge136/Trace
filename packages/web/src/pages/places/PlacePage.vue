@@ -6,6 +6,7 @@ import {
   BellRing,
   ChevronRight,
   LockKeyhole,
+  Mail,
   Map,
   MapPin,
   SearchCheck,
@@ -236,6 +237,12 @@ onUnmounted(() => {
           <RouterLink class="btn" :to="{ path: '/record', query: { node_id: place.id } }"
             ><PencilLine :size="17" />记一笔</RouterLink
           >
+          <RouterLink
+            v-if="place.kind === 'place'"
+            class="btn"
+            :to="{ path: '/me/capsules', query: { write: place.id } }"
+            ><Mail :size="17" />写时光胶囊</RouterLink
+          >
           <template v-if="!isPrivate">
             <RouterLink
               class="btn primary"
@@ -250,10 +257,10 @@ onUnmounted(() => {
         </div>
         <div v-if="!isPrivate && app.config.visits_enabled && place.kind === 'place'" class="row visit-links">
           <RouterLink :to="{ path: '/visits/new', query: { place_id: place.id } }"
-            ><SearchCheck :size="17" />请人去看看</RouterLink
+            ><SearchCheck :size="17" />帮我看看</RouterLink
           >
           <RouterLink :to="{ path: '/visits', query: { place_id: place.id } }"
-            ><Store :size="17" />这里的探店需求</RouterLink
+            ><Store :size="17" />这里的求助</RouterLink
           >
         </div>
         <div class="row wrap small place-options">
@@ -529,6 +536,12 @@ nav a:hover,
     padding: 8px 4px;
     flex: 1;
     gap: 4px;
+  }
+}
+@media (max-width: 425px) {
+  .primary-actions:has(> :nth-child(4)) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 @media (max-width: 359px) {

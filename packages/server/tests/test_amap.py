@@ -28,14 +28,14 @@ def test_map_config(client, enabled, monkeypatch):
     assert client.post("/api/v1/maps/search", json={"q": "广场"}).status_code == 503
 
 
-def test_bootstrap_uses_server_secret(client, enabled, monkeypatch):
+@pytest.mark.parametrize("path", ["/_AMapService/v3/log/init", "/api/v1/_AMapService/v3/log/init"])
+def test_bootstrap_uses_server_secret(client, enabled, monkeypatch, path):
     def fetch(path, params):
         assert path == "v3/log/init"
         assert params["jscode"] == "3" * 32
         return b'cb({"status":"1"})'
 
     monkeypatch.setattr(maps, "fetch", fetch)
-    path = "/api/v1/_AMapService/v3/log/init"
     args = {"key": "1" * 32, "callback": "cb"}
     assert client.get(path, params={**args, "key": "wrong"}).status_code == 403
     assert (

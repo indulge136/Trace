@@ -320,7 +320,7 @@ def seed(db, refresh=False):
                 questions=[
                     dto.Question(id="q1", prompt=prompt, type=kind, priority=True)
                 ],
-                reward=dto.Reward(unit="demo_point", amount=points),
+                reward=dto.Reward(unit="demo_point", amount=0 if public_request and i % 3 == 1 else points),
                 starts_at=stamp - timedelta(minutes=1),
                 ends_at=end,
                 due_at=end + timedelta(minutes=30),

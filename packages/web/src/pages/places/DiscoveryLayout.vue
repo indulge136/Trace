@@ -42,7 +42,7 @@ const tabs = computed(() => [
   { id: 'nearby', icon: LocateFixed, label: '附近' },
   { id: 'latest', icon: Clock3, label: '最新' },
   ...(app.config.visits_enabled || props.mode === 'visits'
-    ? [{ id: 'visits', icon: Store, label: '探店' }]
+    ? [{ id: 'visits', icon: Store, label: '帮我看看' }]
     : []),
 ])
 function switchMode(id: string) {
@@ -82,8 +82,8 @@ function finishSwipe(e: TouchEvent) {
         </button>
       </div>
       <div class="row between discover-switches">
-        <div v-if="personal" class="row modes" aria-label="我的探店">
-          <strong>我的探店</strong>
+        <div v-if="personal" class="row modes" aria-label="我的互助">
+          <strong>我的互助</strong>
           <button
             v-for="(label, id) in { posted: '发布', taken: '接单' }"
             :key="id"
@@ -494,6 +494,8 @@ function finishSwipe(e: TouchEvent) {
   .choose-area {
     max-width: min(48%, 136px);
   }
+}
+@container (max-width: 374px) {
   .modes button {
     padding-inline: 8px;
   }
@@ -503,7 +505,8 @@ function finishSwipe(e: TouchEvent) {
 }
 @container (max-width: 282px) {
   .modes button {
-    padding-inline: 7px;
+    padding-inline: 4px;
+    font-size: 13px;
   }
   .modes button svg {
     display: none;
@@ -528,9 +531,6 @@ function finishSwipe(e: TouchEvent) {
   }
   .modes {
     gap: 2px;
-  }
-  .modes button {
-    padding-inline: 8px;
   }
   .modes button svg,
   .drag {

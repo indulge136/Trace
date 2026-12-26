@@ -18,6 +18,7 @@ from starlette.exceptions import HTTPException
 from app import media
 from app.core import COOKIE, DATA_DIR, DB, SessionLocal, page_context, token_hash, uid
 from app.modules import life, maps, mates, places, record_engagement, records, social
+from app.modules.capsules import router as capsule_router
 from app.modules.health import router as health_router
 from app.modules.atlas.router import router as atlas_router
 from app.modules.visits.router import router as visits_router
@@ -85,11 +86,16 @@ for router in (
     mates.router,
     records.router,
     life.router,
+    capsule_router,
     record_engagement.router,
     media.router,
     atlas_router,
 ):
     app.include_router(router, prefix="/api/v1")
+
+
+# AMap JSAPI requires a top-level service host. Keep the versioned route for older clients.
+app.add_api_route("/_AMapService/v3/log/init", maps.init_map, methods=["GET"], include_in_schema=False)
 
 
 @app.get("/api/v1/config")
@@ -205,7 +211,7 @@ def check_source(request, session):
 
 @app.middleware("http")
 async def api_limits(request: Request, call_next):
-    if not request.url.path.startswith("/api/"):
+    if not request.url.path.startswith(("/api/", "/_AMapService/")):
         return await call_next(request)
     started = monotonic()
     request.state.request_id = uid()

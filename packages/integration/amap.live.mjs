@@ -16,6 +16,11 @@ test('高德底图和探店气泡在路线定位、缩放和拖动后保持对�
     baseURL,
     viewport: { width: 1366, height: 820 },
   })
+  const alerts = []
+  page.on('dialog', async (dialog) => {
+    alerts.push(dialog.type())
+    await dialog.dismiss()
+  })
   const { items } = await (await page.request.get('/api/v1/visits?limit=40')).json()
   assert.ok(items.some(({ place }) => place.sample_poi), '未加载高德示例地点')
   const places = Object.fromEntries(items.map(({ place }) => [place.name, wgs2gcj(place.lat, place.lon)]))
@@ -73,4 +78,5 @@ test('高德底图和探店气泡在路线定位、缩放和拖动后保持对�
   await page.mouse.up()
   await page.getByTitle('放大', { exact: true }).click()
   await check('放大')
+  assert.deepEqual(alerts, [], '高德底图初始化不应触发弹窗')
 })

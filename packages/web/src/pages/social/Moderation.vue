@@ -98,7 +98,7 @@ function decide() {
     <div v-if="app.me?.role === 'admin'" class="soc-stack">
       <div class="soc-flex">
         <RouterLink class="soc-btn" to="/admin/places"><MapPin />地点管理</RouterLink>
-        <RouterLink class="soc-btn" to="/admin/visits"><ListChecks />探店争议</RouterLink>
+        <RouterLink class="soc-btn" to="/admin/visits"><ListChecks />互助争议</RouterLink>
         <RouterLink class="soc-btn" to="/admin/topics"><Tags />主题管理</RouterLink>
       </div>
       <nav class="soc-tabs">

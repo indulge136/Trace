@@ -2,6 +2,7 @@
 import { provide, computed, ref, watch } from 'vue'
 import {
   BookHeart,
+  Heart,
   Plus,
   ArrowLeft,
   ChevronRight,
@@ -13,6 +14,7 @@ import {
 } from 'lucide-vue-next'
 import { mediaUrl } from '@/api/client'
 import { createAtlas, atlasKey, photos, status, dateLabel } from './state'
+import Overlap from './Overlap.vue'
 import AtlasMap from './AtlasMap.vue'
 import Highlights from './Highlights.vue'
 import TripEditor from './TripEditor.vue'
@@ -27,8 +29,12 @@ const albums = computed(() => a.trips.filter((t) => t.finished))
 const upcoming = computed(() => a.trips.filter((t) => !t.finished))
 const recent = computed(() => albums.value[0] || upcoming.value[0])
 const showMap = ref(false)
+const overlap = ref(false)
 const shared = computed(() => !a.trip && (showMap.value || !recent.value))
-watch([() => a.member?.id, () => a.trip?.id], () => (showMap.value = false))
+watch([() => a.member?.id, () => a.trip?.id], () => {
+  showMap.value = false
+  overlap.value = false
+})
 function switchView(common: boolean) {
   a.resetMap()
   showMap.value = common
@@ -58,10 +64,13 @@ function showCrossings() {
         </div>
       </div>
       <div class="row actions">
+        <button v-if="!a.trip && a.member" class="btn sm" :aria-pressed="overlap" @click="overlap = !overlap">
+          <Heart :size="15" />{{ overlap ? '回到地图册' : '时空重叠' }}
+        </button>
         <button v-if="a.trip" class="btn sm" @click="a.go(a.trip, !a.reading)">
           <component :is="a.reading ? Map : BookOpen" :size="16" />{{ a.reading ? '编辑行程' : '翻阅纪念册' }}
         </button>
-        <button v-else-if="a.member" class="btn primary" @click="a.open('trip')">
+        <button v-else-if="a.member && !overlap" class="btn primary" @click="a.open('trip')">
           <Plus :size="17" />新建旅行
         </button>
         <button class="icon-btn" aria-label="刷新地图册" @click="a.refresh()">
@@ -90,14 +99,15 @@ function showCrossings() {
         有 {{ invitations.length }} 条待确认的地图册邀请
         <ChevronRight :size="16" />
       </button>
-      <div class="map-stage stack">
+      <div v-if="!overlap" class="map-stage stack">
         <nav v-if="!a.trip && recent" class="atlas-switch" aria-label="地图册视图">
           <button :aria-pressed="!showMap" @click="switchView(false)"><BookOpen :size="16" /> 旅行册</button>
           <button :aria-pressed="showMap" @click="switchView(true)"><Map :size="16" /> 共同地图</button>
         </nav>
         <AtlasMap :key="a.trip?.id || a.member.id" :shared="shared" />
       </div>
-      <Reader v-if="a.reading && a.trip" :key="a.trip.id" :trip="a.trip" />
+      <Overlap v-if="overlap" :key="a.member.id" />
+      <Reader v-else-if="a.reading && a.trip" :key="a.trip.id" :trip="a.trip" />
       <TripEditor v-else-if="a.trip" :trip="a.trip" :key="a.trip.id" />
       <div v-else v-show="!showMap || !recent" class="atlas-layout">
         <Highlights :key="a.member.id" @crossings="showCrossings" />

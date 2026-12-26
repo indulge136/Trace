@@ -13,7 +13,7 @@ from .models import Account, Entry, Task
 from .routing import plan
 from .views import accessible, listing, role_for, view
 
-router = APIRouter(tags=["探店委托"])
+router = APIRouter(tags=["帮我看看"])
 ROOT = "/visits"
 ADMIN = "/admin/visit-disputes"
 

@@ -28,6 +28,9 @@ def account(db, user_id):
 
 
 def reserve(db, t):
+    if t.amount == 0:
+        t.reward_state = "free"
+        return
     owner = account(db, t.requester_id)
     if owner.available < t.amount:
         fail(409, "可用模拟积分不足", "INSUFFICIENT")
@@ -45,6 +48,8 @@ def reserve(db, t):
 
 
 def settle(db, t, payout):
+    if t.reward_state == "free":
+        return
     if t.reward_state != "reserved":
         fail(409, "该委托已经结算")
     recipient = t.helper_id if payout else t.requester_id

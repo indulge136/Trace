@@ -16,8 +16,8 @@ export type Chat = {
   latest?: Message
 }
 export const notificationKinds: Record<string, string> = {
-  visit: '探店进度',
-  visit_admin: '探店争议',
+  visit: '互助进度',
+  visit_admin: '互助争议',
   friend: '好友申请',
   contact: '联系申请',
   record: '好友分享',

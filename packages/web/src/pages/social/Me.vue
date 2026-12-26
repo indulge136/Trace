@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import {
   Bell,
   BookHeart,
+  Mail,
   MapPin,
   Bookmark,
   ChevronRight,
@@ -31,6 +32,7 @@ const journal = [
 const sections = computed(() => [
   [
     ...(!app.me ? [{ label: '我的足迹', path: '/me/records', icon: Footprints }] : []),
+    { label: '地点时光胶囊', path: '/me/capsules', icon: Mail },
     { label: '草稿箱', path: '/me/drafts', icon: FilePenLine },
     { label: '私人地点簿', path: '/me/places', icon: MapPin },
     { label: '收藏与关注', path: '/me/favorites', icon: Bookmark },
@@ -43,7 +45,7 @@ const sections = computed(() => [
     { label: '我的问答', path: '/me/questions', icon: MessageCircleQuestion },
     { label: '我的饭约', path: '/me/mates', icon: UsersRound },
     ...(app.config.visits_enabled || app.me?.has_visits
-      ? [{ label: '我的探店', path: '/me/visits', icon: MapPin }]
+      ? [{ label: '我的互助', path: '/me/visits', icon: MapPin }]
       : []),
     { label: '消息与申请', path: '/inbox', icon: Bell },
   ],

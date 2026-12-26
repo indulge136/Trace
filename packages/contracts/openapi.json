@@ -227,7 +227,7 @@
     "/api/v1/visits": {
       "get": {
         "tags": [
-          "探店委托"
+          "帮我看看"
         ],
         "summary": "Visits",
         "operationId": "visits_api_v1_visits_get",
@@ -342,7 +342,7 @@
       },
       "post": {
         "tags": [
-          "探店委托"
+          "帮我看看"
         ],
         "summary": "Create",
         "operationId": "create_api_v1_visits_post",
@@ -383,7 +383,7 @@
     "/api/v1/visits/search": {
       "post": {
         "tags": [
-          "探店委托"
+          "帮我看看"
         ],
         "summary": "Nearby",
         "operationId": "nearby_api_v1_visits_search_post",
@@ -424,7 +424,7 @@
     "/api/v1/visits/route": {
       "post": {
         "tags": [
-          "探店委托"
+          "帮我看看"
         ],
         "summary": "Along Route",
         "operationId": "along_route_api_v1_visits_route_post",
@@ -465,7 +465,7 @@
     "/api/v1/visits/wallet": {
       "get": {
         "tags": [
-          "探店委托"
+          "帮我看看"
         ],
         "summary": "Wallet",
         "operationId": "wallet_api_v1_visits_wallet_get",
@@ -484,7 +484,7 @@
     "/api/v1/visits/{id}": {
       "get": {
         "tags": [
-          "探店委托"
+          "帮我看看"
         ],
         "summary": "Details",
         "operationId": "details_api_v1_visits__id__get",
@@ -526,7 +526,7 @@
     "/api/v1/visits/{id}/reward": {
       "get": {
         "tags": [
-          "探店委托"
+          "帮我看看"
         ],
         "summary": "Reward",
         "operationId": "reward_api_v1_visits__id__reward_get",
@@ -566,7 +566,7 @@
     "/api/v1/admin/visit-disputes": {
       "get": {
         "tags": [
-          "探店委托"
+          "帮我看看"
         ],
         "summary": "Cases",
         "operationId": "cases_api_v1_admin_visit_disputes_get",
@@ -585,7 +585,7 @@
     "/api/v1/admin/visit-disputes/{id}": {
       "get": {
         "tags": [
-          "探店委托"
+          "帮我看看"
         ],
         "summary": "Inspect Case",
         "operationId": "inspect_case_api_v1_admin_visit_disputes__id__get",
@@ -627,7 +627,7 @@
     "/api/v1/visits/{id}/claim": {
       "post": {
         "tags": [
-          "探店委托"
+          "帮我看看"
         ],
         "summary": "Visit Claim",
         "operationId": "visit_claim_api_v1_visits__id__claim_post",
@@ -679,7 +679,7 @@
     "/api/v1/visits/{id}/check-in": {
       "post": {
         "tags": [
-          "探店委托"
+          "帮我看看"
         ],
         "summary": "Visit Check In",
         "operationId": "visit_check_in_api_v1_visits__id__check_in_post",
@@ -731,7 +731,7 @@
     "/api/v1/visits/{id}/release": {
       "post": {
         "tags": [
-          "探店委托"
+          "帮我看看"
         ],
         "summary": "Visit Release",
         "operationId": "visit_release_api_v1_visits__id__release_post",
@@ -773,7 +773,7 @@
     "/api/v1/visits/{id}/cancel": {
       "post": {
         "tags": [
-          "探店委托"
+          "帮我看看"
         ],
         "summary": "Visit Cancel",
         "operationId": "visit_cancel_api_v1_visits__id__cancel_post",
@@ -815,7 +815,7 @@
     "/api/v1/visits/{id}/draft": {
       "put": {
         "tags": [
-          "探店委托"
+          "帮我看看"
         ],
         "summary": "Visit Draft",
         "operationId": "visit_draft_api_v1_visits__id__draft_put",
@@ -867,7 +867,7 @@
     "/api/v1/visits/{id}/reports": {
       "post": {
         "tags": [
-          "探店委托"
+          "帮我看看"
         ],
         "summary": "Visit Reports",
         "operationId": "visit_reports_api_v1_visits__id__reports_post",
@@ -919,7 +919,7 @@
     "/api/v1/visits/{id}/review": {
       "post": {
         "tags": [
-          "探店委托"
+          "帮我看看"
         ],
         "summary": "Visit Review",
         "operationId": "visit_review_api_v1_visits__id__review_post",
@@ -971,7 +971,7 @@
     "/api/v1/visits/{id}/disputes": {
       "post": {
         "tags": [
-          "探店委托"
+          "帮我看看"
         ],
         "summary": "Visit Disputes",
         "operationId": "visit_disputes_api_v1_visits__id__disputes_post",
@@ -1023,7 +1023,7 @@
     "/api/v1/visits/{id}/decision": {
       "put": {
         "tags": [
-          "探店委托"
+          "帮我看看"
         ],
         "summary": "Visit Decision",
         "operationId": "visit_decision_api_v1_visits__id__decision_put",
@@ -1075,7 +1075,7 @@
     "/api/v1/admin/visit-disputes/{id}/assign": {
       "post": {
         "tags": [
-          "探店委托"
+          "帮我看看"
         ],
         "summary": "Visit Assign",
         "operationId": "visit_assign_api_v1_admin_visit_disputes__id__assign_post",
@@ -1117,7 +1117,7 @@
     "/api/v1/admin/visit-disputes/{id}/resolve": {
       "post": {
         "tags": [
-          "探店委托"
+          "帮我看看"
         ],
         "summary": "Visit Resolve",
         "operationId": "visit_resolve_api_v1_admin_visit_disputes__id__resolve_post",
@@ -6774,6 +6774,175 @@
         }
       }
     },
+    "/api/v1/me/capsules": {
+      "get": {
+        "tags": [
+          "地点时光胶囊"
+        ],
+        "summary": "Envelopes",
+        "operationId": "envelopes_api_v1_me_capsules_get",
+        "parameters": [
+          {
+            "name": "place_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Place Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Envelope"
+                  },
+                  "title": "Response Envelopes Api V1 Me Capsules Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "地点时光胶囊"
+        ],
+        "summary": "Seal",
+        "operationId": "seal_api_v1_me_capsules_post",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Seal"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/capsules/{key}/open": {
+      "post": {
+        "tags": [
+          "地点时光胶囊"
+        ],
+        "summary": "Open Letter",
+        "operationId": "open_letter_api_v1_me_capsules__key__open_post",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Letter"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/capsules/{key}": {
+      "delete": {
+        "tags": [
+          "地点时光胶囊"
+        ],
+        "summary": "Discard",
+        "operationId": "discard_api_v1_me_capsules__key__delete",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Key"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/records/{id}/like": {
       "put": {
         "tags": [
@@ -7948,6 +8117,138 @@
         }
       }
     },
+    "/api/v1/atlases/{aid}/overlap": {
+      "get": {
+        "tags": [
+          "我们的地图册"
+        ],
+        "summary": "Read",
+        "operationId": "read_api_v1_atlases__aid__overlap_get",
+        "parameters": [
+          {
+            "name": "aid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Aid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Overlap"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "我们的地图册"
+        ],
+        "summary": "Choose",
+        "operationId": "choose_api_v1_atlases__aid__overlap_put",
+        "parameters": [
+          {
+            "name": "aid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Aid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Selection"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Overlap"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "我们的地图册"
+        ],
+        "summary": "Revoke",
+        "operationId": "revoke_api_v1_atlases__aid__overlap_delete",
+        "parameters": [
+          {
+            "name": "aid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Aid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Overlap"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/atlases": {
       "get": {
         "tags": [
@@ -8703,6 +9004,17 @@
             "type": "integer",
             "title": "Version"
           },
+          "public_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Public Id"
+          },
           "name": {
             "type": "string",
             "title": "Name"
@@ -9065,6 +9377,45 @@
           "north"
         ],
         "title": "Bounds"
+      },
+      "Candidate": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "day": {
+            "type": "string",
+            "format": "date",
+            "title": "Day"
+          },
+          "private": {
+            "type": "boolean",
+            "title": "Private"
+          },
+          "selected": {
+            "type": "boolean",
+            "title": "Selected"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "version",
+          "name",
+          "day",
+          "private",
+          "selected"
+        ],
+        "title": "Candidate"
       },
       "Center": {
         "properties": {
@@ -9590,6 +9941,66 @@
         ],
         "title": "Engagement"
       },
+      "Envelope": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "place_id": {
+            "type": "string",
+            "title": "Place Id"
+          },
+          "place_name": {
+            "type": "string",
+            "title": "Place Name"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "unlock_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unlock At"
+          },
+          "opened_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Opened At"
+          },
+          "ready": {
+            "type": "boolean",
+            "title": "Ready"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "place_id",
+          "place_name",
+          "created_at",
+          "unlock_at",
+          "opened_at",
+          "ready"
+        ],
+        "title": "Envelope"
+      },
       "Experience": {
         "properties": {
           "cost_minor": {
@@ -9919,6 +10330,19 @@
           "end"
         ],
         "title": "Leg"
+      },
+      "Letter": {
+        "properties": {
+          "letter": {
+            "type": "string",
+            "title": "Letter"
+          }
+        },
+        "type": "object",
+        "required": [
+          "letter"
+        ],
+        "title": "Letter"
       },
       "LifeEntry": {
         "properties": {
@@ -10809,6 +11233,45 @@
           "versions"
         ],
         "title": "Order"
+      },
+      "Overlap": {
+        "properties": {
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "candidates": {
+            "items": {
+              "$ref": "#/components/schemas/Candidate"
+            },
+            "type": "array",
+            "title": "Candidates"
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          },
+          "partner_enabled": {
+            "type": "boolean",
+            "title": "Partner Enabled"
+          },
+          "matches": {
+            "items": {
+              "$ref": "#/components/schemas/SharedPlace"
+            },
+            "type": "array",
+            "title": "Matches"
+          }
+        },
+        "type": "object",
+        "required": [
+          "version",
+          "candidates",
+          "enabled",
+          "partner_enabled",
+          "matches"
+        ],
+        "title": "Overlap"
       },
       "PairDay": {
         "properties": {
@@ -12032,7 +12495,7 @@
           "amount": {
             "type": "integer",
             "maximum": 20.0,
-            "minimum": 1.0,
+            "minimum": 0.0,
             "title": "Amount"
           }
         },
@@ -12335,6 +12798,58 @@
         "type": "object",
         "title": "RouteSearch"
       },
+      "Seal": {
+        "properties": {
+          "place_id": {
+            "type": "string",
+            "title": "Place Id"
+          },
+          "letter": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Letter"
+          },
+          "unlock_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unlock At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "place_id",
+          "letter"
+        ],
+        "title": "Seal"
+      },
+      "Selection": {
+        "properties": {
+          "choices": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "maxProperties": 100,
+            "minProperties": 1,
+            "title": "Choices"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "choices"
+        ],
+        "title": "Selection"
+      },
       "SendText": {
         "properties": {
           "body": {
@@ -12473,6 +12988,60 @@
           "lon"
         ],
         "title": "SharedMoment"
+      },
+      "SharedPlace": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "lat": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lat"
+          },
+          "lon": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lon"
+          },
+          "mine": {
+            "type": "string",
+            "format": "date",
+            "title": "Mine"
+          },
+          "theirs": {
+            "type": "string",
+            "format": "date",
+            "title": "Theirs"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "lat",
+          "lon",
+          "mine",
+          "theirs"
+        ],
+        "title": "SharedPlace"
       },
       "StopInput": {
         "properties": {

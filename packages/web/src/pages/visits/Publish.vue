@@ -16,6 +16,7 @@ const place = ref<Place | null>(null),
   step = ref(1),
   title = ref(''),
   privateRule = ref(''),
+  paid = ref(false),
   amount = ref(8),
   balance = ref(0)
 const zone = ref('Asia/Shanghai')
@@ -105,7 +106,7 @@ async function next() {
       ends_at: finish,
       due_at: deadline,
       planned_visit_at: planned.value ? instant(planned.value, zone.value) : null,
-      reward: { unit: 'demo_point', amount: amount.value },
+      reward: { unit: 'demo_point', amount: paid.value ? amount.value : 0 },
     })
     if (t) router.replace('/visits/' + t.id)
   } catch (e) {
@@ -115,11 +116,11 @@ async function next() {
 </script>
 <template>
   <form class="page visits stack" @submit.prevent="next">
-    <RouterLink class="v-link" to="/visits">‹ 探店大厅</RouterLink>
-    <h1>发起探店需求</h1>
+    <RouterLink class="v-link" to="/visits">‹ 帮我看看</RouterLink>
+    <h1>发起求助</h1>
     <ol class="v-steps" aria-label="发布进度">
       <li
-        v-for="(s, i) in ['地点与时间', '现场问题', '预览与积分']"
+        v-for="(s, i) in ['地点与时间', '现场问题', '互助方式']"
         :key="s"
         :class="{ on: step >= i + 1 }"
         :aria-current="step === i + 1 ? 'step' : undefined"
@@ -255,7 +256,31 @@ async function next() {
         </p>
       </div>
       <div class="card stack">
-        <label
+        <h3>想请大家怎么帮忙？</h3>
+        <div class="row" role="group" aria-label="互助方式">
+          <button
+            type="button"
+            class="btn grow"
+            :class="{ on: !paid }"
+            :aria-pressed="!paid"
+            @click="paid = false"
+          >
+            免费互助
+          </button>
+          <button
+            type="button"
+            class="btn grow"
+            :class="{ on: paid }"
+            :aria-pressed="paid"
+            @click="paid = true"
+          >
+            积分悬赏
+          </button>
+        </div>
+        <p v-if="!paid" class="muted">
+          请路过的人顺手帮个忙，不花积分。收到回复后，请记得确认。交付后 24 小时无异议自动验收。
+        </p>
+        <label v-if="paid"
           >模拟赏金（1–20 积分，可用 {{ balance }}）<input
             v-model.number="amount"
             type="number"
@@ -263,7 +288,7 @@ async function next() {
             min="1"
             max="20"
         /></label>
-        <p>
+        <p v-if="paid">
           发布预留 {{ amount }} 分，验收后对方获得
           {{ amount }} 分。积分不可提现。无人接单或接单前撤销将全额退回，交付后 24
           小时无异议自动验收。关门和负面结论按约完成同样有效。

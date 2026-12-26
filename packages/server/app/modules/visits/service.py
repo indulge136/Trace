@@ -40,10 +40,11 @@ LABEL = {
 
 
 def enabled():
-    sample = os.getenv("TRACE_SAMPLE") == "1"
-    mode = os.getenv("TRACE_VISITS_MODE") or ("demo" if sample else "off")
-    return mode == "demo" and (
-        sample or os.getenv("TRACE_TESTING") == "1" or os.getenv("TRACE_E2E") == "1"
+    mode = os.getenv("TRACE_VISITS_MODE") or "community"
+    if mode == "community":
+        return True
+    return mode == "demo" and any(
+        os.getenv(name) == "1" for name in ("TRACE_SAMPLE", "TRACE_TESTING", "TRACE_E2E")
     )
 
 
@@ -80,9 +81,16 @@ def advance(db, t, status, deadline=None, actor=None, action=None):
     t.status = status
     t.next_action_at = deadline
     event(db, t, actor, action or status)
+    label = LABEL[status]
+    if not t.amount:
+        label = {
+            "accepted": "已确认收到，感谢顺路帮忙",
+            "expired": "免费互助已超时",
+            "rejected": "本次互助未通过验收",
+        }.get(status, label)
     for person in [t.requester_id, t.helper_id]:
         if person:
-            notify(db, person, actor, "visit", t.id, LABEL[status])
+            notify(db, person, actor, "visit", t.id, label)
     db.flush()
 
 
@@ -148,7 +156,7 @@ def expire(db, t, stamp):
         dispute(db, t, "补充时间已截止", stamp)
     elif t.status == "disputed":
         for admin in db.scalars(select(User).filter_by(role="admin", status="active")):
-            notify(db, admin.id, None, "visit_admin", t.id, "有探店争议等待裁决")
+            notify(db, admin.id, None, "visit_admin", t.id, "有帮我看看争议等待裁决")
         event(db, t, None, "escalate")
         t.next_action_at = None
     else:
@@ -158,7 +166,7 @@ def expire(db, t, stamp):
 
 def publish(db, actor, data, task_id=None):
     if not enabled():
-        fail(403, "当前未开放模拟委托")
+        fail(403, "当前未开放帮我看看")
     place = get_place(db, data.place_id)
     if place.kind != "place":
         fail(422, "请选择公开的具体地点")

@@ -45,6 +45,39 @@ test('两人建立地图册、共同选点、弱网补传、选片成册并解�
   await b.goto('/home/friends')
   await b.getByText('我们的地图册', { exact: true }).click()
   await click(b, '接受邀请')
+  const city = await (
+    await a.request.post('/api/v1/places', {
+      data: { kind: 'city', name: '重叠城' + randomUUID().slice(0, 6) },
+    })
+  ).json()
+  const site = await (
+    await a.request.post('/api/v1/places', {
+      data: { kind: 'place', parent_id: city.id, name: '老茶馆', point: { lat: 30.5, lon: 114.3 } },
+    })
+  ).json()
+  for (const [p, day] of [
+    [a, '01'],
+    [b, '11'],
+  ]) {
+    const record = await p.request.post('/api/v1/records', {
+      data: { location_id: site.id, body: '只给自己', occurred_at: '2024-08-' + day + 'T01:00:00Z' },
+    })
+    assert.ok(record.ok(), await record.text())
+    await p.reload()
+    await click(p, '时空重叠')
+    await p.getByRole('checkbox', { name: /老茶馆/ }).check()
+    await click(p, '确认参与')
+  }
+  await b.getByText('相隔 10 天', { exact: true }).waitFor()
+  assert.ok(await b.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+  await click(b, '加入想去')
+  await b.getByText('已加入想去', { exact: true }).waitFor()
+  await click(b, '撤回授权')
+  await click(b, '确定')
+  await b.getByRole('checkbox', { name: /老茶馆/ }).waitFor()
+  await click(a, '刷新重叠')
+  await a.getByText('等待对方选择足迹', { exact: true }).waitFor()
+  await click(b, '回到地图册')
   await click(b, '添加地点')
   await b.getByPlaceholder('搜索地点或输入自己的地名').fill('书店')
   await click(b, '自定义双人地点')
