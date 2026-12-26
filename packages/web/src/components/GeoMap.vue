@@ -27,6 +27,7 @@ type Located = Pin & { lat: number; lon: number }
 const props = defineProps<{
   points?: Pin[]
   active?: string
+  followActive?: boolean
   trail?: Trail
   selectable?: boolean
   center?: [number, number]
@@ -381,11 +382,21 @@ watch(
 watch(
   () => props.active,
   (id) => {
-    if (!props.moving) showPin.value = true
+    if (!props.moving || props.followActive) showPin.value = true
     draw()
     const target = located.value.find((p) => p.id === id)
-    if (target && map && props.frame == null)
+    if (!target || !map) return
+    if (props.frame == null) {
       map.panInside(coords(target), { paddingTopLeft: [42, 50], paddingBottomRight: [72, 68] })
+    } else if (props.followActive && !props.moving) {
+      // Following a result must not start a new area search or move a pending one.
+      fitting = true
+      try {
+        map.panInside(coords(target), { paddingTopLeft: [72, 70], paddingBottomRight: [72, 28], animate: false })
+      } finally {
+        fitting = false
+      }
+    }
   },
 )
 onBeforeUnmount(() => {

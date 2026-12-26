@@ -20,6 +20,7 @@ import GeoMap, { type Viewport } from '@/components/GeoMap.vue'
 import VisitPlace from './VisitPlace.vue'
 import TripPlanner from './TripPlanner.vue'
 import DiscoveryLayout from '../places/DiscoveryLayout.vue'
+import { useSpotList } from '../places/useSpotList'
 import Modal from '@/components/Modal.vue'
 import PlacePicker from '@/components/PlacePicker.vue'
 import type { Place, Page } from '@/types'
@@ -43,11 +44,9 @@ const list = ref<Visit[]>([]),
 
 const filters = ref(false)
 const picker = ref<InstanceType<typeof PlacePicker>>()
-const results = ref<HTMLElement>()
-const expanded = ref(false)
+const { container: results, selected, expanded, reveal, scrollTo } = useSpotList(!personal)
 const locating = ref(false)
 const mapFrame = ref(0)
-const selected = ref('')
 const radius = ref(3000)
 const area = ref<[number, number]>()
 const mapView = ref<Viewport>()
@@ -122,7 +121,9 @@ async function load(more = false) {
     }
     if (!more) {
       mapFrame.value++
-      if (results.value) results.value.scrollTop = 0
+      if (!personal && !list.value.some((t) => t.id === selected.value))
+        selected.value = list.value[0]?.id ?? ''
+      scrollTo(0)
     }
   } catch (e) {
     if (request === seq) error.value = (e as Error).message
@@ -224,22 +225,12 @@ function locate() {
     { timeout: 8000 },
   )
 }
-function selectFromMap(id: string) {
-  selected.value = id
-  expanded.value = false
-  nextTick(() => {
-    const item = document.getElementById('visit-' + id)
-    if (item) results.value?.scrollTo({ top: item.offsetTop - 8, behavior: 'smooth' })
-  })
-}
 function focusPlace(id: string, center: [number, number]) {
   // Recenter without changing the search radius or replacing the current results.
-  selected.value = id
-  expanded.value = false
   pending.value = false
   mapView.value = { center, zoom: 15 }
   mapFrame.value++
-  nextTick(() => document.getElementById('visit-' + id)?.scrollIntoView({ block: 'nearest' }))
+  reveal(id, true)
 }
 function remember() {
   const view = mapView.value
@@ -285,7 +276,6 @@ watch(
       area.value = saved.visitArea
       radius.value = saved.visitRadius
       expanded.value = saved.visitExpanded
-      selected.value = saved.visitSelection
       pending.value = saved.visitPending
       if (!personal) trip.value = saved.visitTrip
     }
@@ -293,7 +283,8 @@ watch(
     if (restore) {
       while (alive && cursor.value && !error.value && list.value.length < saved.visitCount) await load(true)
       await nextTick()
-      if (results.value) results.value.scrollTop = saved.visitScroll
+      if (list.value.some((t) => t.id === saved.visitSelection)) selected.value = saved.visitSelection
+      scrollTo(saved.visitScroll)
     }
   },
   { immediate: true },
@@ -363,9 +354,10 @@ function deadline(t: Visit) {
         :frame="mapFrame"
         :origin="area"
         :active="selected"
+        :follow-active="!personal"
         :moving="pending"
         @viewport="moved"
-        @select="selectFromMap"
+        @select="reveal"
         instant-zoom
       />
     </template>
@@ -389,6 +381,7 @@ function deadline(t: Visit) {
       <article
         v-for="t in list"
         :id="'visit-' + t.id"
+        :data-spot="t.id"
         :key="t.id"
         class="card v-task"
         :class="{ picked: selected === t.id }"

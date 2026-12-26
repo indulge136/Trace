@@ -244,5 +244,36 @@ test('发现按帖子展示和排序，支持地图预览、整卡跳转、互�
   assert.ok(Math.abs(query.center.lat - garden.lat) < 0.005)
   assert.ok(query.center.lon > (garden.lon + shop.lon) / 2)
   await cards.filter({ hasText: neighbor.body }).waitFor()
+
+  // More posts at the same pin make the sheet scrollable and require matching by post ID.
+  const older = []
+  for (let days = 2; days <= 4; days++) {
+    older.push(
+      await publish(shop, '借书第' + days + '天', {
+        occurred_at: new Date(Date.now() - days * 86_400_000).toISOString(),
+      }),
+    )
+  }
+  await mobile.goto(discover + '&sort=latest')
+  await cards.nth(4).waitFor()
+  async function selected(record) {
+    await mobile.locator('.record-card.selected[data-spot="' + record.id + '"]').waitFor()
+    await preview.locator('a[href="/records/' + record.id + '"]').waitFor()
+  }
+  for (const record of [note, older[0], note, review]) {
+    await mobile.locator('[data-spot="' + record.id + '"]').evaluate((card) => {
+      card.parentElement.scrollTop = card.offsetTop + 5
+    })
+    await selected(record)
+  }
+
+  // The final card cannot reach the top. A map-initiated scroll must keep that card selected.
+  await preview.locator('.cluster').click()
+  await mobile.locator('.group-list button').filter({ hasText: older[2].body }).click()
+  await mobile.waitForFunction(() => {
+    const list = document.querySelector('.spot-list')
+    return list.scrollHeight - list.clientHeight - list.scrollTop <= 1
+  })
+  await selected(older[2])
   assert.deepEqual(errors, [])
 })

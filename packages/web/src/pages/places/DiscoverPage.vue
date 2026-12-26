@@ -7,6 +7,7 @@ import { useApp } from '@/store'
 import type { DiscoveryPost, Place, Topic } from '@/types'
 import GeoMap, { type Viewport } from '@/components/GeoMap.vue'
 import DiscoveryLayout from './DiscoveryLayout.vue'
+import { useSpotList } from './useSpotList'
 import Modal from '@/components/Modal.vue'
 import PlacePicker from '@/components/PlacePicker.vue'
 import TopicInput from '@/components/TopicInput.vue'
@@ -22,11 +23,9 @@ const router = useRouter()
 const sort = computed(() => (route.query.sort === 'latest' ? 'latest' : 'hot'))
 const nodeId = computed(() => (typeof route.query.node_id === 'string' ? route.query.node_id : ''))
 const picker = ref<InstanceType<typeof PlacePicker>>()
-const active = ref('')
+const { container: list, selected: active, expanded, reveal, scrollTo } = useSpotList()
 const area = ref<Place | null>(null)
 const home = ref<Place | null>(null)
-const list = ref<HTMLElement>()
-const expanded = ref(false)
 const filtering = ref(false)
 const filters = ref<Topic[]>([])
 const selectedTopics = ref<Topic[]>([])
@@ -113,9 +112,10 @@ async function load(more = false, preserve = false) {
         frame.value++
         if (!restoreCount) active.value = ''
       }
-      if (!points.value.some((p) => p.id === active.value)) active.value = points.value[0]?.id || ''
+      if (!rows.value.some((row) => row.id === active.value))
+        active.value = rows.value[0]?.id || points.value[0]?.id || ''
       await nextTick()
-      if (list.value) list.value.scrollTop = restoreTop
+      scrollTo(restoreTop)
       restoreTop = 0
       restoreCount = 0
     }
@@ -218,16 +218,8 @@ function searchHere() {
 }
 
 function selectFromMap(id: string) {
-  active.value = id
-  if (id === area.value?.id) {
-    router.push('/places/' + id)
-    return
-  }
-  if (expanded.value) expanded.value = false
-  nextTick(() => {
-    const item = list.value?.querySelector<HTMLElement>('[data-spot="' + id + '"]')
-    if (item && list.value) list.value.scrollTo({ top: item.offsetTop - 12, behavior: 'smooth' })
-  })
+  if (id === area.value?.id) router.push('/places/' + id)
+  else reveal(id)
 }
 
 function moved(view: Viewport) {
@@ -235,7 +227,8 @@ function moved(view: Viewport) {
   mapView.value = view
 }
 function highlight(id: string) {
-  if (!pendingView.value && points.value.some((point) => point.id === id)) active.value = id
+  if (!pendingView.value && active.value !== id && points.value.some((point) => point.id === id))
+    active.value = id
 }
 function refresh() {
   if (inView.value && !busy.value) {
@@ -329,6 +322,7 @@ onBeforeUnmount(() => {
     ><template #map>
       <GeoMap
         :points="points"
+        follow-active
         :active="active"
         :frame="frame"
         :center="mapView?.center"
@@ -368,7 +362,7 @@ onBeforeUnmount(() => {
         compact
         :selected="row.id === active"
         :data-spot="row.id"
-        @mouseenter="highlight(row.id)"
+        @mousemove="($event.movementX || $event.movementY) && highlight(row.id)"
         @focusin="highlight(row.id)"
       />
       <button v-if="cursor && !error" class="btn more" :disabled="busy" @click="load(true)">
