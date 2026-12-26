@@ -111,7 +111,7 @@ async function erase(e: Entry) {
       <button class="btn primary" :disabled="!canInvite || a.busy">发送邀请</button>
     </form>
     <div v-if="archive.length" class="card stack">
-      <h3>已解除地图册 · 我的投稿</h3>
+      <h3>已结束的分享 · 我的投稿</h3>
       <div v-for="e in archive" :key="e.id" class="stack">
         <p>{{ e.caption }}</p>
         <div class="row wrap">

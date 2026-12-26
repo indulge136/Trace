@@ -8537,6 +8537,162 @@
         }
       }
     },
+    "/api/v1/atlases/{aid}/duets": {
+      "post": {
+        "tags": [
+          "我们的地图册"
+        ],
+        "summary": "Start",
+        "operationId": "start_api_v1_atlases__aid__duets_post",
+        "parameters": [
+          {
+            "name": "aid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Aid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DuetStart"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/atlases/{aid}/duets/{did}": {
+      "put": {
+        "tags": [
+          "我们的地图册"
+        ],
+        "summary": "Answer",
+        "operationId": "answer_api_v1_atlases__aid__duets__did__put",
+        "parameters": [
+          {
+            "name": "aid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Aid"
+            }
+          },
+          {
+            "name": "did",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Did"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DuetPhoto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "我们的地图册"
+        ],
+        "summary": "Withdraw",
+        "operationId": "withdraw_api_v1_atlases__aid__duets__did__delete",
+        "parameters": [
+          {
+            "name": "aid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Aid"
+            }
+          },
+          {
+            "name": "did",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Did"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/atlases": {
       "get": {
         "tags": [
@@ -9186,6 +9342,61 @@
         ],
         "title": "AtlasCheckIn"
       },
+      "AtlasDuet": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "sender_id": {
+            "type": "string",
+            "title": "Sender Id"
+          },
+          "prompt": {
+            "type": "string",
+            "title": "Prompt"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "completed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
+          },
+          "frames": {
+            "items": {
+              "$ref": "#/components/schemas/DuetFrame"
+            },
+            "type": "array",
+            "title": "Frames"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "version",
+          "sender_id",
+          "prompt",
+          "created_at",
+          "completed_at",
+          "frames"
+        ],
+        "title": "AtlasDuet"
+      },
       "AtlasEntry": {
         "properties": {
           "id": {
@@ -9249,6 +9460,13 @@
             },
             "type": "array",
             "title": "Trips"
+          },
+          "duets": {
+            "items": {
+              "$ref": "#/components/schemas/AtlasDuet"
+            },
+            "type": "array",
+            "title": "Duets"
           },
           "moments": {
             "items": {
@@ -10231,6 +10449,80 @@
           "payload"
         ],
         "title": "DraftInput"
+      },
+      "DuetFrame": {
+        "properties": {
+          "author_id": {
+            "type": "string",
+            "title": "Author Id"
+          },
+          "photo": {
+            "type": "string",
+            "title": "Photo"
+          },
+          "caption": {
+            "type": "string",
+            "title": "Caption"
+          }
+        },
+        "type": "object",
+        "required": [
+          "author_id",
+          "photo",
+          "caption"
+        ],
+        "title": "DuetFrame"
+      },
+      "DuetPhoto": {
+        "properties": {
+          "photo": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Photo"
+          },
+          "caption": {
+            "type": "string",
+            "maxLength": 48,
+            "title": "Caption",
+            "default": ""
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "photo"
+        ],
+        "title": "DuetPhoto"
+      },
+      "DuetStart": {
+        "properties": {
+          "photo": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Photo"
+          },
+          "caption": {
+            "type": "string",
+            "maxLength": 48,
+            "title": "Caption",
+            "default": ""
+          },
+          "prompt": {
+            "type": "string",
+            "maxLength": 36,
+            "minLength": 1,
+            "title": "Prompt"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "photo",
+          "prompt"
+        ],
+        "title": "DuetStart"
       },
       "Engagement": {
         "properties": {

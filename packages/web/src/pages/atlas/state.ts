@@ -23,6 +23,7 @@ export type Stop = S['AtlasStop']
 export type Spot = S['AtlasPlace']
 export type Entry = S['AtlasEntry']
 export type Member = S['Membership']
+export type Duet = S['AtlasDuet']
 export const photos = (t: Book) => t.stops.flatMap((s) => s.entries.flatMap((e) => e.photos))
 export const front = (s: Stop) => s.entries.find((e) => e.pick)?.pick || s.entries.flatMap((e) => e.photos)[0]
 export const short = (day: string) => day.slice(5).replace('-', '.')

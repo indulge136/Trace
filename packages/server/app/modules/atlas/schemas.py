@@ -169,8 +169,32 @@ class PairDay(BaseModel):
     segments: list[list[str]]
 
 
+class DuetPhoto(Input):
+    photo: str = Field(min_length=1, max_length=80)
+    caption: str = Field(default="", max_length=48)
+
+
+class DuetStart(DuetPhoto):
+    prompt: str = Field(min_length=1, max_length=36)
+
+
+class DuetFrame(BaseModel):
+    author_id: str
+    photo: str
+    caption: str
+
+
+class AtlasDuet(Item):
+    sender_id: str
+    prompt: str
+    created_at: AwareDatetime
+    completed_at: AwareDatetime | None
+    frames: list[DuetFrame]
+
+
 class AtlasMap(BaseModel):
     places: list[AtlasPlace]
     trips: list[AtlasBook]
+    duets: list[AtlasDuet] = Field(default_factory=list)
     moments: list[SharedMoment] = Field(default_factory=list)
     crossings: list[tuple[SharedMoment, SharedMoment]] = Field(default_factory=list)

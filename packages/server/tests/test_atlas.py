@@ -375,6 +375,73 @@ def test_scopes_block_and_private_locations(pair):
     assert get(a, second + "/map")["places"][0]["id"] == other_place
 
 
+def test_duet_both_must_answer_before_reveal_and_either_can_withdraw(pair):
+    a, b, c, root, *_ = pair
+    topic = "路上遇到的猫"
+    first, other = upload(a), upload(b)
+    data = {"prompt": topic, "photo": first, "caption": "悄悄藏在车底"}
+    photos = root + "/duets"
+    published = call(a, photos, data, key="mine")
+    assert call(a, photos, data, key="mine") == published
+    url = photos + "/" + published["id"]
+    file = API + "/media/" + first
+    assert get(a, root + "/map")["duets"][0]["frames"][0]["photo"] == first
+    hidden = get(b, root + "/map")["duets"]
+    assert hidden[0]["frames"] == [] and hidden[0]["prompt"] == topic
+    assert first not in str(hidden) and data["caption"] not in str(hidden)
+    notice = get(b, "/notifications?kind=duet")["items"][0]
+    assert notice["subject"] == topic and "view=duets" in notice["path"]
+    assert a.get(file).is_success
+    assert b.get(file).status_code == b.get(file + "?variant=thumb").status_code == 404
+    assert c.get(file).status_code == 404
+    answer = {"photo": other, "caption": "这只在晒太阳"}
+    call(c, url, answer, "PUT", status=404, version=1)
+    call(a, url, answer, "PUT", status=403, version=1)
+    call(b, url, {"photo": first}, "PUT", version=1, status=422)
+    call(b, url, answer, "PUT", status=412, version=3)
+    assert b.get(file).status_code == 404
+    call(b, url, answer, "PUT", key="return", version=1)
+    call(b, url, answer, "PUT", key="return", version=1)
+    call(b, url, answer, "PUT", status=409, version=2)
+    assert b.get(file).is_success and a.get(API + "/media/" + other).is_success
+    assert c.get(file).status_code == 404
+    assert get(b, "/notifications?kind=duet")["items"] == []
+    assert len(get(a, "/notifications?kind=duet")["items"]) == 1
+    assert get(a, root + "/map")["duets"] == get(b, root + "/map")["duets"]
+    call(a, url, method="DELETE", status=412, version=1)
+    call(b, url, method="DELETE", version=2)
+    assert not get(a, root + "/map").get("duets")
+    assert not get(a, "/notifications?kind=duet")["items"]
+    assert b.get(file).status_code == a.get(API + "/media/" + other).status_code == 404
+    own = get(a, "/atlas-archive")[0]
+    assert own["photos"] == [first]
+    assert get(b, "/atlas-archive")[0]["photos"] == [other]
+    archived = API + "/atlas-archive/" + own["id"] + "/" + first
+    assert a.get(archived).is_success and b.get(archived).status_code == 404
+    call(a, "/atlas-archive/" + own["id"], method="DELETE", version=own["version"])
+    assert a.get(archived).status_code == 404
+    assert not get(a, "/atlas-archive")
+
+
+def test_duet_rejection_and_membership_revision(pair):
+    a, b, _, root, *_ = pair
+    url = root + "/duets"
+    shot = upload(a)
+    ask = call(a, url, {"prompt": "今天的晚饭", "photo": shot})
+    call(b, url + "/" + ask["id"], method="DELETE", version=1)
+    assert b.get(API + "/media/" + shot).status_code == 404
+    assert not get(b, "/atlas-archive")
+    second = upload(b)
+    ask = call(b, url, {"prompt": "在看什么书", "photo": second})
+    call(a, url + "/" + ask["id"], {"photo": upload(a)}, "PUT", version=1)
+    assert a.get(API + "/media/" + second).is_success
+    call(b, root + "/membership", method="DELETE", version=get(b, "/atlases")[0]["version"])
+    assert a.get(API + "/media/" + second).status_code == 404
+    assert not get(b, "/notifications?kind=duet")["items"]
+    assert get(b, "/atlas-archive")[0]["photos"] == [second]
+    call(a, url, {"prompt": "在看什么书", "photo": upload(a)}, status=404)
+
+
 def test_sample_atlas_keeps_books(monkeypatch):
     from app.core import SessionLocal, User
     from app.modules.atlas.models import Atlas

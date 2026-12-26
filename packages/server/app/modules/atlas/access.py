@@ -4,7 +4,7 @@ from sqlalchemy import delete, select
 from app.core import Notification, User, blocked, check_version, fail, is_friend, now
 from app.modules.social.relationships import pair_key
 
-from .models import Atlas, Entry, OverlapGrant, Stop, Trip
+from .models import Atlas, Duet, Entry, OverlapGrant, Stop, Trip
 
 DEMO_ATLAS = "wuhan-atlas-preview"
 
@@ -71,6 +71,9 @@ def close_pair(db, x, y, request=None):
         else:
             update(a, request)
         db.execute(delete(OverlapGrant).filter_by(atlas_id=a.id))
+        db.execute(delete(Notification).where(
+            Notification.kind == "duet", Notification.target_id.in_(select(Duet.id).filter_by(atlas_id=a.id))
+        ))
         db.execute(delete(Notification).filter_by(kind="atlas", target_id=a.id))
 
 

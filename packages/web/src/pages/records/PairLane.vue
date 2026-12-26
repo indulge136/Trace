@@ -70,7 +70,7 @@ const nextLeg = computed(() => {
   <section class="lane" :class="{ own }" :aria-label="user.display_name + '的足迹'">
     <header>
       <RouterLink class="person" :to="'/users/' + user.id">
-        <Avatar :user="{ ...user, bio: '' }" :size="30" /><strong>{{ user.display_name }}</strong>
+        <Avatar :user="user" :size="30" /><strong>{{ user.display_name }}</strong>
       </RouterLink>
       <span>{{ arrived.length }} / {{ items.length }}</span>
     </header>

@@ -25,6 +25,7 @@ export const notificationKinds: Record<string, string> = {
   contact: '联系申请',
   record: '好友分享',
   atlas: '双人地图册',
+  duet: '同题一拍',
   record_like: '帖子获赞',
   record_comment: '帖子评论',
   reaction: '足迹回应',

@@ -15,7 +15,7 @@ from app.core import (
 )
 from app.modules.social.relationships import lock_pair, pair_key
 
-from . import moments, overlap, photos, trips
+from . import duets, moments, overlap, photos, trips
 from . import schemas as dto
 from .access import DEMO_ATLAS, access, close_pair, partner_id, update, visible
 from .models import Atlas, Interest, Spot
@@ -26,6 +26,7 @@ router.include_router(trips.router)
 router.include_router(photos.router)
 router.include_router(moments.router)
 router.include_router(overlap.router)
+router.include_router(duets.router)
 
 
 @router.get("/atlases")
@@ -101,6 +102,7 @@ def atlas_map(aid: str, db: DB, actor: Actor) -> dto.AtlasMap:
     album = access(db, actor, aid)
     data = snapshot(db, aid)
     data.moments, data.crossings = moments.album_memories(db, album, actor)
+    data.duets = duets.shared_pages(db, album, actor)
     return data
 
 

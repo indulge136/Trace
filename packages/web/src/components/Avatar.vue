@@ -2,7 +2,9 @@
 import { computed, ref, watch } from 'vue'
 import type { User } from '@/types'
 import { mediaUrl } from '@/api/client'
-const props = withDefaults(defineProps<{ user: User; size?: number }>(), { size: 40 })
+const props = withDefaults(defineProps<{ user: Pick<User, 'display_name' | 'avatar_id'>; size?: number }>(), {
+  size: 40,
+})
 const broken = ref(false)
 watch(
   () => props.user?.avatar_id,

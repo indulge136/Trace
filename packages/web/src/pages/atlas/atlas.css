@@ -4,10 +4,13 @@
   background: var(--surface);
   border: 1px solid var(--line);
   padding: 3px;
-  width: min(100%, 372px);
+  width: min(100%, 420px);
 }
 .atlas-switch button {
   flex: 1;
+  position: relative;
+  white-space: nowrap;
+  gap: 4px;
   min-height: 44px;
   border-radius: inherit;
   font-size: 14px;
@@ -21,6 +24,25 @@
   color: white;
   background: var(--brand);
   box-shadow: 0 3px 6px #14783d22;
+}
+.atlas-switch .pending-photo {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #f28632;
+  position: absolute;
+  right: 8px;
+  top: 6px;
+}
+@media (max-width: 387px) {
+  .atlas-switch button {
+    font-size: 13px;
+    padding-inline: 3px;
+  }
+  .atlas-switch .pending-photo {
+    right: 3px;
+    top: 4px;
+  }
 }
 .atlas .then-now {
   display: grid;

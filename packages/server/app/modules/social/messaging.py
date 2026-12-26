@@ -68,6 +68,17 @@ def notification_target(db, actor, item) -> NotificationTarget | None:
     # Resolve the preview and link together, using the current grant even for old notifications.
     target = item.target_id
     kind = item.kind
+    if kind == "duet":
+        from app.modules.atlas.access import visible
+        from app.modules.atlas.models import Atlas, Duet
+
+        duet = db.get(Duet, target)
+        if not duet or duet.closed_at:
+            return None
+        album = db.get(Atlas, duet.atlas_id)
+        if visible(db, album, actor) and album.status == "active":
+            return NotificationTarget(f"/me/atlas?space={album.id}&view=duets&duet={duet.id}", duet.prompt)
+        return None
     if kind == "atlas":
         from app.modules.atlas.access import visible
         from app.modules.atlas.models import Atlas

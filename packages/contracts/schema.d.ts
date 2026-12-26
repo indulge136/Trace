@@ -2450,6 +2450,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/atlases/{aid}/duets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start */
+        post: operations["start_api_v1_atlases__aid__duets_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/atlases/{aid}/duets/{did}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Answer */
+        put: operations["answer_api_v1_atlases__aid__duets__did__put"];
+        post?: never;
+        /** Withdraw */
+        delete: operations["withdraw_api_v1_atlases__aid__duets__did__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/atlases": {
         parameters: {
             query?: never;
@@ -2698,6 +2733,26 @@ export interface components {
              */
             another: boolean;
         };
+        /** AtlasDuet */
+        AtlasDuet: {
+            /** Id */
+            id: string;
+            /** Version */
+            version: number;
+            /** Sender Id */
+            sender_id: string;
+            /** Prompt */
+            prompt: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Completed At */
+            completed_at: string | null;
+            /** Frames */
+            frames: components["schemas"]["DuetFrame"][];
+        };
         /** AtlasEntry */
         AtlasEntry: {
             /** Id */
@@ -2719,6 +2774,8 @@ export interface components {
             places: components["schemas"]["AtlasPlace"][];
             /** Trips */
             trips: components["schemas"]["AtlasBook"][];
+            /** Duets */
+            duets?: components["schemas"]["AtlasDuet"][];
             /** Moments */
             moments?: components["schemas"]["SharedMoment"][];
             /** Crossings */
@@ -3027,6 +3084,37 @@ export interface components {
             };
             /** Media Ids */
             media_ids?: string[];
+        };
+        /** DuetFrame */
+        DuetFrame: {
+            /** Author Id */
+            author_id: string;
+            /** Photo */
+            photo: string;
+            /** Caption */
+            caption: string;
+        };
+        /** DuetPhoto */
+        DuetPhoto: {
+            /** Photo */
+            photo: string;
+            /**
+             * Caption
+             * @default
+             */
+            caption: string;
+        };
+        /** DuetStart */
+        DuetStart: {
+            /** Photo */
+            photo: string;
+            /**
+             * Caption
+             * @default
+             */
+            caption: string;
+            /** Prompt */
+            prompt: string;
         };
         /** Engagement */
         Engagement: {
@@ -10182,6 +10270,109 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Overlap"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_api_v1_atlases__aid__duets_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                aid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DuetStart"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    answer_api_v1_atlases__aid__duets__did__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                aid: string;
+                did: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DuetPhoto"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    withdraw_api_v1_atlases__aid__duets__did__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                aid: string;
+                did: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */

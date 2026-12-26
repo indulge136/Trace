@@ -16,6 +16,24 @@ class Atlas(Entity, Base):
     ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
+class Duet(Entity, Base):
+    __tablename__ = "atlas_duets"
+    atlas_id: Mapped[str] = mapped_column(ForeignKey("atlases.id"), index=True)
+    sender_id: Mapped[str] = mapped_column(ForeignKey("users.id"))
+    prompt: Mapped[str]
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class DuetFrame(Entity, Base):
+    __tablename__ = "atlas_duet_frames"
+    __table_args__ = (UniqueConstraint("duet_id", "author_id"),)
+    duet_id: Mapped[str] = mapped_column(ForeignKey("atlas_duets.id"))
+    author_id: Mapped[str] = mapped_column(ForeignKey("users.id"))
+    photo: Mapped[str] = mapped_column(ForeignKey("media_assets.id"), unique=True)
+    caption: Mapped[str] = mapped_column(default="")
+
+
 class Moment(Base):
     """Reference a specific share grant, never duplicate a record or its media."""
 
