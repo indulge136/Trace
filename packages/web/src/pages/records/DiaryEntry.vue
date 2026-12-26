@@ -15,7 +15,7 @@ import type { FeedRecord } from '@/types'
 import Modal from '@/components/Modal.vue'
 import { permissions } from './shared'
 
-const props = defineProps<{ item: FeedRecord; playing: boolean }>()
+const props = defineProps<{ item: FeedRecord; stopVoice: boolean }>()
 const emit = defineEmits<{ pause: [] }>()
 const photoIndex = ref(0)
 const expanded = ref(false)
@@ -28,9 +28,9 @@ const text = computed(
 )
 const audience = { private: LockKeyhole, selected: UsersRound, public: Globe2 }
 watch(
-  () => props.playing,
-  (playing) => {
-    if (playing) audio.value?.pause()
+  () => props.stopVoice,
+  (stop) => {
+    if (stop) audio.value?.pause()
   },
 )
 watch(photo, () => {

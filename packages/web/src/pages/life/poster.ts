@@ -13,14 +13,14 @@ export interface Poster {
   theme: number
 }
 
-async function decodePhoto(id: string) {
+export async function decodePhoto(id: string) {
   const image = new Image()
   image.src = mediaUrl(id)
   await image.decode()
   return image
 }
 
-function crop(
+export function crop(
   ctx: CanvasRenderingContext2D,
   image: HTMLImageElement,
   x: number,
@@ -93,6 +93,10 @@ export async function drawPoster(data: Poster) {
     ctx.font = '700 34px ' + font
     ctx.fillText(label, x, canvas.height - 69)
   }
+  return asPng(canvas)
+}
+
+export function asPng(canvas: HTMLCanvasElement) {
   return new Promise<Blob>((resolve, reject) =>
     canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('生成图片失败'))), 'image/png'),
   )

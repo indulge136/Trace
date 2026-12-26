@@ -31,6 +31,7 @@ import {
   within,
 } from './journal'
 import { drawPoster, themes, type Poster } from './poster'
+import { useImagePreview } from './useImagePreview'
 import './life.css'
 
 const app = useApp()
@@ -97,9 +98,6 @@ const theme = ref(0)
 const selected = ref<string[]>([])
 const editing = ref(false)
 const draft = ref({ title: '', theme: 0, photos: [] as string[] })
-const posterUrl = ref('')
-const posterError = ref('')
-const retry = ref(0)
 function edit() {
   draft.value = { title: title.value, theme: theme.value, photos: [...selected.value] }
   editing.value = true
@@ -131,30 +129,11 @@ const poster = computed<Poster>(() => ({
   photos: selected.value,
   theme: theme.value,
 }))
-watch(
-  [poster, retry],
-  async ([data], _, cleanup) => {
-    posterUrl.value = ''
-    posterError.value = ''
-    if (!entriesInPeriod.value.length) return
-    let outdated = false
-    let url = ''
-    cleanup(() => {
-      outdated = true
-      if (url) URL.revokeObjectURL(url)
-    })
-    try {
-      const blob = await drawPoster(data)
-      if (!outdated) {
-        url = URL.createObjectURL(blob)
-        posterUrl.value = url
-      }
-    } catch {
-      if (!outdated) posterError.value = '图片暂时无法生成，可重新选择照片或重试。'
-    }
-  },
-  { flush: 'post' },
-)
+const {
+  download: posterUrl,
+  error: posterError,
+  retry,
+} = useImagePreview(() => (entriesInPeriod.value.length ? poster.value : undefined), drawPoster)
 </script>
 <template>
   <section class="page stack life-page">

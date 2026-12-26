@@ -501,6 +501,22 @@ test('足迹日历按天回放，能找回未标地点的记录并补记空白�
   await click(diary, '下一条足迹')
   await diary.getByText('晚自习结束了').waitFor()
   assert.equal(await diary.locator('.replay-map').count(), 0)
+  await click(diary, '生成足迹票根')
+  const ticket = page.getByRole('dialog', { name: '足迹票根' })
+  await ticket.getByLabel('票根标题').fill('闰日')
+  await click(ticket, '夜航')
+  const file = ticket.getByRole('link', { name: '保存票根' })
+  assert.equal(await file.getAttribute('download'), 'Trace-2024-02-29-足迹票根.png')
+  const image = ticket.getByAltText('足迹票根预览')
+  assert.equal(await file.getAttribute('href'), await image.getAttribute('src'))
+  assert.deepEqual(
+    await image.evaluate(async (img) => {
+      await img.decode()
+      return [img.naturalWidth, img.naturalHeight]
+    }),
+    [1080, 1440],
+  )
+  await click(ticket, '关闭')
   await diary.locator('.original').click()
   await page.waitForURL('**/records/*')
   await click(page, '返回')

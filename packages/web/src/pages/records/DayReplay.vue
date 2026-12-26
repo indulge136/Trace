@@ -11,6 +11,7 @@ import {
   RotateCcw,
   SkipBack,
   SkipForward,
+  Ticket,
 } from 'lucide-vue-next'
 import { api } from '@/api/client'
 import { useApp } from '@/store'
@@ -22,6 +23,7 @@ import { useExpiry } from './expiry'
 import ReplayMap from './ReplayMap.vue'
 import DiaryEntry from './DiaryEntry.vue'
 import DiaryCalendar from './DiaryCalendar.vue'
+import DayTicket from '../life/DayTicket.vue'
 
 type Day = { items: FeedRecord[]; segments: string[][] }
 const route = useRoute()
@@ -33,6 +35,7 @@ const date = computed(() => {
   return isDay(requested) && requested <= shiftDay(today, 1) ? requested : today
 })
 const day = shallowRef<Day>()
+const makingTicket = ref(false)
 const error = ref('')
 const entries = computed(() => day.value?.items ?? [])
 const { cursor, max, playhead, playing, progress, elapsed, reduced, start, pause, seek, stepBack } =
@@ -59,6 +62,10 @@ function select(id: string) {
 function choose(day: string) {
   pause()
   router.replace({ query: { date: day } })
+}
+function makeTicket() {
+  pause()
+  makingTicket.value = true
 }
 async function load(quiet = false) {
   request?.abort()
@@ -114,9 +121,17 @@ onBeforeUnmount(() => {
         <h1>这一天</h1>
         <DiaryCalendar :day="date" :today="today > date ? today : date" @choose="choose" />
       </div>
-      <RouterLink :to="{ path: '/me/records', query: { date } }" aria-label="足迹列表" class="icon-btn"
-        ><List :size="21"
-      /></RouterLink>
+      <button
+        v-if="active"
+        type="button"
+        class="make-ticket"
+        :class="{ complete: cursor === max }"
+        aria-label="生成足迹票根"
+        @click="makeTicket"
+      >
+        <Ticket :size="18" />票根
+      </button>
+      <span v-else class="nav-space" />
     </header>
     <div v-if="error" class="empty" role="alert">
       {{ error }}<button type="button" class="btn" @click="load()">重试</button>
@@ -144,9 +159,18 @@ onBeforeUnmount(() => {
           @select="select"
         />
       </div>
-      <DiaryEntry :item="active" :key="active.id" :playing="playing" @pause="pause" />
+      <DiaryEntry :item="active" :key="active.id" :stop-voice="playing || makingTicket" @pause="pause" />
+      <DayTicket
+        v-if="makingTicket"
+        :day="date"
+        :entries="entries"
+        :trail="trail"
+        @close="makingTicket = false"
+      />
       <footer class="diary-controls">
-        <span class="counter" aria-live="polite">{{ cursor + 1 }} / {{ entries.length }}</span>
+        <RouterLink :to="{ path: '/me/records', query: { date } }" aria-label="足迹列表" class="counter">
+          <List :size="17" /><span aria-live="polite">{{ cursor + 1 }} / {{ entries.length }}</span>
+        </RouterLink>
         <template v-if="max">
           <label class="scrub">
             <input
@@ -230,6 +254,32 @@ onBeforeUnmount(() => {
 }
 .title {
   gap: 12px;
+}
+.make-ticket,
+.counter {
+  min-height: 44px;
+  display: flex;
+  gap: 5px;
+  align-items: center;
+}
+.make-ticket {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--brand-strong);
+  padding: 0 10px;
+  border-radius: 22px;
+  transition: background 0.28s;
+  white-space: nowrap;
+}
+.make-ticket.complete,
+.make-ticket:hover {
+  background: var(--soft);
+}
+.make-ticket svg {
+  transform: rotate(-15deg);
+}
+.nav-space {
+  width: 44px;
 }
 h1 {
   font-size: 18px;
@@ -317,6 +367,17 @@ h1 {
   margin: auto;
 }
 @media (max-width: 355px), (max-height: 680px) {
+  .make-ticket {
+    padding-inline: 6px;
+    gap: 3px;
+  }
+  .title {
+    gap: 5px;
+  }
+  h1 {
+    font-size: 16px;
+    white-space: nowrap;
+  }
   .diary-nav {
     padding: 2px 8px;
   }

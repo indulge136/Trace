@@ -7,7 +7,7 @@ import { mediaUrl } from '@/api/client'
 
 // Offset the midpoint along the normal. Seed it from the stops so a zoom or selection
 // keeps the same curve. Returns run in a separate lane, even when the endpoints swap.
-function bend(leg: Leg, distance: number) {
+export function bend(leg: Leg, distance: number) {
   const seed = leg.from.lat * 971 + leg.to.lon * 733
   const variation = Math.sin(seed)
   if (leg.lanes === 1) {
