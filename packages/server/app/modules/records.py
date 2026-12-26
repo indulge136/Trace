@@ -1,5 +1,6 @@
 """Personal records, recipient projections, calendar views and independent drafts."""
 
+from datetime import UTC, datetime, time, timedelta
 from datetime import date as day_type
 from typing import Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -25,6 +26,7 @@ from app.core import (
     blocked_ids,
     check_version,
     descendant_ids,
+    distance_m,
     fail,
     get_place,
     is_friend,
@@ -110,6 +112,23 @@ class StopInput(BaseModel):
     location_id: str | None = None
 
 
+class RoutePoint(BaseModel):
+    id: str
+    place_id: str
+    name: str
+    lat: float
+    lon: float
+    occurred_at: AwareDatetime
+    media_id: str | None
+    body: str = Field(max_length=120)
+
+
+class RouteMap(BaseModel):
+    total: int
+    points: list[RoutePoint]
+    segments: list[list[str]]
+
+
 def audience(db, r):
     return {x.user_id: x for x in db.scalars(select(Recipient).filter_by(record_id=r.id))}
 
@@ -134,6 +153,14 @@ def can_read(db, r, viewer, public=False, *, hidden=None, recipients=None, frien
     )
 
 
+def visible_location(place, owner_id=None):
+    if not place or place.status != "active":
+        return None
+    if place.scope == "public" or (owner_id and place.owner_id == owner_id):
+        return place_dict(place)
+    return None
+
+
 def record_dict(db, r, viewer, public=False, *, engagement=None, hidden=None, recipients=None, friends=None):
     if not can_read(db, r, viewer, public, hidden=hidden, recipients=recipients, friends=friends):
         return None
@@ -142,9 +169,7 @@ def record_dict(db, r, viewer, public=False, *, engagement=None, hidden=None, re
     local = utc(r.occurred_at).astimezone(ZoneInfo(r.timezone))
     location_id = r.location_id if mine else r.display_location_id
     place = db.get(Place, location_id) if location_id else None
-    if place and (place.status != "active" or (not mine and place.scope != "public")):
-        place = None
-    location = place_dict(place)
+    location = visible_location(place, r.author_id if mine else None)
     if location and not mine and place.kind != "place":
         location = {k: location[k] for k in ("id", "name", "kind", "scope")}
     data = dict(
@@ -159,7 +184,7 @@ def record_dict(db, r, viewer, public=False, *, engagement=None, hidden=None, re
         occurred_at=local.isoformat() if full_time else local.date().isoformat(),
         created_at=utc(r.created_at).isoformat() if mine else utc(r.created_at).date().isoformat(),
         visibility=r.visibility,
-        display_location_id=r.display_location_id if mine else (place.id if place else None),
+        display_location_id=r.display_location_id if mine else (location["id"] if location else None),
         version=r.version,
     )
     data.update(engagement if engagement is not None else engagement_map(db, [r.id], viewer)[r.id])
@@ -431,6 +456,84 @@ def records(
     return page(rows, cursor, limit)
 
 
+def route_point(record_id, occurred_at, place, media_ids, body):
+    if not place or place["kind"] != "place" or place.get("lat") is None or place.get("lon") is None:
+        return None
+    return RoutePoint(
+        id=record_id,
+        place_id=place["id"],
+        name=place["name"],
+        lat=place["lat"],
+        lon=place["lon"],
+        occurred_at=occurred_at,
+        media_id=media_ids[0] if media_ids else None,
+        body=body[:120],
+    )
+
+
+def route_segments(db, points: list[RoutePoint]) -> list[list[str]]:
+    if not points:
+        return []
+    # Resolve all nested districts in a single walk, using UNION to stop at repeated ancestors.
+    locations = {point.place_id for point in points}
+    tree = (
+        select(Place.id.label("origin"), Place.id, Place.parent_id, Place.kind)
+        .where(Place.id.in_(locations))
+        .cte("route_tree", recursive=True)
+    )
+    tree = tree.union(
+        select(tree.c.origin, Place.id, Place.parent_id, Place.kind).join(Place, Place.id == tree.c.parent_id)
+    )
+    cities = dict(db.execute(select(tree.c.origin, tree.c.id).where(tree.c.kind == "city")).all())
+
+    segments = []
+    previous = None
+    city = None
+    for point in points:
+        current = cities.get(point.place_id)
+        # An independent/private stop can join nearby points without bridging two known cities.
+        if (
+            previous is None
+            or point.occurred_at.date() != previous.occurred_at.date()
+            or (city and current and city != current)
+            or distance_m(previous.lat, previous.lon, point.lat, point.lon) > 50_000
+        ):
+            segments.append([])
+            city = None
+        segments[-1].append(point.id)
+        city = current or city
+        previous = point
+    return segments
+
+
+@router.get("/records/routes")
+def routes(db: DB, actor: Actor, since: day_type, until: day_type) -> RouteMap:
+    """Return the signed-in user's actual stops, inclusive of both local calendar dates."""
+    if since > until:
+        fail(422, "开始日期不能晚于结束日期")
+    stmt = (
+        select(Record.id, Record.occurred_at, Record.timezone, Record.media_ids, Record.body, Place)
+        .outerjoin(Place, Record.location_id == Place.id)
+        .where(Record.author_id == actor.id, Record.status == "active")
+        .order_by(Record.occurred_at, Record.id.desc())
+    )
+    # Use the author/time index for a UTC window wide enough for every record's local offset.
+    if since > day_type.min:
+        stmt = stmt.where(Record.occurred_at >= datetime.combine(since - timedelta(days=1), time.min, UTC))
+    if until < day_type.max:
+        stmt = stmt.where(Record.occurred_at <= datetime.combine(until + timedelta(days=1), time.max, UTC))
+    total = 0
+    points = []
+    for record_id, occurred, timezone, media_ids, body, place in db.execute(stmt):
+        local = utc(occurred).astimezone(ZoneInfo(timezone))
+        if since <= local.date() <= until:
+            total += 1
+            point = route_point(record_id, local, visible_location(place, actor.id), media_ids, body)
+            if point:
+                points.append(point)
+    return RouteMap(total=total, points=points, segments=route_segments(db, points))
+
+
 @router.get("/records/day")
 def daily(
     db: DB,
@@ -442,18 +545,12 @@ def daily(
     if scope == "inbox" and not author_id:
         fail(422, "请选择要看的好友")
     rows = list(reversed(query_rows(db, actor, scope, author_id, date, day=True)))
-    segments = []
-    last = None
+    points = []
     for item in rows:
-        p = item["place"]
-        if not p or p["kind"] != "place" or p["lat"] is None:
-            continue
-        city = next((i for i in ancestor_ids(db, p["id"]) if db.get(Place, i).kind == "city"), p["parent_id"])
-        if not segments or not city or city != last:
-            segments.append([])
-            last = city
-        segments[-1].append(item["id"])
-    return {"items": rows, "segments": segments}
+        point = route_point(item["id"], item["occurred_at"], item["place"], item["media_ids"], item["body"])
+        if point:
+            points.append(point)
+    return {"items": rows, "segments": route_segments(db, points)}
 
 
 @router.post("/records/stops", status_code=201)

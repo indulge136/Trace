@@ -21,12 +21,13 @@ from app.modules.records import Recipient
 from app.modules.social.accounts import password_hash
 from app.modules.social.models import Conversation, Group, GroupMember, Message
 from app.modules.social.relationships import pair_key
-from app.sample_community import CHATS, GROUPS, INQUIRIES, INVITATIONS, JOURNALS, PROFILES
+from app.sample_community import CHATS, GROUPS, INQUIRIES, INVITATIONS, JOURNALS, PROFILES, TRAILS
 from app.sample_sites import SITES
 
 MEDIA = Path(__file__).parent / "sample_media"
 DEMO_ID = str(uuid5(NAMESPACE_URL, "https://github.com/indulge136/Trace#sample-account"))
 DEMO_HANDLE = "trace_demo"
+TRAIL_ID = str(uuid5(NAMESPACE_URL, "https://github.com/indulge136/Trace#sample-trails"))
 
 
 def demo_available(db: Session) -> bool:
@@ -526,7 +527,8 @@ def _friends(db, people, places, instant):
             display_location_id=place.id, visibility="selected" if recipients else "private",
             occurred_at=occurred, created_at=occurred,
         )
-        record.media_ids = [_photo(db, entry.image, author.id, "record", record.id)]
+        if entry.image:
+            record.media_ids = [_photo(db, entry.image, author.id, "record", record.id)]
         db.add(record)
         db.flush()
         for user in recipients:
@@ -556,6 +558,73 @@ def _friends(db, people, places, instant):
                 conversation_id=chat.id, sender_id=sender.id, body=body,
                 created_at=sent, read_at=sent + timedelta(minutes=1),
             ))
+
+
+def trail_schedule(instant):
+    local = instant.astimezone(ZoneInfo("Asia/Shanghai"))
+    midnight = local.replace(hour=0, minute=0, second=0, microsecond=0)
+    # Before lunch a short walk fits the time available, even for an overnight demo.
+    early = local.strftime("%H:%M") < TRAILS[0][2].at
+    if early:
+        walk = [
+            ("三阳路口袋花园", "换条小路，绕个圈走走。"),
+            ("黎黄陂路小院", "好安静，能听见鞋底蹭过石板的声音。"),
+            ("兰陵路邮电巷", "巷子里有个小家伙一路跟着我。"),
+            ("沿江大道轮渡口", "走到江边，风一吹人就清醒了。"),
+        ]
+        start = max(midnight, local - timedelta(minutes=65))
+        for i, (name, body) in enumerate(walk):
+            occurred = start + (local - start) * i / (len(walk) - 1)
+            yield occurred.astimezone(UTC), name, body, None
+    for days, entries in TRAILS.items():
+        if days == 0 and early:
+            continue
+        day = local.date() - timedelta(days=days)
+        for entry in entries:
+            occurred = datetime.combine(day, time.fromisoformat(entry.at), local.tzinfo)
+            if occurred <= local:
+                yield occurred.astimezone(UTC), entry.place, entry.text, entry.image
+
+
+def _seed_trails(db: Session, instant: datetime) -> None:
+    # Deletion is soft. The first inserted row remains the import marker after edits or removal.
+    if not demo_available(db) or db.get(Record, TRAIL_ID):
+        return
+    places = {
+        place.name: place for place in db.scalars(
+            select(Place).filter_by(kind="place", status="active", scope="public").where(
+                Place.description.endswith("（示例地点）"), Place.lat.is_not(None), Place.lon.is_not(None),
+            )
+        )
+    }
+    midnight = instant.astimezone(ZoneInfo("Asia/Shanghai")).replace(
+        hour=0, minute=0, second=0, microsecond=0,
+    ).astimezone(UTC)
+    # An evening installation may already have a complete route from the shared journal.
+    today = (
+        select(Record.location_id)
+        .filter_by(author_id=DEMO_ID, status="active")
+        .where(
+            Record.occurred_at.between(midnight, instant),
+            Record.location_id.in_([place.id for place in places.values()]),
+        )
+        .distinct()
+        .limit(3)
+    )
+    has_today = len(db.scalars(today).all()) == 3
+    first = True
+    for occurred, name, body, image in trail_schedule(instant):
+        if name not in places or (has_today and occurred >= midnight):
+            continue
+        record = Record(
+            id=TRAIL_ID if first else uid(), author_id=DEMO_ID, location_id=places[name].id,
+            body=body, visibility="private", occurred_at=occurred, created_at=occurred,
+        )
+        if image:
+            record.media_ids = [_photo(db, image, DEMO_ID, "record", record.id)]
+        db.add(record)
+        first = False
+    db.flush()
 
 
 def _discussions(db, people, places, topics, instant, rng):
@@ -596,9 +665,12 @@ def _discussions(db, people, places, topics, instant, rng):
 
 def populate(db: Session) -> None:
     """Populate a new instance or upgrade a recognized original sample exactly once."""
+    if os.getenv("TRACE_SAMPLE") != "1":
+        return
     if db.get_bind().dialect.name == "postgresql":
         db.execute(text("SELECT pg_advisory_xact_lock(78632011)"))
     if db.get(User, DEMO_ID):
+        _seed_trails(db, now())
         return
     if not db.scalar(select(User.id).limit(1)) and not db.scalar(select(Place.id).limit(1)):
         _seed_original(db)
@@ -631,3 +703,4 @@ def populate(db: Session) -> None:
     _friends(db, people, places, instant)
     _discussions(db, people, places, topics, instant, rng)
     db.flush()
+    _seed_trails(db, instant)

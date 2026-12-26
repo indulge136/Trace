@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Clock3, ShieldCheck } from 'lucide-vue-next'
+import { Clock3 } from 'lucide-vue-next'
 import VisitPlace from './VisitPlace.vue'
 import GeoMap from '@/components/GeoMap.vue'
 import { api, mediaUrl } from '@/api/client'

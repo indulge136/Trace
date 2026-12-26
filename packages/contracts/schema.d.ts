@@ -1596,6 +1596,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/records/routes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Routes
+         * @description Return the signed-in user's actual stops, inclusive of both local calendar dates.
+         */
+        get: operations["routes_api_v1_records_routes_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/records/day": {
         parameters: {
             query?: never;
@@ -2599,6 +2619,37 @@ export interface components {
             unit: "demo_point";
             /** Amount */
             amount: number;
+        };
+        /** RouteMap */
+        RouteMap: {
+            /** Total */
+            total: number;
+            /** Points */
+            points: components["schemas"]["RoutePoint"][];
+            /** Segments */
+            segments: string[][];
+        };
+        /** RoutePoint */
+        RoutePoint: {
+            /** Id */
+            id: string;
+            /** Place Id */
+            place_id: string;
+            /** Name */
+            name: string;
+            /** Lat */
+            lat: number;
+            /** Lon */
+            lon: number;
+            /**
+             * Occurred At
+             * Format: date-time
+             */
+            occurred_at: string;
+            /** Media Id */
+            media_id: string | null;
+            /** Body */
+            body: string;
         };
         /** Search */
         Search: {
@@ -6630,6 +6681,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    routes_api_v1_records_routes_get: {
+        parameters: {
+            query: {
+                since: string;
+                until: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RouteMap"];
                 };
             };
             /** @description Validation Error */

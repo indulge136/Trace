@@ -132,3 +132,100 @@ test('前台行程中断后重新计时，确认才产生私密记录', opts, as
   assert.equal(items[0].visibility, 'private')
   assert.deepEqual(errors, [])
 })
+
+test('手机我的页按时间画出今日足迹，可查看高频路线并按日期展开全部路线', opts, async (t) => {
+  const browser = await prepare(t)
+  const { page, context, me, errors } = await user(browser, '沿河散步', 375)
+  await page.route('https://tile.openstreetmap.org/**', (route) => route.abort())
+  await page.clock.setFixedTime(new Date('2025-03-16T22:00:00+08:00'))
+  const city = (name) => json(context, '/places', { kind: 'city', name: name + randomUUID().slice(0, 6) })
+  const home = await city('临水市')
+  const away = await city('碧湖市')
+  const stop = (name, lon, parent = home) =>
+    json(context, '/places', { kind: 'place', name, parent_id: parent.id, lat: 30.57, lon })
+  const west = await stop('西岸花园', 114.26)
+  const cafe = await stop('花房咖啡', 114.27)
+  const east = await stop('东岸书店', 114.28)
+  const pier = await stop('邻城码头', 114.29, away)
+
+  // Save each day backwards so publication order cannot stand in for travel direction.
+  async function journey(day, places) {
+    const records = []
+    for (let index = places.length - 1; index >= 0; index--) {
+      const place = places[index]
+      records[index] = await json(context, '/records', {
+        location_id: place.id,
+        body: place.name + '随拍',
+        occurred_at: day + 'T' + (10 + index) + ':00:00+08:00',
+      })
+    }
+    return records
+  }
+  // Two check-ins at the same pier on one day add neither a trip nor a second visit day.
+  const [, coffee] = await journey('2025-03-16', [west, cafe, east, pier, pier])
+  await journey('2025-03-15', [west, cafe, east])
+  await journey('2025-03-11', [west, cafe])
+  await journey('2025-03-03', [cafe, west])
+
+  const map = page.locator('.footprint-map')
+  const choose = (name) => map.getByText(name, { exact: true }).click()
+  async function routes(count) {
+    await page.waitForFunction((n) => {
+      const root = document.querySelector('.footprint-map')
+      return (
+        root?.querySelectorAll('.route-line').length === n &&
+        root.querySelectorAll('.route-direction').length === n
+      )
+    }, count)
+    return map.locator('.route-line').evaluateAll((paths) =>
+      paths.map((path) => {
+        const style = getComputedStyle(path)
+        const length = path.getTotalLength()
+        const from = path.getPointAtLength(0)
+        const to = path.getPointAtLength(length)
+        return {
+          eastbound: from.x < to.x,
+          curved: length > Math.hypot(to.x - from.x, to.y - from.y) + 0.01,
+          path: path.getAttribute('d'),
+          color: style.stroke,
+          width: parseFloat(style.strokeWidth),
+          solid: style.strokeDasharray === 'none',
+        }
+      }),
+    )
+  }
+
+  await page.goto('/me')
+  await map.getByText('今日足迹', { exact: true }).waitFor()
+  const today = await routes(2)
+  assert.ok(today.every((line) => line.eastbound && line.curved))
+  const profile = await page.locator('main a[href="/users/' + me.id + '"]').boundingBox()
+  const bounds = await map.boundingBox()
+  const drafts = await page.getByRole('link', { name: '草稿箱' }).boundingBox()
+  assert.ok(profile.y + profile.height <= bounds.y && bounds.y + bounds.height <= drafts.y)
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+  await map.locator('.route-stop[title*="花房咖啡"]').click()
+  await map.locator('a[href="/records/' + coffee.id + '"]').waitFor()
+
+  await choose('高频路线')
+  const month = await routes(3)
+  assert.equal(month.filter((line) => !line.eastbound).length, 1)
+  assert.equal(new Set(month.map((line) => line.color)).size, 3)
+  await choose('近 7 天')
+  const week = await routes(2)
+  assert.ok(week.every((line) => line.eastbound))
+  assert.equal(await map.locator('.route-stop[title*="邻城码头"]').count(), 0)
+
+  await choose('全部路线')
+  const all = await routes(5)
+  assert.ok(all.every((line) => line.eastbound && line.curved && line.solid && line.width < today[0].width))
+  assert.equal(new Set(all.map((line) => line.path)).size, 5)
+  await choose('自定义')
+  await page.getByLabel('开始日期').fill('2025-03-03')
+  await page.getByLabel('结束日期').fill('2025-03-03')
+  await click(page, '应用')
+  assert.equal((await routes(1))[0].eastbound, false)
+  await map.getByRole('link', { name: '足迹列表' }).click()
+  await page.waitForURL((url) => url.pathname === '/me/records')
+  assert.deepEqual(errors, [])
+})

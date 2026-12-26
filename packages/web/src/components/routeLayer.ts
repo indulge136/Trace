@@ -1,0 +1,125 @@
+import * as L from 'leaflet'
+import type { Leg, RouteMode, RouteStop, Trail } from './footprints'
+import { mediaUrl } from '@/api/client'
+
+// Offset the midpoint along the normal. Seed it from the stops so a zoom or selection
+// keeps the same curve. Returns run in a separate lane, even when the endpoints swap.
+function bend(leg: Leg, distance: number) {
+  const seed = leg.from.lat * 971 + leg.to.lon * 733
+  const variation = Math.sin(seed)
+  if (leg.lanes === 1) {
+    const sign = variation < 0 ? -1 : 1
+    return sign * Math.min(34, distance * (0.105 + Math.abs(variation) * 0.055))
+  }
+  const lane = Math.floor(leg.lane / 2) + 1
+  const levels = Math.ceil(leg.lanes / 2)
+  const spread = Math.min(44, Math.max(10, distance * 0.42), levels * 12)
+  const direction = leg.from.place_id < leg.to.place_id ? 1 : -1
+  return (direction * (leg.lane % 2 === 0 ? 1 : -1) * spread * lane) / levels
+}
+
+const svgNS = 'http://www.w3.org/2000/svg'
+function path(attributes: Record<string, string | number>) {
+  const element = document.createElementNS(svgNS, 'path')
+  for (const [name, value] of Object.entries(attributes)) element.setAttribute(name, String(value))
+  return element
+}
+
+export function drawRoutes(map: L.Map, layer: L.LayerGroup, trail: Trail) {
+  if (!trail.legs.length) return
+  const positions = new Map(trail.stops.map((stop) => [stop.place_id, map.project([stop.lat, stop.lon])]))
+  const box = L.bounds([...positions.values()])
+  const origin = box.getTopLeft().subtract([52, 52])
+  const corner = box.getBottomRight().add([52, 52])
+  const size = corner.subtract(origin)
+  const svg = document.createElementNS(svgNS, 'svg')
+  svg.setAttribute('viewBox', `0 0 ${size.x} ${size.y}`)
+  svg.setAttribute('preserveAspectRatio', 'none')
+  svg.setAttribute('aria-hidden', 'true')
+  svg.style.pointerEvents = 'none'
+  const arrows = document.createElementNS(svgNS, 'g')
+  const all = trail.mode === 'all'
+  for (const leg of trail.legs) {
+    const start = positions.get(leg.from.place_id)!.subtract(origin)
+    const end = positions.get(leg.to.place_id)!.subtract(origin)
+    const delta = end.subtract(start)
+    const length = start.distanceTo(end)
+    if (!length) continue
+    const normal = L.point(-delta.y, delta.x).divideBy(length)
+    const middle = start.add(end).divideBy(2)
+    const offset = normal.multiplyBy(bend(leg, length))
+    const control = middle.add(offset.multiplyBy(2))
+    const curve = `M${start.x},${start.y} Q${control.x},${control.y} ${end.x},${end.y}`
+    // A light casing keeps the direction legible over roads. Multi-day traces stay fine.
+    if (!all)
+      svg.append(
+        path({ d: curve, fill: 'none', stroke: '#fff', 'stroke-width': leg.width + 3, opacity: 0.85 }),
+      )
+    svg.append(
+      path({
+        class: 'route-line',
+        d: curve,
+        fill: 'none',
+        stroke: leg.color,
+        'stroke-width': leg.width,
+        opacity: all ? 0.94 : 1,
+      }),
+    )
+    // The tangent of a quadratic Bézier at t=1/2 is parallel to its endpoint chord.
+    const tip = middle.add(offset)
+    const degrees = (Math.atan2(delta.y, delta.x) * 180) / Math.PI
+    const scale = Math.min(all ? 0.73 : 1, length / 45)
+    const arrow = path({
+      class: 'route-direction',
+      d: 'M-6 -6 L7 0 L-6 6 L-3 0 Z',
+      fill: leg.color,
+      stroke: '#fff',
+      'stroke-width': 1.4,
+      'stroke-linejoin': 'round',
+      transform: `translate(${tip.x} ${tip.y}) rotate(${degrees}) scale(${scale})`,
+    })
+    arrows.append(arrow)
+  }
+  svg.append(arrows)
+  L.svgOverlay(svg, L.latLngBounds(map.unproject(origin), map.unproject(corner))).addTo(layer)
+}
+
+export function stopIcon(
+  stop: RouteStop,
+  mode: RouteMode,
+  active: boolean,
+  grouped: number,
+  timePosition: 'above' | 'below' | undefined,
+) {
+  const face = document.createElement('span')
+  face.className = 'stop-face ' + mode + (active ? ' focused' : '')
+  if (mode === 'today') {
+    if (stop.media_id) {
+      const photo = new Image()
+      photo.alt = ''
+      photo.src = mediaUrl(stop.media_id, true)
+      face.append(photo)
+    }
+    const order = document.createElement('b')
+    order.textContent = String(stop.order)
+    face.append(order)
+    if (timePosition) {
+      const time = document.createElement('time')
+      time.className = timePosition
+      time.textContent = stop.occurred_at.slice(11, 16)
+      face.append(time)
+    }
+  } else if (mode === 'frequent') face.textContent = String(stop.visitDays)
+  if (grouped > 1 && mode === 'today') {
+    const badge = document.createElement('small')
+    badge.textContent = '+' + (grouped - 1)
+    face.append(badge)
+  }
+  const size = mode === 'all' ? 22 : mode === 'frequent' ? 32 : 44
+  return L.divIcon({
+    className: 'trace-pin route-stop',
+    html: face,
+    iconSize: [size, size],
+    iconAnchor: [size / 2, size / 2],
+  })
+}

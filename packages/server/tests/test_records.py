@@ -199,6 +199,117 @@ def test_daily_route_separates_cities_after_access_checks(make_user):
     assert day["segments"] == [[records[0], records[3]], [records[4]]]
 
 
+def test_my_routes_use_inclusive_local_dates_and_exact_owner_locations(client, make_user):
+    owner, friend = make_user("walker"), make_user("reader")
+    friend_id = connect(owner, friend)
+    owner_id = owner.get(API + "/me").json()["id"]
+    area = create(owner, "/places", name="街区", kind="area", point={"lat": 30, "lon": 110})
+    cafe = create(
+        owner, "/places", name="咖啡店", kind="place", parent_id=area["id"], point={"lat": 30, "lon": 110}
+    )
+    image = photo(owner)
+    # Two visits to the same location in reverse insertion order. Both are on the first local day.
+    second = create(
+        owner,
+        "/records",
+        kind="review",
+        location_id=cafe["id"],
+        visibility="public",
+        display_location_id=area["id"],
+        occurred_at="2024-01-31T13:00:00Z",
+        body="又喝了一杯",
+    )
+    first = create(
+        owner,
+        "/records",
+        location_id=cafe["id"],
+        visibility="selected",
+        recipient_ids=[friend_id],
+        display_location_id=area["id"],
+        timezone="Pacific/Kiritimati",
+        occurred_at="2024-01-30T10:00:00Z",
+        body="早" * 130,
+        media_ids=[image],
+    )
+    last = create(
+        owner,
+        "/records",
+        location_id=cafe["id"],
+        timezone="America/Los_Angeles",
+        occurred_at="2024-02-02T07:59:59Z",
+        body="晚安",
+    )
+    create(owner, "/records", location_id=area["id"], occurred_at="2024-01-31T08:00:00Z", body="只记下街区")
+    create(owner, "/records", occurred_at="2024-02-01T10:00:00Z", body="没有地点")
+    create(owner, "/records", occurred_at="2024-01-30T15:59:59Z", body="前一天")
+    create(owner, "/records", occurred_at="2024-02-01T16:00:00Z", body="后一天")
+    deleted = create(owner, "/records", occurred_at="2024-02-01T08:00:00Z", body="作废")
+    assert owner.delete(API + "/records/" + deleted["id"]).is_success
+
+    url = API + "/records/routes"
+    span = {"since": "2024-01-31", "until": "2024-02-01"}
+    result = owner.get(url, params=span).json()
+    assert result["total"] == 5
+    assert result["segments"] == [[first["id"], second["id"]], [last["id"]]]
+    start, revisit, end = result["points"]
+    assert start == {
+        "id": first["id"],
+        "place_id": cafe["id"],
+        "name": "咖啡店",
+        "lat": 30,
+        "lon": 110,
+        "occurred_at": "2024-01-31T00:00:00+14:00",
+        "media_id": image,
+        "body": "早" * 120,
+    }
+    assert revisit["id"] == second["id"] and revisit["place_id"] == cafe["id"]
+    assert end["occurred_at"] == "2024-02-01T23:59:59-08:00" and end["media_id"] is None
+    assert client.get(url, params=span).status_code == 401
+    assert friend.get(url, params={**span, "author_id": owner_id, "scope": "inbox"}).json() == {
+        "points": [],
+        "segments": [],
+        "total": 0,
+    }
+    for invalid in [{"since": "2024-02-02"}, {"until": "2024-02-30"}, {"since": "abc"}]:
+        assert owner.get(url, params={**span, **invalid}).status_code == 422
+    assert owner.get(url, params={"since": "2024-01-31"}).status_code == 422
+
+
+def test_routes_connect_unparented_stops_without_bridging_cities(make_user):
+    owner = make_user("local_walker")
+    city = create(owner, "/places", name="甲城", kind="city")
+    area = create(owner, "/places", name="旧城区", kind="area", parent_id=city["id"])
+    other = create(owner, "/places", name="乙城", kind="city")
+    stops = [
+        ("图书馆", 30.01, "public", area["id"]),
+        ("我的长椅", 30.02, "private", None),
+        ("街角", 30.03, "public", None),
+        ("球场", 30.04, "public", other["id"]),
+        ("海边", 33.01, "public", None),
+        ("民宿", 33.02, "private", None),
+    ]
+    ids = []
+    for hour, (name, lat, scope, parent) in enumerate(stops):
+        place = create(
+            owner,
+            "/places",
+            name=name,
+            scope=scope,
+            kind="place",
+            point={"lat": lat, "lon": 110},
+            parent_id=parent,
+        )
+        entry = create(
+            owner, "/records", body=name, location_id=place["id"], occurred_at=f"2024-01-03T0{hour}:00:00Z"
+        )
+        ids.append(entry["id"])
+    day = "2024-01-03"
+    result = owner.get(API + "/records/routes", params={"since": day, "until": day}).json()
+    assert result["segments"] == [ids[:3], [ids[3]], ids[4:]]
+    assert [p["id"] for p in result["points"]] == ids
+    assert owner.get(API + "/records/day", params={"date": day}).json()["segments"] == result["segments"]
+
+
 def test_confirmed_stops_and_stable_cursors(client, make_user):
     owner = make_user("passenger")
     payload = dict(

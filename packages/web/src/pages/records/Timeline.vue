@@ -3,13 +3,14 @@ import { computed, ref, onMounted, watch, onBeforeUnmount } from 'vue'
 import { useRoute } from 'vue-router'
 import { CalendarDays, Footprints, Map, Plus, Search, UsersRound } from 'lucide-vue-next'
 import { useApp } from '@/store'
-import { api, mediaUrl } from '@/api/client'
+import { api } from '@/api/client'
 import type { User, Group, FeedRecord } from '@/types'
 import { localInput } from '@/time'
 import { allPages, permissions } from './shared'
 import Avatar from '@/components/Avatar.vue'
 import RecordCard from '@/components/RecordCard.vue'
 import GeoMap from '@/components/GeoMap.vue'
+import { buildTrail } from '@/components/footprints'
 const view = useRoute(),
   app = useApp()
 const friends = ref<User[]>([]),
@@ -33,21 +34,25 @@ const people = computed(() => friends.value.filter((u) => !groupIds.value || gro
 const records = computed(() =>
   items.value.filter((r) => !groupIds.value || groupIds.value.includes(r.author.id)),
 )
-const points = computed(() =>
-  records.value.flatMap((r) =>
-    r.place?.kind === 'place' && r.place.lat != null
-      ? [
-          {
-            id: r.id,
-            name: r.place.name,
-            lat: r.place.lat,
-            lon: r.place.lon,
-            photo: r.media_ids[0] ? mediaUrl(r.media_ids[0], true) : undefined,
-          },
-        ]
-      : [],
-  ),
-)
+const trail = computed(() => {
+  const points = records.value.flatMap((r) => {
+    const p = r.place
+    if (!p || p.kind !== 'place' || p.lat == null || p.lon == null) return []
+    return [
+      {
+        id: r.id,
+        place_id: p.id,
+        name: p.name,
+        lat: p.lat,
+        lon: p.lon,
+        occurred_at: r.occurred_at,
+        media_id: r.media_ids[0] ?? null,
+        body: r.body,
+      },
+    ]
+  })
+  return buildTrail({ points, segments: segments.value }, 'today')
+})
 let revision = 0,
   timer = 0,
   refresh = 0
@@ -167,9 +172,8 @@ onBeforeUnmount(() => {
           /><button class="btn sm" @click="reset">重置</button>
         </div>
       </div>
-      <div v-if="dayMode && points.length" class="map-wrap">
-        <GeoMap :points="points" route :segments="segments" :active="active" @select="focusPin" /><span
-          class="pill map-note"
+      <div v-if="dayMode && trail.points.length" class="map-wrap">
+        <GeoMap :trail="trail" :active="active" @select="focusPin" /><span class="pill map-note"
           ><Map :size="14" />记录点连线</span
         >
       </div>

@@ -2,11 +2,13 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import * as L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
-import { Minus, Plus, Maximize, MapPin } from 'lucide-vue-next'
+import { Minus, Plus, Maximize, MapPin, Scan, Focus } from 'lucide-vue-next'
 import { useApp } from '@/store'
 import type { DiscoveryPost, User } from '@/types'
 import Avatar from './Avatar.vue'
 import PostKind from './PostKind.vue'
+import type { RouteStop, Trail } from './footprints'
+import { drawRoutes, stopIcon } from './routeLayer'
 export type Viewport = { center: [number, number]; zoom: number }
 type Pin = {
   id: string
@@ -18,12 +20,13 @@ type Pin = {
   kind?: DiscoveryPost['kind']
   author?: User
   body?: string
+  stop?: RouteStop
 }
 type Located = Pin & { lat: number; lon: number }
 const props = defineProps<{
-  points: Pin[]
+  points?: Pin[]
   active?: string
-  route?: boolean
+  trail?: Trail
   selectable?: boolean
   center?: [number, number]
   origin?: [number, number]
@@ -31,7 +34,6 @@ const props = defineProps<{
   zoom?: number
   instantZoom?: boolean
   frame?: number
-  segments?: string[][]
 }>()
 const emit = defineEmits<{
   select: [id: string]
@@ -47,16 +49,28 @@ const grouped = ref<Located[]>([])
 const cluster = ref<Located[]>([])
 const bubble = ref<{ left: string; top: string; width: string }>()
 const showPin = ref(true)
+const focusedArea = ref(false)
+const frequentStops = computed(() =>
+  props.trail?.mode === 'all' ? props.trail.stops.filter((stop) => stop.visitDays >= 2) : [],
+)
 const selected = computed(() => located.value.find((p) => p.id === props.active && !!p.author))
-const located = computed(() =>
-  props.points.filter(
+const located = computed<Located[]>(() => {
+  if (props.trail)
+    return props.trail.stops.map((stop) => ({
+      id: stop.id,
+      name: stop.name,
+      lat: stop.lat,
+      lon: stop.lon,
+      stop,
+    }))
+  return (props.points ?? []).filter(
     (p): p is Located =>
       typeof p.lat === 'number' &&
       typeof p.lon === 'number' &&
       Number.isFinite(p.lat) &&
       Number.isFinite(p.lon),
-  ),
-)
+  )
+})
 const coords = (p: Located): L.LatLngTuple => [p.lat, p.lon]
 let map: L.Map | undefined, pins: L.LayerGroup, observer: ResizeObserver | undefined
 let picked: L.CircleMarker | undefined
@@ -88,21 +102,33 @@ function viewChanged() {
 }
 function fit(allPins = false) {
   if (!map) return
+  focusedArea.value = false
   const all = located.value.map(coords)
+  const multiDay = props.trail && props.trail.mode !== 'today'
   fitting = true
   if (props.center && (!allPins || !all.length))
     map.setView(props.center, props.zoom ?? (props.selectable ? 16 : 14), { animate: false })
   else if (all.length)
     map.fitBounds(L.latLngBounds(all), {
-      maxZoom: 15,
-      paddingTopLeft: [56, 68],
-      paddingBottomRight: [56, 29],
+      maxZoom: props.trail ? 17 : 15,
+      paddingTopLeft: multiDay ? [23, 38] : props.trail ? [32, 55] : [56, 68],
+      paddingBottomRight: multiDay ? [62, 45] : props.trail ? [74, 73] : [56, 29],
       animate: false,
     })
   else map.setView([30.581, 114.298], 12, { animate: false })
   fitting = false
   positionBubble()
   if (allPins) viewChanged()
+}
+function zoomToFrequent() {
+  if (focusedArea.value) return fit(true)
+  if (!map || !frequentStops.value.length) return
+  focusedArea.value = true
+  map.fitBounds(L.latLngBounds(frequentStops.value.map(coords)), {
+    maxZoom: 17,
+    paddingTopLeft: [23, 58],
+    paddingBottomRight: [62, 40],
+  })
 }
 function draw() {
   if (!map) return
@@ -120,31 +146,59 @@ function draw() {
       interactive: false,
     }).addTo(pins)
   }
-  if (props.route) {
-    for (const segment of props.segments || [located.value.map((p) => p.id)]) {
-      const line = segment
-        .map((id) => located.value.find((p) => p.id === id))
-        .filter((p): p is Located => !!p)
-      if (line.length > 1)
-        L.polyline(line.map(coords), {
-          color: '#087960',
-          weight: 3,
-          dashArray: '8 9',
-          interactive: false,
-        }).addTo(pins)
-    }
-  }
+  if (props.trail) drawRoutes(map, pins, props.trail)
   const groups: Located[][] = []
-  const clusterDistance = props.route ? 32 : map.getSize().x < 600 ? 46 : 60
+  const routeSpacing = { today: 40, frequent: 25, all: 10 }
+  const clusterDistance = props.trail ? routeSpacing[props.trail.mode] : map.getSize().x < 600 ? 46 : 60
+  const pixels = new Map(located.value.map((p) => [p.id, map!.latLngToLayerPoint(coords(p))]))
   for (const item of located.value) {
-    const pixel = map.latLngToLayerPoint(coords(item))
-    const near = groups.find((g) => map!.latLngToLayerPoint(coords(g[0])).distanceTo(pixel) < clusterDistance)
+    const pixel = pixels.get(item.id)!
+    const near = groups.find((g) => pixels.get(g[0].id)!.distanceTo(pixel) < clusterDistance)
     if (near) near.push(item)
     else groups.push([item])
   }
   for (const group of groups) {
     const active = group.find((p) => p.id === props.active)
     const first = active || group[0]
+    if (props.trail && first.stop) {
+      const stop = first.stop
+      const showTime = props.trail.mode === 'today' && groups.length <= 6
+      const pixel = pixels.get(first.id)!
+      const belowOccupied =
+        showTime &&
+        groups.some(([point]) => {
+          const gap = pixels.get(point.id)!.subtract(pixel)
+          return gap.y > 0 && gap.y < 85 && Math.abs(gap.x) < 45
+        })
+      const icon = stopIcon(
+        stop,
+        props.trail.mode,
+        !!active,
+        group.length,
+        showTime ? (belowOccupied ? 'above' : 'below') : undefined,
+      )
+      const marker = L.marker(coords(first), {
+        title: first.name,
+        icon,
+        keyboard: true,
+        zIndexOffset: active ? 400 : 0,
+      }).addTo(pins)
+      marker
+        .getElement()
+        ?.setAttribute(
+          'aria-label',
+          first.name +
+            ' · ' +
+            (props.trail.mode === 'today' ? stop.occurred_at.slice(11, 16) : stop.visitDays + ' 天'),
+        )
+      marker.on('click', () => {
+        if (group.length === 1) select(first.id)
+        else if (map && map.getZoom() < 18 && group.some((p) => p.lat !== first.lat || p.lon !== first.lon)) {
+          map.fitBounds(L.latLngBounds(group.map(coords)), { maxZoom: 18, padding: [68, 70] })
+        } else grouped.value = group
+      })
+      continue
+    }
     const wrap = document.createElement('div')
     wrap.className = 'pin-face' + (active ? ' focused' : '')
     if (first.author && first.kind) wrap.classList.add(first.kind)
@@ -155,12 +209,7 @@ function draw() {
       img.src = first.photo
       wrap.append(img)
     } else {
-      wrap.textContent =
-        first.kind === 'question'
-          ? '?'
-          : props.route
-            ? String(located.value.indexOf(first) + 1)
-            : first.name.slice(0, 1)
+      wrap.textContent = first.kind === 'question' ? '?' : first.name.slice(0, 1)
     }
     if (group.length > 1) {
       const badge = document.createElement('b')
@@ -210,7 +259,7 @@ onMounted(() => {
     maxZoom: 19,
     minZoom: 2,
     zoomSnap: 0.25,
-    scrollWheelZoom: !props.route && !props.selectable,
+    scrollWheelZoom: !props.trail && !props.selectable,
   })
   pins = L.layerGroup().addTo(map)
   fit()
@@ -265,15 +314,17 @@ onMounted(() => {
     emit('pick', [latlng.lat, latlng.wrap().lng])
   })
   observer = new ResizeObserver(() => {
+    const prevSize = map?.getSize()
     fitting = true
-    map?.invalidateSize({ pan: false })
+    map?.invalidateSize({ pan: !!props.trail })
+    if (props.trail && map && prevSize && !prevSize.equals(map.getSize())) fit()
     fitting = false
     positionBubble()
   })
   observer.observe(root.value!)
   draw()
 })
-watch([() => props.points, () => props.frame, () => props.origin], ([, frame], [, old]) => {
+watch([located, () => props.frame, () => props.origin], ([, frame], [, old]) => {
   if (frame == null || frame !== old) {
     showPin.value = !props.moving
     fit()
@@ -292,7 +343,8 @@ watch(
     if (!props.moving) showPin.value = true
     draw()
     const target = located.value.find((p) => p.id === id)
-    if (target && map && props.frame == null) map.panInside(coords(target), { padding: [60, 100] })
+    if (target && map && props.frame == null)
+      map.panInside(coords(target), { paddingTopLeft: [42, 50], paddingBottomRight: [72, 68] })
   },
 )
 onBeforeUnmount(() => {
@@ -303,8 +355,13 @@ onBeforeUnmount(() => {
 })
 </script>
 <template>
-  <div class="geo-canvas">
-    <div ref="root" class="map-body" :class="{ local: localMap }" aria-label="地点地图" />
+  <div class="geo-canvas" :class="{ routes: !!trail }">
+    <div
+      ref="root"
+      class="map-body"
+      :class="{ local: localMap }"
+      :aria-label="trail ? '足迹路线图' : '地点地图'"
+    />
     <div v-if="moving" class="aim" aria-hidden="true" />
     <div
       v-if="showPin && selected && selected.author && bubble && !grouped.length"
@@ -331,8 +388,17 @@ onBeforeUnmount(() => {
         共 {{ cluster.length }} 条 ›
       </button>
     </div>
+    <button
+      v-if="frequentStops.length > 1 && frequentStops.length < located.length"
+      class="focus-area"
+      type="button"
+      @click="zoomToFrequent"
+    >
+      <Focus :size="15" />{{ focusedArea ? '查看全图' : '聚焦常去地' }}
+    </button>
     <div class="geo-controls">
-      <button type="button" title="适配全部地点" @click="fit(true)"><Maximize :size="17" /></button
+      <button type="button" title="适配全部地点" @click="fit(true)">
+        <Scan v-if="trail" :size="18" /><Maximize v-else :size="17" /></button
       ><button type="button" title="放大" @click="zoom(1)"><Plus :size="19" /></button
       ><button type="button" title="缩小" @click="zoom(-1)"><Minus :size="19" /></button>
     </div>
@@ -343,6 +409,9 @@ onBeforeUnmount(() => {
       <button v-for="p in grouped" :key="p.id" type="button" @click="select(p.id)">
         <span class="pin-title"
           ><PostKind v-if="p.author" :kind="p.kind ?? 'note'" /><b>{{ p.name }}</b></span
+        >
+        <span class="blurb" v-if="p.stop"
+          >{{ p.stop.occurred_at.slice(5, 16).replace('T', ' ') }} · {{ p.stop.body || '查看照片' }}</span
         >
         <span class="blurb" v-if="p.author">{{ p.author.display_name }} · {{ p.body || '照片' }}</span>
       </button>
@@ -455,6 +524,134 @@ onBeforeUnmount(() => {
 }
 :deep(.leaflet-container) {
   font-family: inherit;
+}
+.routes :deep(.leaflet-tile-pane) {
+  filter: saturate(0.5) brightness(1.04);
+}
+.routes :deep(.leaflet-preview-pane) {
+  opacity: 0.71;
+}
+.routes :deep(.area-name) {
+  font-size: 12px;
+}
+.focus-area {
+  position: absolute;
+  z-index: 1;
+  top: 12px;
+  left: 12px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 11px;
+  min-height: 36px;
+  font-size: 13px;
+  color: var(--brand);
+  font-weight: 600;
+  background: white;
+  box-shadow: 0 3px 12px #213c3420;
+}
+.focus-area:hover {
+  background: var(--soft);
+}
+:deep(.route-stop) {
+  display: grid;
+  place-items: center;
+  outline-offset: -1px;
+}
+:deep(.stop-face) {
+  position: relative;
+  display: grid;
+  place-items: center;
+  background: var(--brand);
+  color: white;
+  width: 29px;
+  height: 29px;
+  border-radius: 50%;
+  border: 2px solid white;
+  box-shadow: 0 2px 5px #183c3852;
+  font-size: 13px;
+  font-weight: 700;
+  transition:
+    box-shadow 0.18s ease,
+    transform 0.18s ease;
+}
+:deep(.stop-face.today) {
+  width: 34px;
+  height: 34px;
+  font-size: 14px;
+}
+:deep(.stop-face img) {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 50%;
+  min-width: 0;
+  min-height: 0;
+}
+:deep(.stop-face img + b),
+:deep(.stop-face small) {
+  position: absolute;
+  right: -7px;
+  bottom: -3px;
+  border: 1.5px solid white;
+  background: var(--brand);
+  font-size: 11px;
+  border-radius: 16px;
+  min-width: 18px;
+  height: 18px;
+  line-height: 15px;
+  text-align: center;
+  box-shadow: 0 1px 3px #183c3840;
+}
+:deep(.stop-face small) {
+  top: -6px;
+  right: -10px;
+  bottom: auto;
+  background: #254d45;
+  padding: 0 3px;
+}
+:deep(.stop-face time) {
+  position: absolute;
+  top: calc(100% + 7px);
+  font-size: 11px;
+  color: #154b3e;
+  padding: 1px 5px;
+  background: white;
+  border-radius: 6px;
+  line-height: 1.45;
+  box-shadow: 0 1px 4px #23463d30;
+  white-space: nowrap;
+}
+:deep(.stop-face time.above) {
+  bottom: calc(100% + 6px);
+  top: auto;
+}
+:deep(.stop-face.frequent) {
+  width: 25px;
+  height: 25px;
+  font-size: 12px;
+}
+:deep(.stop-face.all) {
+  width: 9px;
+  height: 9px;
+  border-width: 1.5px;
+  background: #214b44;
+}
+:deep(.stop-face.all.focused) {
+  width: 12px;
+  height: 12px;
+}
+:deep(.stop-face.focused),
+:deep(.route-stop:hover .stop-face) {
+  box-shadow:
+    0 0 0 2px var(--brand),
+    0 3px 12px #13372d55;
+  transform: scale(1.1);
+}
+:deep(.stop-face.focused time) {
+  color: white;
+  background: var(--brand);
 }
 :deep(.pin-face) {
   width: 48px;

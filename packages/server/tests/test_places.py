@@ -333,8 +333,25 @@ def test_sample_journals_use_local_times_on_the_last_complete_day():
             assert local.strftime("%H:%M") == entry.at
 
 
+def test_sample_trails_use_only_elapsed_time():
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    from app.samples import trail_schedule
+
+    zone = ZoneInfo("Asia/Shanghai")
+    for hour in (0, 7, 12, 14, 23):
+        instant = datetime(2026, 1, 1, hour, 15, tzinfo=zone)
+        entries = list(trail_schedule(instant))
+        assert all(when <= instant for when, *_ in entries)
+        today = [when for when, *_ in entries if when.astimezone(zone).date() == instant.date()]
+        assert len(today) >= 3 and today == sorted(set(today))
+
+
 def test_sample_data_is_optional_and_reusable(client, make_user, monkeypatch):
-    from app.samples import DEMO_ID, populate
+    from app.samples import DEMO_ID, TRAIL_ID, populate
+
+    monkeypatch.setenv("TRACE_SAMPLE", "1")
 
     with core.SessionLocal.begin() as db:
         populate(db)
@@ -375,9 +392,11 @@ def test_sample_data_is_optional_and_reusable(client, make_user, monkeypatch):
     friends = {u["id"] for u in client.get(API + "/friends").json()["items"]}
     assert len(friends) == 6
     assert friends == {u for g in groups for u in g["member_ids"]}
-    mine = client.get(API + "/records?scope=mine").json()["items"]
+    mine = client.get(API + "/records?scope=mine&limit=100").json()["items"]
     assert {r["visibility"] for r in mine} == {"public", "private", "selected"}
     assert {u for r in mine for u in r["recipient_ids"]} == friends
+    assert any(r["id"] == TRAIL_ID and r["visibility"] == "private" for r in mine)
+    assert member.get(API + "/records/" + TRAIL_ID).status_code == 404
     inbox = client.get(API + "/records?scope=inbox&limit=100").json()["items"]
     assert len(inbox) == 24 and {r["author"]["id"] for r in inbox} == friends
     for friend in friends:
@@ -387,6 +406,57 @@ def test_sample_data_is_optional_and_reusable(client, make_user, monkeypatch):
     shared = API + "/media/" + inbox[0]["media_ids"][0]
     assert client.get(shared).is_success
     assert member.get(shared).status_code == 404
+
+
+def test_existing_demo_adds_only_private_trails_once(monkeypatch):
+    from collections import defaultdict
+    from datetime import UTC, datetime
+    from zoneinfo import ZoneInfo
+
+    from app import samples
+
+    zone = ZoneInfo("Asia/Shanghai")
+    instant = datetime(2026, 1, 4, 15, 0, tzinfo=zone).astimezone(UTC)
+    monkeypatch.setattr(samples, "now", lambda: instant)
+    monkeypatch.setenv("TRACE_SAMPLE", "1")
+    with core.SessionLocal.begin() as db, monkeypatch.context() as legacy:
+        legacy.setattr(samples, "_seed_trails", lambda *_: None)
+        samples.populate(db)
+        original = {r.id for r in db.query(core.Record)}
+        assert db.get(core.Record, samples.TRAIL_ID) is None
+
+    monkeypatch.setenv("TRACE_SAMPLE", "0")
+    with core.SessionLocal.begin() as db:
+        samples.populate(db)
+        assert db.get(core.Record, samples.TRAIL_ID) is None
+    monkeypatch.setenv("TRACE_SAMPLE", "1")
+    with core.SessionLocal.begin() as db:
+        samples.populate(db)
+        rows = db.query(core.Record).all()
+        added = [r for r in rows if r.id not in original]
+        assert len(rows) == len(original) + len(added)
+        assert len(added) == sum(len(entries) for entries in samples.TRAILS.values())
+        assert all(r.author_id == samples.DEMO_ID and r.visibility == "private" for r in added)
+        assert all(r.location_id and not r.display_location_id for r in added)
+        today = instant.astimezone(zone).date()
+        days = defaultdict(set)
+        for row in added:
+            day = core.utc(row.occurred_at).astimezone(zone).date()
+            if day >= today - timedelta(days=6):
+                days[row.location_id].add(day)
+        assert sum(today in dates for dates in days.values()) >= 3
+        assert sum(len(dates) >= 2 for dates in days.values()) >= 3
+        db.get(core.Record, samples.TRAIL_ID).status = "deleted"
+        edited = next(r for r in added if r.id != samples.TRAIL_ID)
+        edited.body = "这是我修改过的内容"
+        edited_id = edited.id
+
+    monkeypatch.setattr(samples, "now", lambda: instant + timedelta(days=1))
+    with core.SessionLocal.begin() as db:
+        samples.populate(db)
+        assert db.query(core.Record).count() == len(rows)
+        assert db.get(core.Record, samples.TRAIL_ID).status == "deleted"
+        assert db.get(core.Record, edited_id).body == "这是我修改过的内容"
 
 
 def test_sample_import_skips_existing_installation(client, make_user, monkeypatch):
