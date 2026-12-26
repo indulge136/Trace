@@ -229,3 +229,81 @@ test('手机我的页按时间画出今日足迹，可查看高频路线并按�
   await page.waitForURL((url) => url.pathname === '/me/records')
   assert.deepEqual(errors, [])
 })
+
+test('亲友头像直达分享地图，收回足迹和解除好友后更新主页可见范围', opts, async (t) => {
+  const browser = await prepare(t)
+  const author = await user(browser, '小桥', 1280)
+  const viewer = await user(browser, '阿舟', 375)
+  const { page } = viewer
+  await page.route('https://tile.openstreetmap.org/**', (route) => route.abort())
+  await page.clock.setFixedTime(new Date('2025-03-16T22:00:00+08:00'))
+  const request = await json(author.context, '/friend-requests', { target_user_id: viewer.me.id })
+  await json(viewer.context, '/friend-requests/' + request.id + '/status', { status: 'accepted' }, 'PUT')
+  const city = await json(author.context, '/places', {
+    kind: 'city',
+    name: '溪城' + randomUUID().slice(0, 6),
+  })
+  const stop = (name, lon) =>
+    json(author.context, '/places', { kind: 'place', name, parent_id: city.id, lat: 30.57, lon })
+  const bakery = await stop('桥头面包房', 114.26)
+  const park = await stop('河岸公园', 114.27)
+  const home = await stop('楼下小花园', 114.28)
+  const shared = { visibility: 'selected', recipient_ids: [viewer.me.id] }
+  const record = (place, time, body, audience) =>
+    json(author.context, '/records', {
+      location_id: place.id,
+      display_location_id: place.id,
+      occurred_at: '2025-03-' + time + ':00+08:00',
+      body,
+      ...audience,
+    })
+  await record(bakery, '15T08:00', '出炉第一批', shared)
+  await record(park, '15T09:00', '看到了白鹭', shared)
+  const breakfast = await record(bakery, '16T08:00', '今天也有可颂', shared)
+  const walk = await record(park, '16T09:00', '小鸭子排队', shared)
+  await record(home, '16T10:00', '只分享城市', { ...shared, display_location_id: city.id })
+  await record(home, '16T11:00', '私人日记', { visibility: 'private' })
+  const post = await record(home, '16T12:00', '花开了', { visibility: 'public' })
+
+  await page.goto('/home/friends')
+  await page.locator('#r-' + walk.id + ' .author .user-pic').click()
+  await page.waitForURL('**/users/' + author.me.id)
+  const map = page.locator('.footprint-map')
+  await map.locator('a[href="/records/' + walk.id + '"]').waitFor()
+  assert.ok((await map.boundingBox()).y < page.viewportSize().height)
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+  assert.equal(await map.locator('.route-stop').count(), 2)
+  assert.equal(await map.locator('.route-line').count(), 1)
+  await click(map, '高频路线')
+  const frequent = map.locator('.stop-face.frequent')
+  await frequent.first().waitFor()
+  assert.deepEqual(await frequent.allTextContents(), ['2', '2'])
+  await click(map, '全部路线')
+  await map.locator('.route-line').nth(1).waitFor()
+  assert.equal(await map.locator('.route-line').count(), 2)
+  assert.equal(await map.locator('.route-stop').count(), 2)
+
+  await json(author.context, '/records/' + walk.id + '/audience', { visibility: 'private' }, 'PUT')
+  await page.reload()
+  await map.locator('a[href="/records/' + breakfast.id + '"]').waitFor()
+  assert.equal(await map.locator('.route-stop').count(), 1)
+  assert.equal(await map.locator('.route-line').count(), 0)
+
+  await json(author.context, '/records/' + breakfast.id + '/audience', { visibility: 'private' }, 'PUT')
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await map.getByRole('button', { name: '最近一天' }).waitFor()
+  await map.getByText('看到了白鹭', { exact: true }).waitFor()
+  assert.equal(await map.locator('.route-line').count(), 1)
+  assert.equal((await author.context.request.delete(api + '/friends/' + viewer.me.id)).status(), 204)
+  await page.reload()
+  await page.getByRole('button', { name: '加好友', exact: true }).waitFor()
+  const publicPost = page.locator('a[href="/records/' + post.id + '"]')
+  await publicPost.first().waitFor()
+  assert.equal(await map.count(), 0)
+  assert.equal(await page.getByText('今天也有可颂').count(), 0)
+  await page.getByRole('button', { name: '点赞', exact: true }).click()
+  await page.locator('.stats div').filter({ hasText: '获赞' }).getByText('1', { exact: true }).waitFor()
+  await publicPost.first().click()
+  await page.waitForURL('**/records/' + post.id)
+  assert.deepEqual([...viewer.errors, ...author.errors], [])
+})

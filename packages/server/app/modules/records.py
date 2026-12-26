@@ -382,6 +382,12 @@ def create(inp: Input, db: DB, actor: Actor, request: Request):
     return record_dict(db, r, actor)
 
 
+def shared_with(stmt, viewer_id):
+    return stmt.join(Recipient, Recipient.record_id == Record.id).where(
+        Recipient.user_id == viewer_id, Record.visibility == "selected"
+    )
+
+
 def query_rows(
     db,
     viewer,
@@ -400,9 +406,7 @@ def query_rows(
     if scope == "mine":
         stmt = stmt.where(Record.author_id == viewer.id)
     elif scope == "inbox":
-        stmt = stmt.join(Recipient, Recipient.record_id == Record.id).where(
-            Recipient.user_id == viewer.id, Record.visibility == "selected"
-        )
+        stmt = shared_with(stmt, viewer.id)
     else:
         stmt = stmt.where(Record.visibility == "public")
     if author_id:
@@ -507,16 +511,38 @@ def route_segments(db, points: list[RoutePoint]) -> list[list[str]]:
 
 
 @router.get("/records/routes")
-def routes(db: DB, actor: Actor, since: day_type, until: day_type) -> RouteMap:
-    """Return the signed-in user's actual stops, inclusive of both local calendar dates."""
+def routes(
+    db: DB,
+    actor: Actor,
+    since: day_type,
+    until: day_type,
+    author_id: str | None = None,
+    latest: bool = False,
+) -> RouteMap:
+    """Map my stops or the precise stops a friend shared with me. Latest selects the last mapped local day."""
     if since > until:
         fail(422, "开始日期不能晚于结束日期")
+    if author_id is None:
+        author_id = actor.id
+    mine = author_id == actor.id
+    if not mine:
+        author = db.get(User, author_id)
+        if (
+            not author
+            or author.status != "active"
+            or not is_friend(db, actor.id, author_id)
+            or blocked(db, actor.id, author_id)
+        ):
+            fail(404, "暂时无法查看这位亲友的足迹")
+    location_id = Record.location_id if mine else Record.display_location_id
     stmt = (
         select(Record.id, Record.occurred_at, Record.timezone, Record.media_ids, Record.body, Place)
-        .outerjoin(Place, Record.location_id == Place.id)
-        .where(Record.author_id == actor.id, Record.status == "active")
-        .order_by(Record.occurred_at, Record.id.desc())
+        .outerjoin(Place, location_id == Place.id)
+        .where(Record.author_id == author_id, Record.status == "active")
+        .order_by(Record.occurred_at.desc(), Record.id)
     )
+    if not mine:
+        stmt = shared_with(stmt, actor.id)
     # Use the author/time index for a UTC window wide enough for every record's local offset.
     if since > day_type.min:
         stmt = stmt.where(Record.occurred_at >= datetime.combine(since - timedelta(days=1), time.min, UTC))
@@ -524,13 +550,29 @@ def routes(db: DB, actor: Actor, since: day_type, until: day_type) -> RouteMap:
         stmt = stmt.where(Record.occurred_at <= datetime.combine(until + timedelta(days=1), time.max, UTC))
     total = 0
     points = []
-    for record_id, occurred, timezone, media_ids, body, place in db.execute(stmt):
-        local = utc(occurred).astimezone(ZoneInfo(timezone))
-        if since <= local.date() <= until:
+    latest_day = None
+    with db.execute(stmt.execution_options(yield_per=128)) as rows:
+        for record_id, occurred, timezone, media_ids, body, place in rows:
+            instant = utc(occurred)
+            # A local date can be one day ahead of UTC. Older rows cannot belong to the latest day.
+            if latest_day and (latest_day - instant.date()).days > 1:
+                break
+            local = instant.astimezone(ZoneInfo(timezone))
+            day = local.date()
+            if not since <= day <= until or (latest_day and day < latest_day):
+                continue
             total += 1
-            point = route_point(record_id, local, visible_location(place, actor.id), media_ids, body)
-            if point:
-                points.append(point)
+            location = visible_location(place, actor.id if mine else None)
+            point = route_point(record_id, local, location, media_ids, body)
+            if not point:
+                continue
+            if latest and day != latest_day:
+                latest_day = day
+                points.clear()
+            points.append(point)
+    points.reverse()
+    if latest or not mine:
+        total = len(points)
     return RouteMap(total=total, points=points, segments=route_segments(db, points))
 
 

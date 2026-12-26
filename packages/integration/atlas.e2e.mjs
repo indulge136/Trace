@@ -90,6 +90,15 @@ test('两人建立地图册、共同选点、弱网补传、选片成册并解�
   await b.locator('input[type=file]').setInputFiles(img)
   await modal(b).getByAltText('选作代表照').waitFor()
   await b.getByPlaceholder('那天你记住了什么？').fill('你的照片')
+  // Simulate a delayed refresh after saving. Opening the cover picker must include the new photo.
+  await b.route(
+    '**/atlases/*/map',
+    async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 750))
+      await route.continue()
+    },
+    { times: 1 },
+  )
   await click(b, '保存这一页')
   await modal(b).waitFor({ state: 'hidden' })
   await click(b, '整理成册')

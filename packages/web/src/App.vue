@@ -111,7 +111,7 @@ onBeforeUnmount(() => {
         </template>
       </div>
     </aside>
-    <header class="mobile-head">
+    <header v-if="!view.path.startsWith('/users/')" class="mobile-head">
       <RouterLink v-if="homeActive" class="brand" to="/"
         ><span class="logo"><Route /></span>Trace</RouterLink
       >

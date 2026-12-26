@@ -110,6 +110,7 @@ test(
     await b.getByText('我带上望远镜', { exact: true }).waitFor()
 
     await arrive(a, '/users/' + bid)
+    await click(a, '更多操作')
     await click(a, '屏蔽')
     await click(a.getByRole('dialog', { name: '请确认' }), '确定')
     await a.waitForURL('**/me/friends')

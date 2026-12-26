@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, onMounted, watch, onBeforeUnmount } from 'vue'
 import { useRoute } from 'vue-router'
-import { CalendarDays, Footprints, Map, Plus, Search, UsersRound } from 'lucide-vue-next'
+import { CalendarDays, ChevronRight, Footprints, Map, Plus, Search, UsersRound } from 'lucide-vue-next'
 import { useApp } from '@/store'
 import { api } from '@/api/client'
 import type { User, Group, FeedRecord } from '@/types'
@@ -10,6 +10,7 @@ import { allPages, permissions } from './shared'
 import Avatar from '@/components/Avatar.vue'
 import RecordCard from '@/components/RecordCard.vue'
 import GeoMap from '@/components/GeoMap.vue'
+import FootprintMap from './FootprintMap.vue'
 import { buildTrail } from '@/components/footprints'
 const view = useRoute(),
   app = useApp()
@@ -31,6 +32,11 @@ const items = ref<FeedRecord[]>([]),
 const dayMode = computed(() => date.value && (mine || !!author.value) && !search.value && !visibility.value)
 const groupIds = computed(() => groups.value.find((g) => g.id === group.value)?.member_ids)
 const people = computed(() => friends.value.filter((u) => !groupIds.value || groupIds.value.includes(u.id)))
+const chosenFriend = computed(() =>
+  view.path === '/home/friends' && !date.value && !search.value
+    ? people.value.find((friend) => friend.id === author.value)
+    : undefined,
+)
 const records = computed(() =>
   items.value.filter((r) => !groupIds.value || groupIds.value.includes(r.author.id)),
 )
@@ -173,6 +179,18 @@ onBeforeUnmount(() => {
           /><button class="btn sm" @click="reset">重置</button>
         </div>
       </div>
+      <FootprintMap
+        v-if="chosenFriend"
+        :key="chosenFriend.id"
+        :author-id="chosenFriend.id"
+        @access-lost="reset"
+      >
+        <template #action>
+          <RouterLink class="profile-link" :to="'/users/' + chosenFriend.id"
+            >个人主页<ChevronRight :size="16"
+          /></RouterLink>
+        </template>
+      </FootprintMap>
       <div v-if="dayMode && trail.points.length" class="map-wrap">
         <GeoMap :trail="trail" :active="active" @select="focusPin" /><span class="pill map-note"
           ><Map :size="14" />记录点连线</span
@@ -256,6 +274,16 @@ onBeforeUnmount(() => {
   display: grid;
   place-items: center;
   background: var(--soft);
+}
+.profile-link {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  margin-left: auto;
+  flex: none;
+  color: var(--brand);
+  font-size: 14px;
+  font-weight: 600;
 }
 .map-wrap {
   height: 280px;

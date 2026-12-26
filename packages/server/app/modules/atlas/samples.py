@@ -5,9 +5,9 @@ from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
 
-from app.core import Place, User, is_friend, now
+from app.core import Place, now
 from app.modules.social.relationships import pair_key
-from app.samples import DEMO_ID, _photo, demo_available
+from app.samples import DEMO_ID, _photo, demo_available, shared_sample_friends
 
 from .access import DEMO_ATLAS
 from .models import Atlas, Entry, Interest, Plan, Spot, Stop, Trip
@@ -16,16 +16,10 @@ from .models import Atlas, Entry, Interest, Plan, Spot, Stop, Trip
 def seed(db):
     if not demo_available(db) or db.get(Atlas, DEMO_ATLAS):
         return
-    friend = db.scalar(
-        select(User).filter_by(
-            handle="linwan",
-            display_name="林晚",
-            bio="拍今天的云，等周末见面。",
-            status="active",
-        )
-    )
-    if not friend or not is_friend(db, DEMO_ID, friend.id):
+    partners = [user for user, _, _ in shared_sample_friends(db, {"linwan"})]
+    if len(partners) != 1:
         return
+    friend = partners[0]
     key = pair_key(DEMO_ID, friend.id)
     if db.scalar(select(Atlas.id).filter_by(pair_key=key)):
         return

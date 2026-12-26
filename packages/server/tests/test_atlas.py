@@ -240,7 +240,8 @@ def test_scopes_block_and_private_locations(pair):
 
 
 def test_sample_atlas_keeps_books(monkeypatch):
-    from app.core import SessionLocal
+    from app.core import SessionLocal, User
+    from app.modules.atlas.models import Atlas
     from app.modules.atlas.samples import DEMO_ATLAS, seed
     from app.modules.atlas.views import snapshot
     from app.samples import populate
@@ -248,7 +249,13 @@ def test_sample_atlas_keeps_books(monkeypatch):
     monkeypatch.setenv("TRACE_SAMPLE", "1")
     with SessionLocal.begin() as db:
         populate(db)
+        partner = db.query(User).filter_by(handle="linwan").one()
+        assert partner.display_name == "肥小丸"
+        # Upgraded demos may have a handle suffix and an edited nickname.
+        partner.handle = "linwan_2"
+        partner.display_name = "改过的昵称"
         seed(db)
+        assert db.get(Atlas, DEMO_ATLAS).recipient_id == partner.id
         first = snapshot(db, DEMO_ATLAS)
         assert len(first.trips) == 3
         assert any(p.later_stop_id for t in first.trips for p in t.plans)

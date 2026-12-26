@@ -10,20 +10,30 @@ import {
   Plus,
   RotateCw,
 } from 'lucide-vue-next'
-import { api, mediaUrl } from '@/api/client'
+import { api, ApiError, mediaUrl } from '@/api/client'
 import { useApp } from '@/store'
 import { localInput } from '@/time'
 import GeoMap from '@/components/GeoMap.vue'
 import Modal from '@/components/Modal.vue'
 import { buildTrail, frequencyColors, type FootprintData, type RouteMode } from '@/components/footprints'
 
+// Omit authorId for my own map. A friend's map uses only what they shared with me.
+const props = defineProps<{ authorId?: string }>()
+const emit = defineEmits<{ accessLost: [] }>()
 const app = useApp()
-const modes = { today: '今日足迹', frequent: '高频路线', all: '全部路线' }
+const listPath = computed(() => (props.authorId ? '/day/' + props.authorId : '/me/records'))
+const title = computed(() => (props.authorId ? '分享给我' : '我的足迹'))
 const mode = ref<RouteMode>('today')
 const presets = [7, 30, 90]
 const days = ref(30)
 const currentDay = () => localInput(new Date(), app.me?.timezone).slice(0, 10)
 const today = ref(currentDay())
+const latestDay = ref('')
+const modes = computed(() => ({
+  today: latestDay.value && latestDay.value !== today.value ? '最近一天' : '今日足迹',
+  frequent: '高频路线',
+  all: '全部路线',
+}))
 const custom = ref({ since: '', until: '' })
 const choosing = ref(false)
 const draft = ref({ since: '', until: '' })
@@ -54,7 +64,19 @@ function applyDates() {
 const data = shallowRef<FootprintData>()
 const error = ref('')
 const active = ref('')
-const query = computed(() => new URLSearchParams(range.value).toString())
+const query = computed(() => {
+  const params = new URLSearchParams(range.value)
+  if (props.authorId) {
+    params.set('author_id', props.authorId)
+    if (mode.value === 'today') {
+      // The latest share may already be tomorrow in the author's time zone.
+      params.set('since', '0001-01-01')
+      params.set('until', '9999-12-31')
+      params.set('latest', 'true')
+    }
+  }
+  return params.toString()
+})
 const trail = computed(() => (data.value ? buildTrail(data.value, mode.value) : undefined))
 const selectedIndex = computed(() => {
   const points = trail.value?.points ?? []
@@ -68,29 +90,47 @@ const highlighted = computed(() => {
 })
 const summary = computed(() => {
   if (!trail.value || !data.value) return ''
-  if (mode.value === 'today')
-    return today.value.slice(5).replace('-', ' 月 ') + ' 日 · ' + data.value.total + ' 条'
+  if (mode.value === 'today') {
+    if (props.authorId && !latestDay.value) return ''
+    const day = latestDay.value || today.value
+    const label =
+      day.slice(0, 4) === today.value.slice(0, 4) ? day.slice(5).replace('-', ' 月 ') + ' 日' : day
+    return label + ' · ' + data.value.total + ' 条'
+  }
   if (mode.value === 'frequent') return trail.value.stops.length + ' 个常去地点'
   return trail.value.dayCount + ' 天 · ' + trail.value.points.length + ' 条'
 })
 const emptyText = computed(() => {
   if (mode.value === 'frequent' && data.value?.points.length) return '这段时间还没有到访满 2 天的地点'
+  if (props.authorId)
+    return mode.value === 'today' ? '还没有收到带具体位置的分享' : '这段时间没有可显示的分享地点'
   if (data.value?.total) return '这段时间的足迹还没有标记具体位置'
   return mode.value === 'today' ? '今天还没有足迹' : '这段时间还没有足迹'
 })
 let request: AbortController | undefined
-async function load() {
+async function load(background = false) {
   request?.abort()
   const controller = new AbortController()
   request = controller
   error.value = ''
-  data.value = undefined
-  active.value = ''
+  if (!background) {
+    data.value = undefined
+    active.value = ''
+  }
   try {
     const result = await api<FootprintData>('/records/routes?' + query.value, { signal: controller.signal })
-    if (!controller.signal.aborted) data.value = result
+    if (controller.signal.aborted) return
+    if (props.authorId && mode.value === 'today')
+      latestDay.value = result.points[0]?.occurred_at.slice(0, 10) || ''
+    // Keep the current zoom and selection if a background check found no changes.
+    if (!background || JSON.stringify(result) !== JSON.stringify(data.value)) data.value = result
   } catch (e) {
-    if (!controller.signal.aborted) error.value = (e as Error).message
+    if (controller.signal.aborted) return
+    data.value = undefined
+    if (props.authorId && e instanceof ApiError && e.status === 404) emit('accessLost')
+    error.value = (e as Error).message
+  } finally {
+    if (request === controller) request = undefined
   }
 }
 function move(step: number) {
@@ -98,16 +138,18 @@ function move(step: number) {
   if (point) active.value = point.id
 }
 function refreshDay() {
-  today.value = currentDay()
+  const day = currentDay()
+  today.value = day
+  if (props.authorId && !document.hidden && !request) load(true)
 }
 watch(mode, () => {
   active.value = ''
 })
-watch(query, load, { immediate: true })
+watch(query, () => load(), { immediate: true })
 let timer = 0
 onMounted(() => {
   window.addEventListener('focus', refreshDay)
-  timer = window.setInterval(refreshDay, 60000)
+  timer = window.setInterval(refreshDay, props.authorId ? 20000 : 60000)
 })
 onBeforeUnmount(() => {
   request?.abort()
@@ -117,15 +159,17 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section class="soc-card footprint-map" aria-label="我的足迹地图">
+  <section class="soc-card footprint-map" :aria-label="authorId ? '分享给我的足迹地图' : '我的足迹地图'">
     <header class="heading">
       <h2>
-        <RouterLink to="/me/records"><Footprints :size="19" />我的足迹</RouterLink>
+        <RouterLink :to="listPath"><Footprints :size="19" />{{ title }}</RouterLink>
       </h2>
       <span class="totals">{{ summary }}</span>
-      <RouterLink class="records-link" to="/me/records" aria-label="足迹列表"
-        ><List :size="16" />足迹列表<ChevronRight :size="15"
-      /></RouterLink>
+      <slot name="action">
+        <RouterLink class="records-link" :to="listPath" aria-label="足迹列表"
+          ><List :size="16" />足迹列表<ChevronRight :size="15"
+        /></RouterLink>
+      </slot>
     </header>
     <div class="modes" role="group" aria-label="路线视图">
       <button
@@ -155,11 +199,16 @@ onBeforeUnmount(() => {
         {{ custom.since }} 至 {{ custom.until }}
       </button>
     </div>
-    <div class="canvas" :aria-busy="!data && !error">
-      <GeoMap v-if="trail" :trail="trail" :active="highlighted" @select="active = $event" />
+    <div class="canvas" :class="{ vacant: authorId && data && !selected }" :aria-busy="!data && !error">
+      <GeoMap
+        v-if="trail && (!authorId || selected)"
+        :trail="trail"
+        :active="highlighted"
+        @select="active = $event"
+      />
       <div v-if="error" role="alert" class="placeholder">
         <span>{{ error }}</span
-        ><button class="btn sm" @click="load"><RotateCw :size="15" />重试</button>
+        ><button class="btn sm" @click="load()"><RotateCw :size="15" />重试</button>
       </div>
       <div v-else-if="!trail" role="status" class="placeholder loading">正在加载足迹…</div>
       <div v-else-if="!selected" class="placeholder" role="status">
@@ -172,7 +221,7 @@ onBeforeUnmount(() => {
         >
           查看全部路线
         </button>
-        <RouterLink v-else-if="data?.total" class="btn sm" to="/me/records">查看记录</RouterLink>
+        <RouterLink v-else-if="authorId || data?.total" class="btn sm" :to="listPath">查看记录</RouterLink>
         <RouterLink v-else class="btn sm primary" to="/record"><Plus :size="16" />记一条</RouterLink>
       </div>
     </div>
@@ -288,7 +337,7 @@ onBeforeUnmount(() => {
 .legend,
 .excerpt,
 time {
-  color: var(--soc-muted);
+  color: var(--soc-muted, #60756e);
   font-size: 12px;
 }
 .totals {
@@ -333,7 +382,7 @@ time {
   font-size: 13px;
   flex: 1;
   white-space: nowrap;
-  color: var(--soc-muted);
+  color: var(--soc-muted, #60756e);
   border-radius: 10px;
 }
 .period button[aria-pressed='true'],
@@ -355,6 +404,15 @@ time {
   background: #edf2ee;
   overflow: hidden;
 }
+.canvas.vacant {
+  height: 136px;
+  background: var(--bg);
+}
+.vacant .placeholder {
+  max-width: calc(100% - 20px);
+  background: none;
+  box-shadow: none;
+}
 .placeholder {
   position: absolute;
   left: 50%;
@@ -374,7 +432,7 @@ time {
   font-size: 14px;
 }
 .placeholder.loading {
-  color: var(--soc-muted);
+  color: var(--soc-muted, #60756e);
   box-shadow: none;
   background: none;
 }

@@ -189,6 +189,7 @@ export function createAtlas() {
     if (busy.value) return
     busy.value = true
     error.value = ''
+    const submittedTarget = target.value
     const payload = JSON.stringify(body),
       fingerprint = JSON.stringify([path, payload, method, version])
     const key = retry?.data === fingerprint ? retry.key : requestKey()
@@ -197,8 +198,16 @@ export function createAtlas() {
       if (version != null) headers['If-Match'] = String(version)
       const response = await api<{ id: string }>(path, { method, headers, body: payload })
       retry = undefined
-      close()
+      // The next dialog takes a snapshot of the current trip, including its photos.
       await refresh()
+      // A background action (e.g. a wish) must not dismiss a newer dialog.
+      if (dialog.value && target.value !== submittedTarget) return
+      const refreshError = error.value
+      close()
+      if (refreshError) {
+        error.value = '已保存，刷新失败，请重新加载地图册。' + refreshError
+        return
+      }
       after?.(response.id)
     } catch (e) {
       if (e instanceof ApiError && !e.status) retry = { data: fingerprint, key }
