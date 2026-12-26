@@ -5685,7 +5685,7 @@
           "足迹与亲友"
         ],
         "summary": "Routes",
-        "description": "Return the signed-in user's actual stops, inclusive of both local calendar dates.",
+        "description": "Map my stops or the precise stops a friend shared with me. Latest selects the last mapped local day.",
         "operationId": "routes_api_v1_records_routes_get",
         "parameters": [
           {
@@ -5706,6 +5706,32 @@
               "type": "string",
               "format": "date",
               "title": "Until"
+            }
+          },
+          {
+            "name": "author_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Author Id"
+            }
+          },
+          {
+            "name": "latest",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Latest"
             }
           }
         ],

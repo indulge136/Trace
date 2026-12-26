@@ -1622,7 +1622,7 @@ export interface paths {
         };
         /**
          * Routes
-         * @description Return the signed-in user's actual stops, inclusive of both local calendar dates.
+         * @description Map my stops or the precise stops a friend shared with me. Latest selects the last mapped local day.
          */
         get: operations["routes_api_v1_records_routes_get"];
         put?: never;
@@ -6789,6 +6789,8 @@ export interface operations {
             query: {
                 since: string;
                 until: string;
+                author_id?: string | null;
+                latest?: boolean;
             };
             header?: never;
             path?: never;

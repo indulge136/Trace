@@ -12,7 +12,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
-from app.core import Favorite, Friendship, MediaAsset, Place, Record, User, now, uid, utc
+from app.core import Favorite, Friendship, MediaAsset, Place, Record, User, blocked_ids, now, uid, utc
 from app.media import bind_media, path_for, save_image
 from app.modules.mates import MatePost, MateReply, resolve_topics
 from app.modules.places import Answer, Question
@@ -20,14 +20,15 @@ from app.modules.record_engagement import RecordComment, RecordLike
 from app.modules.records import Recipient
 from app.modules.social.accounts import password_hash
 from app.modules.social.models import Conversation, Group, GroupMember, Message
-from app.modules.social.relationships import pair_key
-from app.sample_community import CHATS, GROUPS, INQUIRIES, INVITATIONS, JOURNALS, PROFILES, TRAILS
+from app.modules.social.relationships import friend_list, pair_key
+from app.sample_community import CHATS, GROUPS, INQUIRIES, INVITATIONS, JOURNALS, PROFILES, SHARED_TRAILS, TRAILS
 from app.sample_sites import SITES
 
 MEDIA = Path(__file__).parent / "sample_media"
 DEMO_ID = str(uuid5(NAMESPACE_URL, "https://github.com/indulge136/Trace#sample-account"))
 DEMO_HANDLE = "trace_demo"
 TRAIL_ID = str(uuid5(NAMESPACE_URL, "https://github.com/indulge136/Trace#sample-trails"))
+SHARED_TRAIL_ID = str(uuid5(NAMESPACE_URL, "https://github.com/indulge136/Trace#shared-trails"))
 
 
 def demo_available(db: Session) -> bool:
@@ -505,6 +506,22 @@ def journal_schedule(instant):
             yield handle, index, entry, occurred.astimezone(UTC)
 
 
+def _journal_entry(db, author, place, entry, occurred, recipients, record_id=None):
+    record = Record(
+        id=record_id or uid(), author_id=author.id, body=entry.text, location_id=place.id,
+        display_location_id=place.id, visibility="selected" if recipients else "private",
+        occurred_at=occurred, created_at=occurred,
+    )
+    if entry.image:
+        record.media_ids = [_photo(db, entry.image, author.id, "record", record.id)]
+    db.add(record)
+    db.flush()
+    for user in recipients:
+        reaction = None if user.id == DEMO_ID else "seen"
+        db.add(Recipient(record_id=record.id, user_id=user.id, reaction=reaction, created_at=occurred))
+    return record
+
+
 def _friends(db, people, places, instant):
     demo = people[DEMO_HANDLE]
     for name, handles in GROUPS.items():
@@ -522,18 +539,7 @@ def _friends(db, people, places, instant):
         author = people[handle]
         place = places[entry.place]
         recipients = [demo] if author != demo else [people[key] for key in GROUPS.get(entry.audience, ())]
-        record = Record(
-            id=uid(), author_id=author.id, body=entry.text, location_id=place.id,
-            display_location_id=place.id, visibility="selected" if recipients else "private",
-            occurred_at=occurred, created_at=occurred,
-        )
-        if entry.image:
-            record.media_ids = [_photo(db, entry.image, author.id, "record", record.id)]
-        db.add(record)
-        db.flush()
-        for user in recipients:
-            reaction = "seen" if user != demo else None
-            db.add(Recipient(record_id=record.id, user_id=user.id, reaction=reaction, created_at=occurred))
+        record = _journal_entry(db, author, place, entry, occurred, recipients)
         if entry.comment:
             when = occurred + (instant - occurred) / 3
             db.add(RecordLike(record_id=record.id, user_id=recipients[0].id, created_at=when))
@@ -586,17 +592,21 @@ def trail_schedule(instant):
                 yield occurred.astimezone(UTC), entry.place, entry.text, entry.image
 
 
-def _seed_trails(db: Session, instant: datetime) -> None:
-    # Deletion is soft. The first inserted row remains the import marker after edits or removal.
-    if not demo_available(db) or db.get(Record, TRAIL_ID):
-        return
-    places = {
+def _trail_places(db: Session) -> dict[str, Place]:
+    return {
         place.name: place for place in db.scalars(
             select(Place).filter_by(kind="place", status="active", scope="public").where(
                 Place.description.endswith("（示例地点）"), Place.lat.is_not(None), Place.lon.is_not(None),
             )
         )
     }
+
+
+def _seed_trails(db: Session, instant: datetime) -> None:
+    # Deletion is soft. The first inserted row remains the import marker after edits or removal.
+    if not demo_available(db) or db.get(Record, TRAIL_ID):
+        return
+    places = _trail_places(db)
     midnight = instant.astimezone(ZoneInfo("Asia/Shanghai")).replace(
         hour=0, minute=0, second=0, microsecond=0,
     ).astimezone(UTC)
@@ -624,6 +634,68 @@ def _seed_trails(db: Session, instant: datetime) -> None:
             record.media_ids = [_photo(db, image, DEMO_ID, "record", record.id)]
         db.add(record)
         first = False
+    db.flush()
+
+
+def shared_schedule(instant, handle):
+    local = instant.astimezone(ZoneInfo("Asia/Shanghai"))
+    midnight = local.replace(hour=0, minute=0, second=0, microsecond=0)
+    # For early installs fit today's walks into the elapsed part of the day, preserving their order.
+    latest = max(routes[0][-1].at for routes in SHARED_TRAILS.values())
+    end = datetime.combine(local.date(), time.fromisoformat(latest), local.tzinfo)
+    scale = min(1, (local - midnight) / (end - midnight))
+    for days, entries in SHARED_TRAILS[handle].items():
+        day = local.date() - timedelta(days=days)
+        for entry in entries:
+            occurred = datetime.combine(day, time.fromisoformat(entry.at), local.tzinfo)
+            if days == 0:
+                occurred = midnight + (occurred - midnight) * scale
+            yield entry, occurred.astimezone(UTC)
+
+
+def _seed_shared_trails(db: Session, instant: datetime) -> None:
+    if not demo_available(db) or db.get(Record, SHARED_TRAIL_ID):
+        return
+    demo = db.get(User, DEMO_ID)
+    names = {profile.handle: profile.name for profile in PROFILES}
+    if demo.display_name == "江小满":
+        demo.display_name = names[DEMO_HANDLE]
+        demo.version += 1
+
+    places = _trail_places(db)
+    hidden = blocked_ids(db, demo)
+    midnight = instant.astimezone(ZoneInfo("Asia/Shanghai")).replace(
+        hour=0, minute=0, second=0, microsecond=0,
+    ).astimezone(UTC)
+    marker = SHARED_TRAIL_ID
+    for author in friend_list(db, DEMO_ID):
+        handle = re.sub(r"_[0-9]+$", "", author.handle)
+        if handle not in SHARED_TRAILS or author.id in hidden or author.role != "user":
+            continue
+        # Older demos generated random user IDs and assigned a suffix on handle collisions.
+        # Require the original, still-shared journal as evidence of the sample account and grant.
+        expected = {entry.text for entry in JOURNALS[handle]}
+        shared = db.execute(
+            select(Record.body, Record.occurred_at).join(Recipient, Recipient.record_id == Record.id)
+            .where(
+                Record.author_id == author.id, Record.status == "active", Record.visibility == "selected",
+                Recipient.user_id == DEMO_ID, Record.body.in_(expected),
+            )
+        ).all()
+        if {body for body, _ in shared} != expected:
+            continue
+        if handle == "linwan" and author.display_name == "林晚":
+            author.display_name = names[handle]
+            author.version += 1
+        has_today = any(utc(when) >= midnight for _, when in shared)
+        for entry, occurred in shared_schedule(instant, handle):
+            if entry.place not in places:
+                continue
+            # An evening installation already has the two-day journal ending today.
+            if has_today and occurred >= midnight:
+                occurred -= timedelta(days=2)
+            _journal_entry(db, author, places[entry.place], entry, occurred, [demo], marker)
+            marker = None
     db.flush()
 
 
@@ -670,7 +742,9 @@ def populate(db: Session) -> None:
     if db.get_bind().dialect.name == "postgresql":
         db.execute(text("SELECT pg_advisory_xact_lock(78632011)"))
     if db.get(User, DEMO_ID):
-        _seed_trails(db, now())
+        instant = now()
+        _seed_trails(db, instant)
+        _seed_shared_trails(db, instant)
         return
     if not db.scalar(select(User.id).limit(1)) and not db.scalar(select(Place.id).limit(1)):
         _seed_original(db)
@@ -704,3 +778,4 @@ def populate(db: Session) -> None:
     _discussions(db, people, places, topics, instant, rng)
     db.flush()
     _seed_trails(db, instant)
+    _seed_shared_trails(db, instant)

@@ -6,7 +6,10 @@ import { api } from '@/api/client'
 import { useApp } from '@/store'
 import type { FeedRecord, Engagement } from '@/types'
 const props = defineProps<{ record: FeedRecord; detail?: boolean }>()
-const emit = defineEmits<{ comment: [] }>()
+const emit = defineEmits<{
+  comment: []
+  change: [state: Omit<Engagement, 'comment_count'>]
+}>()
 const app = useApp()
 const router = useRouter()
 const pending = ref(false)
@@ -45,6 +48,12 @@ async function toggle(kind: 'like' | 'favorite') {
       favorited.value = data.favorited ?? favorited.value
       favorites.value = data.favorite_count ?? favorites.value
     }
+    emit('change', {
+      liked: liked.value,
+      like_count: likes.value,
+      favorited: favorited.value,
+      favorite_count: favorites.value,
+    })
     if (kind === 'favorite') app.toast(favorited.value ? '已加入我的收藏' : '已取消收藏')
   } catch (e) {
     enabled.value = previous.enabled

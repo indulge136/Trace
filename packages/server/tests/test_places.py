@@ -337,7 +337,7 @@ def test_sample_trails_use_only_elapsed_time():
     from datetime import datetime
     from zoneinfo import ZoneInfo
 
-    from app.samples import trail_schedule
+    from app.samples import SHARED_TRAILS, shared_schedule, trail_schedule
 
     zone = ZoneInfo("Asia/Shanghai")
     for hour in (0, 7, 12, 14, 23):
@@ -346,10 +346,17 @@ def test_sample_trails_use_only_elapsed_time():
         assert all(when <= instant for when, *_ in entries)
         today = [when for when, *_ in entries if when.astimezone(zone).date() == instant.date()]
         assert len(today) >= 3 and today == sorted(set(today))
+        for handle in SHARED_TRAILS:
+            shared = list(shared_schedule(instant, handle))
+            assert all(when <= instant for _, when in shared)
+            today = [when for _, when in shared if when.astimezone(zone).date() == instant.date()]
+            assert len(today) >= 3 and today == sorted(set(today))
 
 
 def test_sample_data_is_optional_and_reusable(client, make_user, monkeypatch):
-    from app.samples import DEMO_ID, TRAIL_ID, populate
+    from collections import defaultdict
+
+    from app.samples import DEMO_ID, JOURNALS, TRAIL_ID, populate
 
     monkeypatch.setenv("TRACE_SAMPLE", "1")
 
@@ -386,10 +393,15 @@ def test_sample_data_is_optional_and_reusable(client, make_user, monkeypatch):
     assert client.post(API + "/auth/demo").status_code == 404
     monkeypatch.setenv("TRACE_SAMPLE", "1")
     assert client.get(API + "/config").json()["demo_enabled"]
-    assert create(client, "/auth/demo")["id"] == DEMO_ID
+    demo = create(client, "/auth/demo")
+    assert demo["id"] == DEMO_ID and demo["display_name"] == "微小派"
     groups = client.get(API + "/groups").json()["items"]
     assert {g["name"] for g in groups} == {"恋人", "朋友", "亲人"}
-    friends = {u["id"] for u in client.get(API + "/friends").json()["items"]}
+    people = client.get(API + "/friends").json()["items"]
+    friends = {u["id"] for u in people}
+    partner = next(u for u in people if u["handle"] == "linwan")
+    assert partner["display_name"] == "肥小丸"
+    assert next(g for g in groups if g["name"] == "恋人")["member_ids"] == [partner["id"]]
     assert len(friends) == 6
     assert friends == {u for g in groups for u in g["member_ids"]}
     mine = client.get(API + "/records?scope=mine&limit=100").json()["items"]
@@ -398,11 +410,20 @@ def test_sample_data_is_optional_and_reusable(client, make_user, monkeypatch):
     assert any(r["id"] == TRAIL_ID and r["visibility"] == "private" for r in mine)
     assert member.get(API + "/records/" + TRAIL_ID).status_code == 404
     inbox = client.get(API + "/records?scope=inbox&limit=100").json()["items"]
-    assert len(inbox) == 24 and {r["author"]["id"] for r in inbox} == friends
+    assert len(inbox) == 66
+    originals = {entry.text for key, entries in JOURNALS.items() if key != demo["handle"] for entry in entries}
+    assert sum(r["body"] in originals for r in inbox) == 24
+    assert {r["author"]["id"] for r in inbox} == friends
     for friend in friends:
         params = {"scope": "inbox", "date": inbox[0]["occurred_at"][:10], "author_id": friend}
         route = client.get(API + "/records/day", params=params).json()
-        assert [len(points) for points in route["segments"]] == [3]
+        assert len(route["segments"]) == 1 and len(route["segments"][0]) >= 3
+        assert all(item["media_ids"] for item in route["items"])
+        visits = defaultdict(set)
+        for row in inbox:
+            if row["author"]["id"] == friend:
+                visits[row["place"]["id"]].add(row["occurred_at"][:10])
+        assert sum(len(days) > 1 for days in visits.values()) >= 3
     shared = API + "/media/" + inbox[0]["media_ids"][0]
     assert client.get(shared).is_success
     assert member.get(shared).status_code == 404
@@ -457,6 +478,65 @@ def test_existing_demo_adds_only_private_trails_once(monkeypatch):
         assert db.query(core.Record).count() == len(rows)
         assert db.get(core.Record, samples.TRAIL_ID).status == "deleted"
         assert db.get(core.Record, edited_id).body == "这是我修改过的内容"
+
+
+def test_profile_upgrade_preserves_visitors_revocations_and_edits(make_user, monkeypatch):
+    from datetime import UTC, datetime
+
+    from app import samples
+    from app.modules.records import revoke_pair
+    from app.modules.social.relationships import cleanup_friends
+
+    monkeypatch.setenv("TRACE_SAMPLE", "1")
+    instant = datetime(2026, 1, 4, 7, tzinfo=UTC)
+    monkeypatch.setattr(samples, "now", lambda: instant)
+    with core.SessionLocal.begin() as db:
+        samples._seed_original(db)
+    visitor = make_user("linwan")
+    with core.SessionLocal.begin() as db, monkeypatch.context() as legacy:
+        legacy.setattr(samples, "_seed_shared_trails", lambda *_: None)
+        samples.populate(db)
+        users = {user.handle: user for user in db.query(core.User)}
+        users["trace_demo"].display_name = "江小满"
+        users["linwan"].display_name = "林晚"
+        users["linwan_2"].display_name = "林晚"
+        author = users["linwan_2"].id
+        former = users["chunxiao"].id
+        revoked = users["yuwan"].id
+        cleanup_friends(db, samples.DEMO_ID, former)
+        revoke_pair(db, samples.DEMO_ID, revoked)
+        original = {row.id for row in db.query(core.Record)}
+
+    monkeypatch.setenv("TRACE_SAMPLE", "0")
+    with core.SessionLocal.begin() as db:
+        samples.populate(db)
+        assert db.get(core.User, samples.DEMO_ID).display_name == "江小满"
+        assert db.get(core.Record, samples.SHARED_TRAIL_ID) is None
+    monkeypatch.setenv("TRACE_SAMPLE", "1")
+    instant += timedelta(days=2)
+    with core.SessionLocal.begin() as db:
+        samples.populate(db)
+        assert db.get(core.User, samples.DEMO_ID).display_name == "微小派"
+        assert db.get(core.User, author).display_name == "肥小丸"
+        added = {row.id: row for row in db.query(core.Record) if row.id not in original}
+        assert samples.SHARED_TRAIL_ID in added
+        assert all(
+            row.visibility == "selected" and row.author_id not in {former, revoked} for row in added.values()
+        )
+        assert sum(row.author_id == author for row in added.values()) == 12
+        grants = db.query(samples.Recipient).filter(samples.Recipient.record_id.in_(added)).all()
+        assert len(grants) == len(added) and all(row.user_id == samples.DEMO_ID for row in grants)
+        added[samples.SHARED_TRAIL_ID].status = "deleted"
+        db.get(core.User, samples.DEMO_ID).display_name = "自己的昵称"
+        db.get(core.User, author).display_name = "林晚"
+    instant += timedelta(days=1)
+    with core.SessionLocal.begin() as db:
+        samples.populate(db)
+        assert db.get(core.User, samples.DEMO_ID).display_name == "自己的昵称"
+        assert db.get(core.User, author).display_name == "林晚"
+        assert db.get(core.Record, samples.SHARED_TRAIL_ID).status == "deleted"
+        assert {row.id for row in db.query(core.Record)} == original | added.keys()
+    assert visitor.get(API + "/me").json()["display_name"] == "林晚"
 
 
 def test_sample_import_skips_existing_installation(client, make_user, monkeypatch):

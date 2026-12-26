@@ -596,7 +596,10 @@ input[type='radio'] {
     right: -11px;
   }
   .app-main {
-    padding: 56px 0 calc(68px + env(safe-area-inset-bottom));
+    padding-bottom: calc(68px + env(safe-area-inset-bottom));
+  }
+  .mobile-head + .app-main {
+    padding-top: 56px;
   }
   .page {
     padding: 21px 16px 40px;

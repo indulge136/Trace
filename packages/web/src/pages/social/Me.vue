@@ -56,7 +56,7 @@ const sections = computed(() => [
             <h2>{{ app.me.display_name }}</h2>
             <p class="soc-muted">@{{ app.me.handle }}</p>
           </div>
-          <ChevronRight :size="19" />
+          <span class="profile-link">个人主页<ChevronRight :size="17" /></span>
         </RouterLink>
         <div v-else class="soc-row">
           <div class="soc-grow">
@@ -90,6 +90,13 @@ const sections = computed(() => [
 .identity {
   background: linear-gradient(115deg, #e3f3e9, #fbfffd);
   padding: 17px 20px;
+}
+.profile-link {
+  display: flex;
+  align-items: center;
+  font-size: 13px;
+  color: var(--brand);
+  flex: none;
 }
 .identity h2 {
   font-size: 21px;

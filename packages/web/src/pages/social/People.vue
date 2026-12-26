@@ -129,16 +129,14 @@ async function copyLink() {
           </button>
         </div>
         <div v-else class="soc-list">
-          <div v-for="u in shown" :key="u.id" class="soc-row">
-            <RouterLink :to="'/users/' + u.id" class="soc-row soc-grow"
-              ><Avatar :user="u" />
-              <div class="soc-grow">
-                <h3>{{ u.display_name }}</h3>
-                <p class="soc-muted">@{{ u.handle }}</p>
-              </div></RouterLink
-            >
-            <RouterLink :to="'/day/' + u.id" class="soc-btn ghost">看足迹</RouterLink>
-          </div>
+          <RouterLink v-for="u in shown" :key="u.id" :to="'/users/' + u.id" class="soc-row">
+            <Avatar :user="u" />
+            <div class="soc-grow">
+              <h3>{{ u.display_name }}</h3>
+              <p class="soc-muted">@{{ u.handle }}</p>
+            </div>
+            <span class="soc-btn ghost">看足迹</span>
+          </RouterLink>
         </div>
       </section>
     </div>

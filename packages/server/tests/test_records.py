@@ -310,6 +310,105 @@ def test_routes_connect_unparented_stops_without_bridging_cities(make_user):
     assert owner.get(API + "/records/day", params={"date": day}).json()["segments"] == result["segments"]
 
 
+def test_friend_routes_only_include_current_shares_and_latest_mapped_local_day(client, make_user):
+    owner, friend, other, stranger = [make_user(h) for h in ("walker", "viewer", "another", "newcomer")]
+    author_id = owner.get(API + "/me").json()["id"]
+    friend_id = connect(owner, friend)
+    other_id = connect(owner, other)
+    url = API + "/records/routes"
+    span = {"author_id": author_id, "since": "2024-04-01", "until": "2024-04-30"}
+    area = create(owner, "/places", name="城区", kind="area", lat=30, lon=110)
+    park, shop = [
+        create(owner, "/places", name=name, kind="place", parent_id=area["id"], lat=lat, lon=110)
+        for name, lat in [("公园", 30.01), ("书店", 30.02)]
+    ]
+
+    def share(place, instant, **extra):
+        payload = dict(
+            body=place["name"],
+            location_id=place["id"],
+            display_location_id=place["id"],
+            visibility="selected",
+            recipient_ids=[friend_id],
+            occurred_at=instant,
+        )
+        return create(owner, "/records", **(payload | extra))["id"]
+
+    # Local calendar order can differ from UTC order. Later unplottable shares do not hide the last route.
+    first = share(park, "2024-04-01T11:00:00Z", timezone="Pacific/Kiritimati")
+    second = share(shop, "2024-04-01T12:00:00Z", timezone="Pacific/Kiritimati")
+    earlier = share(shop, "2024-04-01T14:00:00Z", timezone="America/Los_Angeles")
+    share(park, "2024-04-03T12:00:00Z", display_location_id=area["id"])
+    share(shop, "2024-04-04T12:00:00Z", display_location_id=None)
+    share(park, "2024-04-05T12:00:00Z", recipient_ids=[other_id])
+    share(park, "2024-04-06T12:00:00Z", visibility="public", recipient_ids=[])
+    share(shop, "2024-04-07T12:00:00Z", visibility="private", recipient_ids=[])
+    removed = share(park, "2024-04-08T12:00:00Z")
+    assert owner.delete(API + "/records/" + removed).is_success
+
+    assert client.get(url, params=span).status_code == 401
+    assert stranger.get(url, params=span).status_code == 404
+    assert friend.get(url, params=span | {"author_id": "missing"}).status_code == 404
+    assert owner.get(url, params=span).json()["total"] == 8
+    visible = friend.get(url, params=span).json()
+    assert visible["total"] == 3 and visible["segments"] == [[first, second], [earlier]]
+    assert [p["place_id"] for p in visible["points"]] == [park["id"], shop["id"], shop["id"]]
+    latest = friend.get(url, params=span | {"latest": True}).json()
+    assert latest["total"] == 2 and latest["segments"] == [[first, second]]
+    assert latest["points"][0]["occurred_at"] == "2024-04-02T01:00:00+14:00"
+    april_one = friend.get(url, params=span | {"latest": True, "until": "2024-04-01"}).json()
+    assert april_one["segments"] == [[earlier]]
+    assert friend.get(url, params=span | {"since": "2024-04-03"}).json()["total"] == 0
+    assert owner.put(API + f"/records/{second}/audience", json={"recipient_ids": [other_id]}).is_success
+    assert friend.get(url, params=span | {"latest": True}).json()["segments"] == [[first]]
+    assert friend.delete(API + "/friends/" + author_id).is_success
+    assert friend.get(url, params=span).status_code == 404
+    assert owner.put(API + "/blocks/" + other_id).is_success
+    assert other.get(url, params=span).status_code == 404
+
+
+def test_profile_stats_count_only_public_records_displayed_places_and_visible_likes(client, make_user):
+    owner, friend, other = [make_user(h) for h in ("poster", "follower", "visitor")]
+    url = API + "/users/" + owner.get(API + "/me").json()["id"]
+    friend_id = connect(owner, friend)
+    other_id = other.get(API + "/me").json()["id"]
+    area = create(owner, "/places", name="城区", kind="area")
+    park = create(owner, "/places", name="公园", kind="place", lat=30, lon=110)
+    cafe = create(owner, "/places", name="咖啡店", kind="place", parent_id=area["id"], lat=30.1, lon=110)
+    post = dict(body="逛逛", visibility="public", location_id=park["id"], display_location_id=park["id"])
+    first = create(owner, "/records", **post)
+    create(owner, "/records", **post)
+    create(owner, "/records", **(post | {"location_id": cafe["id"], "display_location_id": area["id"]}))
+    create(owner, "/records", body="私人", location_id=cafe["id"])
+    shared = create(owner, "/records", **(post | {"visibility": "selected", "recipient_ids": [friend_id]}))
+    deleted = create(owner, "/records", **post)
+    for viewer, record in [(friend, first), (other, first), (friend, shared), (friend, deleted)]:
+        assert viewer.put(API + "/records/" + record["id"] + "/like").is_success
+    assert owner.delete(API + "/records/" + deleted["id"]).is_success
+    expected = {"record_count": 3, "place_count": 1, "like_count": 2}
+    assert client.get(url).json()["stats"] == owner.get(url).json()["stats"] == expected
+    assert friend.put(API + "/blocks/" + other_id).is_success
+    assert friend.get(url).json()["stats"] == expected | {"like_count": 1}
+    assert client.get(url).json()["stats"] == expected
+
+
+def test_profile_groups_belong_only_to_current_friend(client, make_user):
+    author, viewer, other, stranger = [make_user(h) for h in ("member", "reader", "third", "guest")]
+    author_id = connect(viewer, author)
+    connect(other, author)
+    url = API + "/users/" + author_id
+    create(viewer, "/groups", name="恋人", member_ids=[author_id])
+    create(viewer, "/groups", name="同学", member_ids=[author_id])
+    create(viewer, "/groups", name="同事", member_ids=[])
+    create(other, "/groups", name="朋友", member_ids=[author_id])
+    assert set(viewer.get(url).json()["viewer_groups"]) == {"恋人", "同学"}
+    assert other.get(url).json()["viewer_groups"] == ["朋友"]
+    for visitor in (client, stranger, author):
+        assert visitor.get(url).json()["viewer_groups"] == []
+    assert viewer.delete(API + "/friends/" + author_id).is_success
+    assert viewer.get(url).json()["viewer_groups"] == []
+
+
 def test_confirmed_stops_and_stable_cursors(client, make_user):
     owner = make_user("passenger")
     payload = dict(

@@ -1,0 +1,219 @@
+<script setup lang="ts">
+import { Images, MapPin } from 'lucide-vue-next'
+import type { Engagement, FeedRecord } from '@/types'
+import { mediaUrl } from '@/api/client'
+import PostKind from '@/components/PostKind.vue'
+import RecordActions from '@/components/RecordActions.vue'
+
+defineProps<{ records: FeedRecord[] }>()
+const emit = defineEmits<{ likes: [delta: number] }>()
+function update(record: FeedRecord, state: Omit<Engagement, 'comment_count'>) {
+  emit('likes', state.like_count - record.like_count)
+  Object.assign(record, state)
+}
+</script>
+
+<template>
+  <div class="gallery">
+    <article v-for="record in records" :key="record.id" class="work" :class="record.kind">
+      <RouterLink class="entry" :to="'/records/' + record.id">
+        <div class="visual">
+          <img
+            v-if="record.media_ids.length"
+            :src="mediaUrl(record.media_ids[0], true)"
+            loading="lazy"
+            :alt="record.body ? '' : '查看足迹照片'"
+          />
+          <p v-else>{{ record.body }}</p>
+          <PostKind :kind="record.kind" />
+          <span v-if="record.media_ids.length > 1" class="photos"
+            ><Images :size="14" />{{ record.media_ids.length }}</span
+          >
+        </div>
+        <p v-if="record.media_ids.length && record.body" class="caption">{{ record.body }}</p>
+      </RouterLink>
+      <div class="meta">
+        <RouterLink v-if="record.place" class="at" :to="'/places/' + record.place.id"
+          ><MapPin :size="13" /><span>{{ record.place.name }}</span></RouterLink
+        >
+        <time :datetime="record.occurred_at" :title="record.occurred_at.slice(0, 10)">{{
+          record.occurred_at.slice(5, 10)
+        }}</time>
+      </div>
+      <RecordActions :record="record" @change="update(record, $event)" />
+    </article>
+  </div>
+</template>
+
+<style scoped>
+.gallery {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 190px), 1fr));
+  gap: 16px;
+}
+.work {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: #fff;
+  transition:
+    transform 0.2s,
+    box-shadow 0.2s;
+}
+.entry::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 14px;
+}
+.entry:focus-visible::after {
+  outline: 3px solid var(--brand);
+}
+.visual {
+  position: relative;
+  border-radius: 13px 13px 0 0;
+  overflow: hidden;
+  display: grid;
+  align-items: center;
+  aspect-ratio: 4/3;
+  background: linear-gradient(145deg, #eff8ed, #ddf0ec);
+}
+.entry:has(.visual p) {
+  display: grid;
+  flex: 1;
+}
+.entry .visual:has(p) {
+  aspect-ratio: auto;
+  min-height: 154px;
+}
+.review .visual {
+  background: linear-gradient(145deg, #fff5e6, #f9e6db);
+}
+.visual img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.3s;
+}
+.visual .post-kind,
+.photos {
+  position: absolute;
+  top: 8px;
+}
+.visual .post-kind {
+  left: 8px;
+}
+.photos {
+  right: 8px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: white;
+  background: #1327279e;
+  padding: 2px 6px;
+  border-radius: 7px;
+  font-size: 12px;
+}
+.entry p {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+  font-weight: 600;
+  font-size: 15px;
+}
+.entry .visual p {
+  -webkit-line-clamp: 4;
+  margin: 38px 14px 12px;
+  font-size: 16px;
+  white-space: pre-line;
+}
+.entry .caption {
+  margin: 9px 11px 0;
+}
+.meta,
+.at {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 3px;
+}
+.meta {
+  padding: 2px 10px 0;
+  margin-top: auto;
+  font-size: 12px;
+  color: var(--soc-muted);
+  min-height: 34px;
+  justify-content: space-between;
+}
+.at {
+  min-height: 32px;
+  position: relative;
+}
+.at span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.at:hover {
+  color: var(--brand);
+}
+time {
+  font-variant-numeric: tabular-nums;
+  flex: none;
+}
+.work :deep(.engagement) {
+  position: relative;
+  margin-inline: 6px;
+  justify-content: space-around;
+  border-top: 1px solid #edf2ef;
+}
+.work :deep(.engagement button) {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  min-height: 42px;
+}
+@media (hover: hover) {
+  .work:has(.entry:hover) {
+    transform: translateY(-2px);
+    box-shadow: 0 7px 20px #09251e0d;
+  }
+  .entry:hover img {
+    transform: scale(1.035);
+  }
+}
+@media (max-width: 600px) {
+  .gallery {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .visual {
+    aspect-ratio: 1 / 1.04;
+  }
+  .entry p {
+    font-size: 14px;
+  }
+  .entry .caption {
+    margin: 7px 9px 0;
+  }
+  .entry .visual p {
+    margin-inline: 11px;
+    font-size: 15px;
+  }
+  .meta {
+    padding-inline: 8px;
+  }
+  .work :deep(.engagement) {
+    margin-inline: 2px;
+  }
+}
+</style>

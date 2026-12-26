@@ -37,7 +37,7 @@ async function submit() {
     aria-label="举报"
     @click.prevent.stop="showing = app.requireLogin()"
   >
-    <Flag :size="17" />
+    <Flag :size="17" /><slot />
   </button>
   <Modal v-model="showing" title="举报内容">
     <form class="stack" @submit.prevent.stop="submit" @click.stop>

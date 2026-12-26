@@ -11,7 +11,7 @@ from argon2.exceptions import InvalidHashError, VerificationError
 from fastapi import APIRouter, Request, Response
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
-from sqlalchemy import delete, or_, select
+from sqlalchemy import delete, func, or_, select
 
 from app.core import (
     COOKIE,
@@ -21,12 +21,12 @@ from app.core import (
     Favorite,
     MediaAsset,
     Notification,
+    Place,
     Record,
     SessionToken,
     Subscription,
     User,
     Viewer,
-    blocked,
     blocked_ids,
     check_version,
     fail,
@@ -46,6 +46,7 @@ from .models import (
     ExportJob,
     FriendRequest,
     Group,
+    GroupMember,
     Invite,
 )
 from .relationships import end_connections, friend_list, relation
@@ -234,14 +235,48 @@ def user_search(
 
 @router.get("/users/{user_id}")
 def profile(user_id: str, db: DB, viewer: Viewer):
-    if viewer and blocked(db, viewer.id, user_id):
+    hidden = blocked_ids(db, viewer)
+    if user_id in hidden:
         fail(404, "暂时无法查看用户资料")
     user = get_user(db, user_id)
     from app.modules.mates import search_mates
+    from app.modules.record_engagement import RecordLike, activity_filters
+
+    relationship = relation(db, viewer, user_id)
+    viewer_groups = []
+    if viewer and relationship.get("is_friend"):
+        viewer_groups = db.scalars(
+            select(Group.name)
+            .join(GroupMember, GroupMember.group_id == Group.id)
+            .where(Group.owner_id == viewer.id, GroupMember.user_id == user_id)
+            .order_by(Group.name)
+        ).all()
+
+    public_records = (Record.author_id == user_id, Record.visibility == "public")
+    record_count, place_count = db.execute(
+        select(func.count(Record.id), func.count(Place.id.distinct()))
+        .outerjoin(
+            Place,
+            (Place.id == Record.display_location_id)
+            & (Place.kind == "place")
+            & (Place.scope == "public")
+            & (Place.status == "active"),
+        )
+        .where(*public_records, Record.status == "active")
+    ).one()
+    like_count = db.scalar(
+        select(func.count(RecordLike.id))
+        .select_from(Record)
+        .join(RecordLike, RecordLike.record_id == Record.id)
+        .join(User, RecordLike.user_id == User.id)
+        .where(*public_records, *activity_filters(viewer, hidden))
+    )
 
     return {
         **public_user(user),
-        **relation(db, viewer, user_id),
+        **relationship,
+        "viewer_groups": viewer_groups,
+        "stats": {"record_count": record_count, "place_count": place_count, "like_count": like_count},
         "interests": user.interests if user.settings.get("show_interests", True) else [],
         "mates": search_mates(db, viewer, author_id=user_id),
     }

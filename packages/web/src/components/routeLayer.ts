@@ -39,6 +39,7 @@ export function drawRoutes(map: L.Map, layer: L.LayerGroup, trail: Trail) {
   svg.style.pointerEvents = 'none'
   const arrows = document.createElementNS(svgNS, 'g')
   const all = trail.mode === 'all'
+  let previousTip: L.Point | undefined
   for (const leg of trail.legs) {
     const start = positions.get(leg.from.place_id)!.subtract(origin)
     const end = positions.get(leg.to.place_id)!.subtract(origin)
@@ -47,7 +48,17 @@ export function drawRoutes(map: L.Map, layer: L.LayerGroup, trail: Trail) {
     if (!length) continue
     const normal = L.point(-delta.y, delta.x).divideBy(length)
     const middle = start.add(end).divideBy(2)
-    const offset = normal.multiplyBy(bend(leg, length))
+    let offset = normal.multiplyBy(bend(leg, length))
+    // On a sharp turn two consecutive arrows can land on top of each other.
+    // Keep the separate lanes for repeated journeys intact.
+    if (
+      trail.mode === 'today' &&
+      leg.lanes === 1 &&
+      previousTip &&
+      previousTip.distanceTo(middle.add(offset)) < 22
+    ) {
+      offset = offset.multiplyBy(-1)
+    }
     const control = middle.add(offset.multiplyBy(2))
     const curve = `M${start.x},${start.y} Q${control.x},${control.y} ${end.x},${end.y}`
     // A light casing keeps the direction legible over roads. Multi-day traces stay fine.
@@ -67,6 +78,7 @@ export function drawRoutes(map: L.Map, layer: L.LayerGroup, trail: Trail) {
     )
     // The tangent of a quadratic Bézier at t=1/2 is parallel to its endpoint chord.
     const tip = middle.add(offset)
+    previousTip = tip
     const degrees = (Math.atan2(delta.y, delta.x) * 180) / Math.PI
     const scale = Math.min(all ? 0.73 : 1, length / 45)
     const arrow = path({
