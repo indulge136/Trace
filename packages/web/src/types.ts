@@ -13,6 +13,7 @@ export interface User {
   has_visits?: boolean
 }
 export interface Place {
+  amap_linked?: boolean
   id: string
   name: string
   kind: string

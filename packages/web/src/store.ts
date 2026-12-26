@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
+import type { POI } from './api/maps'
 import type { User } from './types'
 import { api, ApiError, invalidateAccount } from './api/client'
 
@@ -17,6 +18,9 @@ export const useApp = defineStore('app', () => {
     nearby_demo: null as { label: string; name: string; lat: number; lon: number } | null,
     tile_url: '',
     visits_enabled: false,
+    amap_key: '',
+    amap_services: false,
+    visit_example: null as [POI, POI] | null,
   })
   const promptText = ref('')
   let timer = 0

@@ -4,6 +4,8 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 
+from app.modules.places.schemas import Point
+
 
 class Input(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
@@ -148,13 +150,24 @@ class Search(Input):
 
 
 class RouteSearch(Input):
-    start_id: str = Field(min_length=1, max_length=100)
-    end_id: str = Field(min_length=1, max_length=100)
+    start_id: str | None = Field(None, min_length=1, max_length=100)
+    end_id: str | None = Field(None, min_length=1, max_length=100)
+    start_point: Point | None = None
+    end_point: Point | None = None
+    mode: Literal["walking", "driving", "bicycling", "demo"] | None = None
     radius: int = Field(default=500, ge=100, le=2000)
     cursor: str | None = None
     limit: int = Field(default=20, ge=1, le=100)
     at: AwareDatetime | None = None
     q: str = Field(default="", max_length=80)
+
+    @model_validator(mode="after")
+    def endpoints(self):
+        if bool(self.start_id) == bool(self.start_point) or bool(self.end_id) == bool(
+            self.end_point
+        ):
+            raise ValueError("起终点需各提供一个地点或坐标")
+        return self
 
 
 class TaskView(BaseModel):
@@ -198,3 +211,5 @@ class TaskPage(BaseModel):
 class RoutePage(TaskPage):
     path: list[tuple[float, float]]
     length_m: int
+    source: Literal["amap", "demo"]
+    duration_s: int | None = None

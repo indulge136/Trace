@@ -3,6 +3,7 @@ import { computed, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Plus, Search } from 'lucide-vue-next'
 import { useApp } from '@/store'
+import MapSearch from '@/components/MapSearch.vue'
 import PlacePicker from '@/components/PlacePicker.vue'
 import PublicResults from './PublicResults.vue'
 
@@ -79,6 +80,7 @@ onUnmounted(() => clearTimeout(timer))
       </button>
     </nav>
     <div v-if="q.trim() !== keyword" class="empty" role="status">正在查找…</div>
+    <MapSearch v-if="active.id === 'places'" :query="q" nearby @choose="picker?.suggest($event)" />
     <PublicResults v-show="q.trim() === keyword" :scope="active.id" :q="keyword">
       <template #empty>
         <p v-if="active.id === 'users' && !keyword">输入完整用户号查找朋友</p>

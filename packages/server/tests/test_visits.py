@@ -277,6 +277,24 @@ def test_wuhan_visit_samples_cover_six_districts_without_duplicates(
         entries = set(db.scalars(select(Entry.id)))
     items = ok(client.get(BASE, params={"limit": 40}))["items"]
     assert len({item["place_photo_id"] for item in items}) == 23
+    from app.modules.visits import preview
+
+    location = dict(
+        id="test-id", name="真实剧场", address="武汉市江岸区", lat=30.71, lon=114.11
+    )
+    monkeypatch.setattr(preview, "locations", {"observer-visit-preview-15": location})
+    matched = ok(client.get(BASE, params={"q": "真实剧场"}))["items"]
+    assert len(matched) == 1
+    assert matched[0]["place"]["sample_poi"] == "test-id"
+    assert not ok(client.get(BASE, params={"q": "江汉路小剧场"}))["items"]
+    nearby = ok(
+        client.post(BASE + "/search", json={"lat": 30.71, "lon": 114.11, "radius": 100})
+    )
+    assert nearby["items"][0]["distance_m"] == 0
+    assert nearby["items"][0]["id"] == matched[0]["id"]
+    assert ok(client.get(BASE + "/" + matched[0]["id"]))["place"] == matched[0]["place"]
+    original = ok(client.get("/api/v1/places/" + matched[0]["place"]["id"]))
+    assert original["name"] == "江汉路小剧场"
     with SessionLocal.begin() as db:
         seed(db)
         seed(db, refresh=True)
@@ -365,6 +383,18 @@ def answer(t, images=None):
             }
         ],
     }
+
+
+def test_new_online_visit_requires_linked_poi(setup, monkeypatch):
+    from app.modules import maps
+
+    a, _, _, data = setup
+    monkeypatch.setattr(maps, "online", lambda: True)
+    assert write(a, "", data=data).status_code == 422
+    with SessionLocal.begin() as db:
+        site = db.get(Place, "site")
+        site.provider, site.external_id = "amap", "B001"
+    assert ok(write(a, "", data=data))["place"]["id"] == "site"
 
 
 def test_private_delivery_and_settlement(setup):

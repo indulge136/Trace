@@ -21,6 +21,91 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/maps/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Search */
+        post: operations["search_api_v1_maps_search_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/maps/geocode": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Geocode */
+        post: operations["geocode_api_v1_maps_geocode_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/maps/places/{place_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Business */
+        post: operations["business_api_v1_maps_places__place_id__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/maps/address": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Address */
+        post: operations["address_api_v1_maps_address_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/maps/route": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Leg */
+        post: operations["leg_api_v1_maps_route_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/visits": {
         parameters: {
             query?: never;
@@ -2244,6 +2329,11 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** Address */
+        Address: {
+            /** Address */
+            address: string;
+        };
         /** AliasInput */
         AliasInput: {
             /** Aliases */
@@ -2738,6 +2828,17 @@ export interface components {
         Invite: {
             /** User Id */
             user_id: string;
+        };
+        /** Leg */
+        Leg: {
+            start: components["schemas"]["Point"];
+            end: components["schemas"]["Point"];
+            /**
+             * Mode
+             * @default walking
+             * @enum {string}
+             */
+            mode: "walking" | "bicycling" | "driving";
         };
         /** MateSearch */
         MateSearch: {
@@ -3318,6 +3419,13 @@ export interface components {
             ][];
             /** Length M */
             length_m: number;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "amap" | "demo";
+            /** Duration S */
+            duration_s?: number | null;
         };
         /** RoutePoint */
         RoutePoint: {
@@ -3344,9 +3452,13 @@ export interface components {
         /** RouteSearch */
         RouteSearch: {
             /** Start Id */
-            start_id: string;
+            start_id?: string | null;
             /** End Id */
-            end_id: string;
+            end_id?: string | null;
+            start_point?: components["schemas"]["Point"] | null;
+            end_point?: components["schemas"]["Point"] | null;
+            /** Mode */
+            mode?: ("walking" | "driving" | "bicycling" | "demo") | null;
             /**
              * Radius
              * @default 500
@@ -3359,34 +3471,6 @@ export interface components {
              * @default 20
              */
             limit: number;
-            /** At */
-            at?: string | null;
-            /**
-             * Q
-             * @default
-             */
-            q: string;
-        };
-        /** Search */
-        Search: {
-            /** Lat */
-            lat: number;
-            /** Lon */
-            lon: number;
-            /**
-             * Radius
-             * @default 3000
-             */
-            radius: number;
-            /** Cursor */
-            cursor?: string | null;
-            /**
-             * Limit
-             * @default 20
-             */
-            limit: number;
-            /** Place Id */
-            place_id?: string | null;
             /** At */
             at?: string | null;
             /**
@@ -3673,6 +3757,15 @@ export interface components {
             /** Wanted */
             wanted: boolean;
         };
+        /** Search */
+        app__modules__maps__Search: {
+            /**
+             * Q
+             * @default
+             */
+            q: string;
+            center?: components["schemas"]["Point"] | null;
+        };
         /** Decision */
         app__modules__social__library__Decision: {
             /** Action */
@@ -3697,6 +3790,34 @@ export interface components {
             checks?: {
                 [key: string]: "same" | "changed" | "conflict" | "unknown";
             };
+        };
+        /** Search */
+        app__modules__visits__schemas__Search: {
+            /** Lat */
+            lat: number;
+            /** Lon */
+            lon: number;
+            /**
+             * Radius
+             * @default 3000
+             */
+            radius: number;
+            /** Cursor */
+            cursor?: string | null;
+            /**
+             * Limit
+             * @default 20
+             */
+            limit: number;
+            /** Place Id */
+            place_id?: string | null;
+            /** At */
+            at?: string | null;
+            /**
+             * Q
+             * @default
+             */
+            q: string;
         };
     };
     responses: never;
@@ -3723,6 +3844,169 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HealthResponse"];
+                };
+            };
+        };
+    };
+    search_api_v1_maps_search_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["app__modules__maps__Search"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    geocode_api_v1_maps_geocode_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Address"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Point"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    business_api_v1_maps_places__place_id__post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                place_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    address_api_v1_maps_address_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Point"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    leg_api_v1_maps_route_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Leg"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -3805,7 +4089,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["Search"];
+                "application/json": components["schemas"]["app__modules__visits__schemas__Search"];
             };
         };
         responses: {

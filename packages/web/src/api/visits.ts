@@ -1,4 +1,5 @@
 import type { components } from '../../../contracts/schema'
+import type { Mode, Point } from './maps'
 import type { Place } from '@/types'
 import { api, mediaUrl, requestKey, ApiError } from './client'
 import { ref } from 'vue'
@@ -6,16 +7,18 @@ import { localInput } from '@/time'
 
 type Schemas = components['schemas']
 export type RoutePage = Omit<Schemas['RoutePage'], 'items'> & { items: Visit[] }
+export type Endpoint = Pick<Place, 'id' | 'name'> & { point?: Point }
 export type Trip = {
-  start: Pick<Place, 'id' | 'name'>
-  end: Pick<Place, 'id' | 'name'>
+  start: Endpoint
+  end: Endpoint
+  mode: Mode | 'demo'
   radius: number
 }
 export type Question = Schemas['Question']
 export type Answer = Omit<Schemas['Answer'], 'media_ids'> & { media_ids: string[] }
 type Nested = 'place' | 'reward' | 'reports' | 'revision' | 'decision' | 'dispute' | 'timeline' | 'draft'
 export type Visit = Omit<Schemas['TaskView'], Nested> & {
-  place: Place
+  place: Place & { sample_poi?: string }
   reward: { amount: number; status: string }
   draft?: Answer[]
   reports?: { edition: number; answers: Answer[]; submitted_at: string }[]

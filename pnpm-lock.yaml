@@ -23,6 +23,9 @@ importers:
       '@fontsource-variable/nunito':
         specifier: ^6.0.0
         version: 6.0.0
+      eviltransform:
+        specifier: 0.2.2
+        version: 0.2.2
       leaflet:
         specifier: ^1.9.4
         version: 1.9.4
@@ -525,6 +528,9 @@ packages:
 
   estree-walker@2.0.2:
     resolution: {integrity: sha512-Rfkk/Mp/DL7JVje3u18FxFujQlTNR2q6QfMSMB7AvCBx91NGj/ba3kCfza0f6dVDbw7YlRf/nDrn7pQrCCyQ/w==}
+
+  eviltransform@0.2.2:
+    resolution: {integrity: sha512-2mbiUIXuiJOPmXFOA/h3kQrXvTWdCPDdKdm3cnUfAWbuQu1pdInsaoM4trnCTlTF1l++EAvo4fcRu2b6kQdChQ==}
 
   fast-deep-equal@3.1.3:
     resolution: {integrity: sha512-f3qQ9oQy9j2AhBe/H9VC91wLmKBCCU/gDOnKNAYG5hswO7BLKj09Hc5HYNz9cGI++xlpDCIgDaitVs03ATR84Q==}
@@ -1182,6 +1188,8 @@ snapshots:
       '@esbuild/win32-x64': 0.28.2
 
   estree-walker@2.0.2: {}
+
+  eviltransform@0.2.2: {}
 
   fast-deep-equal@3.1.3: {}
 

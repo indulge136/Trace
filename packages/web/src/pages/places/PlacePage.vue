@@ -48,6 +48,20 @@ const current = computed(() => tabs.find((t) => t.key === route.query.tab) ?? ta
 const uid = computed(() => String(route.params.id))
 const isPrivate = computed(() => place.value?.scope === 'private')
 const keyword = computed(() => route.query.q?.toString().trim() || '')
+const business = ref<{address: string; hours: string}>()
+const fetchingBusiness = ref(false)
+async function loadBusiness() {
+  const id = uid.value
+  fetchingBusiness.value = true
+  try {
+    const result = await post<{address: string; hours: string}>('/maps/places/' + id)
+    if (uid.value === id) business.value = result
+  } catch (e) {
+    app.toast((e as Error).message, 'error')
+  } finally {
+    fetchingBusiness.value = false
+  }
+}
 const childLimit = ref(6)
 let generation = 0
 let timer: ReturnType<typeof setTimeout>
@@ -72,6 +86,7 @@ async function load() {
   modal.value = false
   correction.value = ''
   place.value = undefined
+  business.value = undefined
   publicRecords.value = []
   try {
     const data = await api<PlaceDetails>('/places/' + uid.value)
@@ -192,6 +207,12 @@ onUnmounted(() => {
           </div>
         </div>
         <p v-if="place.description" class="muted text">{{ place.description }}</p>
+        <div v-if="place.amap_linked && app.config.amap_services" class="small muted">
+          <button v-if="!business" class="chip" :disabled="fetchingBusiness" @click="loadBusiness">
+            {{ fetchingBusiness ? '查询中…' : '查看高德地址与营业时间' }}
+          </button>
+          <p v-else>高德地图 · {{ business.address || '暂无地址' }} · {{ business.hours || '暂无营业时间' }}</p>
+        </div>
         <div class="row wrap primary-actions">
           <RouterLink class="btn" :to="{ path: '/record', query: { node_id: place.id } }"
             ><PencilLine :size="17" />记一笔</RouterLink

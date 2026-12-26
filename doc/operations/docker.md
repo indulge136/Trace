@@ -21,6 +21,7 @@ docker compose ps -a
 | `TRACE_DB_PASSWORD` | 本机初始值 `trace-local`。新环境可在第一次启动前设置随机字母数字密码。已经初始化的 PostgreSQL 需要同时在库中轮换密码 |
 | `TRACE_SAMPLE` | `0`。设为 `1` 后初始化空库或补充旧版武汉样例，导入后提供一键登录展示账号。重启保留已有内容 |
 | `TRACE_SECURE_COOKIE` | 本地 HTTP 为 `0`，在 HTTPS 下设为 `1`。每次登录的会话凭证使用系统随机数独立生成 |
+| `TRACE_MAP_PROVIDER` | 默认 `local`。使用 `amap` 时需配置三项高德凭据，详见[高德接入与团队配置](../integration/amap.md) |
 | `TRACE_TILE_URL` | `default` 使用 OpenStreetMap。留空显示点位示意，也可以填写兼容 WGS84 的 XYZ URL 模板，需包含 `{z}`、`{x}`、`{y}`，按供应商要求调整署名 |
 | `TRACE_NPM_REGISTRY` | 构建前端时的 npm 源，默认 `https://registry.npmjs.org` |
 | `DATABASE_URL`、`TRACE_DATA_DIR` | Compose 为 API 配置内部 PostgreSQL 和 `/srv/data` 媒体卷。单独启动 Python 时可自定义，默认在 `packages/server/data` 下保存 SQLite 和图片 |

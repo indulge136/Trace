@@ -17,10 +17,11 @@ from starlette.exceptions import HTTPException
 
 from app import media
 from app.core import COOKIE, DATA_DIR, DB, SessionLocal, page_context, token_hash, uid
-from app.modules import mates, places, record_engagement, records, social
+from app.modules import maps, mates, places, record_engagement, records, social
 from app.modules.health import router as health_router
 from app.modules.atlas.router import router as atlas_router
 from app.modules.visits.router import router as visits_router
+from app.modules.visits import preview
 from app.modules.visits.service import enabled as visits_enabled
 
 
@@ -47,18 +48,22 @@ async def lifespan(app):
 
             upgrade()
         if os.getenv("TRACE_SAMPLE") == "1":
-            from app.samples import populate
+            from app.samples import demo_available, populate
 
             with SessionLocal.begin() as db:
                 populate(db)
+                demo = demo_available(db)
                 from app.modules.atlas.samples import seed as seed_atlas
                 seed_atlas(db)
                 if visits_enabled():
                     from app.modules.visits.samples import seed
                     seed(db)
+            if visits_enabled() and demo:
+                await asyncio.to_thread(preview.load)
     task = asyncio.create_task(worker())
     yield
     task.cancel()
+    preview.locations.clear()
     await asyncio.gather(task, return_exceptions=True)
 
 
@@ -73,6 +78,7 @@ app = FastAPI(
 )
 for router in (
     health_router,
+    maps.router,
     visits_router,
     social.router,
     places.router,
@@ -104,6 +110,9 @@ def config(db: DB):
         "sample": sample,
         "demo_enabled": demo_enabled,
         "nearby_demo": nearby_demo,
+        "amap_key": maps.js_key(),
+        "amap_services": maps.online(),
+        "visit_example": preview.example() if demo_enabled else None,
         "visits_enabled": visits_enabled(),
         "tile_url": "https://tile.openstreetmap.org/{z}/{x}/{y}.png" if tile_url == "default" else tile_url,
     }
