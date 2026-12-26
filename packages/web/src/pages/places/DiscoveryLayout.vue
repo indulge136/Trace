@@ -491,6 +491,9 @@ function finishSwipe(e: TouchEvent) {
   }
 }
 @container (max-width: 342px) {
+  .choose-area {
+    max-width: min(48%, 136px);
+  }
   .modes button {
     padding-inline: 8px;
   }

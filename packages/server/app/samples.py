@@ -1,5 +1,6 @@
-"""Opt-in example content. User names, venues and experiences are fictitious."""
+"""Opt-in example content. Profiles and experiences are fictional, including those at real campus landmarks."""
 
+import json
 import os
 import re
 import secrets
@@ -23,6 +24,7 @@ from app.modules.social.models import Conversation, Group, GroupMember, Message
 from app.modules.social.relationships import friend_list, pair_key
 from app.sample_community import (
     CHATS, GROUPS, INQUIRIES, INVITATIONS, JOURNALS, NEARBY_ENTRIES, PROFILES, SHARED_TRAILS, TRAILS,
+    NearbyEntry, Profile,
 )
 from app.sample_sites import SITES
 
@@ -32,6 +34,10 @@ DEMO_HANDLE = "trace_demo"
 TRAIL_ID = str(uuid5(NAMESPACE_URL, "https://github.com/indulge136/Trace#sample-trails"))
 SHARED_TRAIL_ID = str(uuid5(NAMESPACE_URL, "https://github.com/indulge136/Trace#shared-trails"))
 NEARBY_ID = str(uuid5(NAMESPACE_URL, "https://github.com/indulge136/Trace#nearby-notes"))
+CAMPUS_ID = "333081a9-5e4e-5df6-9dc0-1e7ff641b4a3"
+CAMPUS_FILE = Path(__file__).with_name("campus.local.json")
+if not CAMPUS_FILE.is_file():
+    CAMPUS_FILE = Path(__file__).with_name("campus.json")
 
 
 def demo_available(db: Session) -> bool:
@@ -359,10 +365,10 @@ def _photo(db: Session, number: int, owner_id: str, kind: str, target_id: str) -
     return asset.id
 
 
-def _accounts(db: Session, original: dict[str, User]) -> dict[str, User]:
+def _accounts(db: Session, original: dict[str, User], profiles=PROFILES) -> dict[str, User]:
     taken = set(db.scalars(select(User.handle)))
     people = {}
-    for profile in PROFILES:
+    for profile in profiles:
         handle = profile.handle
         user = original.get(handle)
         if user is None:
@@ -381,7 +387,7 @@ def _accounts(db: Session, original: dict[str, User]) -> dict[str, User]:
         user.interests = list(profile.interests)
         user.settings = {**(user.settings or {}), "discoverable": True, "show_interests": True}
     db.flush()
-    for profile in PROFILES:
+    for profile in profiles:
         user = people[profile.handle]
         user.avatar_id = _photo(db, profile.avatar, user.id, "avatar", user.id)
     return people
@@ -605,6 +611,31 @@ def _trail_places(db: Session) -> dict[str, Place]:
     }
 
 
+def _nearby_topics(db: Session, entries) -> dict:
+    return {
+        topic.name: {"name": topic.name, "id": topic.id}
+        for topic in db.scalars(select(Topic).where(
+            Topic.name.in_({entry.topic for entry in entries}), Topic.status == "active",
+        ))
+    }
+
+
+def _nearby_post(
+    db: Session, entry: NearbyEntry, place: Place, author_id: str, instant: datetime,
+    topics: dict, record_id: str | None = None,
+) -> Record:
+    occurred = instant - timedelta(minutes=entry.minutes_ago)
+    record = Record(
+        id=record_id or uid(), author_id=author_id, body=entry.text, visibility="public",
+        location_id=place.id, display_location_id=place.id, occurred_at=occurred, created_at=occurred,
+        topics=[topics[entry.topic]] if entry.topic in topics else [],
+    )
+    if entry.image:
+        record.media_ids = [_photo(db, entry.image, author_id, "record", record.id)]
+    db.add(record)
+    return record
+
+
 def _seed_nearby(db: Session, instant: datetime) -> None:
     if not demo_available(db) or db.get(Record, NEARBY_ID):
         return
@@ -623,12 +654,7 @@ def _seed_nearby(db: Session, instant: datetime) -> None:
             Record.body.in_([body for _, _, _, _, _, _, body, *_ in SPOTS]),
         )
     ).all())
-    topics = {
-        topic.name: {"name": topic.name, "id": topic.id}
-        for topic in db.scalars(select(Topic).where(
-            Topic.name.in_({entry.topic for entry in NEARBY_ENTRIES}), Topic.status == "active",
-        ))
-    }
+    topics = _nearby_topics(db, NEARBY_ENTRIES)
     marker = NEARBY_ID
     for entry in NEARBY_ENTRIES:
         author_id = authors.get(entry.author)
@@ -640,16 +666,60 @@ def _seed_nearby(db: Session, instant: datetime) -> None:
         )
         db.add(place)
         db.flush()
-        occurred = instant - timedelta(minutes=entry.minutes_ago)
-        record = Record(
-            id=marker or uid(), author_id=author_id, body=entry.text, visibility="public",
-            location_id=place.id, display_location_id=place.id, occurred_at=occurred, created_at=occurred,
-            topics=[topics[entry.topic]] if entry.topic in topics else [],
-        )
-        if entry.image:
-            record.media_ids = [_photo(db, entry.image, author_id, "record", record.id)]
-        db.add(record)
+        _nearby_post(db, entry, place, author_id, instant, topics, marker)
         marker = None
+    db.flush()
+
+
+def campus_center(db: Session) -> dict | None:
+    campus = json.loads(CAMPUS_FILE.read_text(encoding="utf-8"))
+    place = db.scalar(select(Place).filter_by(
+        parent_id=CAMPUS_ID, kind="place", scope="public", status="active", name=campus["center"],
+    ))
+    if not place or place.lat is None or place.lon is None:
+        return None
+    return {"label": campus["label"], "name": place.name, "lat": place.lat, "lon": place.lon}
+
+
+def _seed_campus(db: Session, instant: datetime) -> None:
+    # The area itself marks this migration. Never recreate students or overwrite edited posts.
+    if not demo_available(db) or db.get(Place, CAMPUS_ID):
+        return
+    campus = json.loads(CAMPUS_FILE.read_text(encoding="utf-8"))
+    district = campus["district"]
+    wuhan = select(Place.id).filter_by(kind="city", name="武汉", status="active", scope="public")
+    district_id = db.scalar(select(Place.id).filter_by(
+        kind="area", name=district, status="active", scope="public",
+    ).where(Place.parent_id.in_(wuhan)))
+    if not district_id:
+        return
+    area = Place(
+        id=CAMPUS_ID, kind="area", parent_id=district_id, description=f"武汉市 · {district}（示例区域）",
+        **campus["area"],
+    )
+    db.add(area)
+    db.flush()
+    students = _accounts(db, {}, [Profile(**row) for row in campus["students"]])
+    on_campus = [NearbyEntry(**row) for row in campus["on_campus"]]
+    surroundings = [NearbyEntry(**row) for row in campus["surroundings"]]
+    topics = _nearby_topics(db, on_campus + surroundings)
+    posts = {}
+    for parent_id, entries in [(area.id, on_campus), (district_id, surroundings)]:
+        for entry in entries:
+            place = Place(
+                kind="place", name=entry.place, parent_id=parent_id, lat=entry.lat, lon=entry.lon,
+                aliases=campus["aliases"].get(entry.place, []), description=f"武汉市 · {district}（示例地点）",
+            )
+            db.add(place)
+            db.flush()
+            posts[entry.place] = _nearby_post(db, entry, place, students[entry.author].id, instant, topics)
+    db.flush()
+    for name, (handle, message) in campus["replies"].items():
+        post = posts[name]
+        db.add(RecordComment(
+            record_id=post.id, author_id=students[handle].id, body=message,
+            created_at=post.created_at + (instant - post.created_at) / 2,
+        ))
     db.flush()
 
 
@@ -803,6 +873,7 @@ def populate(db: Session) -> None:
         _seed_trails(db, instant)
         _seed_shared_trails(db, instant)
         _seed_nearby(db, instant)
+        _seed_campus(db, instant)
         return
     if not db.scalar(select(User.id).limit(1)) and not db.scalar(select(Place.id).limit(1)):
         _seed_original(db)
@@ -838,3 +909,4 @@ def populate(db: Session) -> None:
     _seed_trails(db, instant)
     _seed_shared_trails(db, instant)
     _seed_nearby(db, instant)
+    _seed_campus(db, instant)

@@ -1,0 +1,64 @@
+{
+  "source": "虚构演示场景，坐标仅用于布局。",
+  "district": "洪山区",
+  "area": {
+    "name": "江城大学",
+    "aliases": ["江大校园"],
+    "lat": 30.5018,
+    "lon": 114.4005
+  },
+  "label": "江城大学",
+  "center": "青柠广场",
+  "students": [
+    {"handle": "orange_tutor", "name": "橘座助教", "avatar": 7, "bio": "上课写笔记，下课给校园猫取名。", "interests": ["猫", "摄影", "散步"]},
+    {"handle": "after_bell", "name": "下课就跑", "avatar": 165, "bio": "大二，喜欢球场有风的傍晚。", "interests": ["篮球", "跑步", "健身"]},
+    {"handle": "sleepy_lab", "name": "电阻不抵抗", "avatar": 134, "bio": "实验报告写到哪算哪，电脑一定要带充电器。", "interests": ["编程", "自习", "游戏"]},
+    {"handle": "chord_404", "name": "阿弦", "avatar": 150, "bio": "在学校组了支没有名字的乐队。", "interests": ["吉他", "音乐", "演出"]},
+    {"handle": "rice_please", "name": "多添半勺", "avatar": 21, "bio": "下课的人群会带我去今天最好吃的窗口。", "interests": ["午餐", "早餐", "面食"]},
+    {"handle": "margin_notes", "name": "小页", "avatar": 119, "bio": "泡图书馆也会摸鱼。", "interests": ["读书", "自习", "电影"]},
+    {"handle": "late_exposure", "name": "过曝一档", "avatar": 160, "bio": "拍食堂、球场和晚八点的教学楼。", "interests": ["摄影", "晚霞", "街拍"]},
+    {"handle": "one_more_lap", "name": "许小满", "avatar": 92, "bio": "骑车上学，周末喜欢打球或拼桌游。", "interests": ["骑行", "桌游", "跑步"]}
+  ],
+  "on_campus": [
+    {"author": "orange_tutor", "place": "青柠广场", "lat": 30.5012, "lon": 114.4005, "minutes_ago": 3, "topic": "猫", "text": "广场上这位，喊了三声没动。说了句‘点名’，它回头了。", "image": 3},
+    {"author": "margin_notes", "place": "晴川教学楼", "lat": 30.50224, "lon": 114.4004, "minutes_ago": 9, "topic": "自习", "text": "晴川楼刚下课，靠窗那排空出来了。想连坐复习的现在来刚好。", "image": 123},
+    {"author": "sleepy_lab", "place": "创客工坊", "lat": 30.5007, "lon": 114.4018, "minutes_ago": 42, "topic": "编程", "text": "室友围着我的代码看了半小时，最后是来借吹风机的同学发现少了个负号。", "image": 130},
+    {"author": "one_more_lap", "place": "单车棚", "lat": 30.5018, "lon": 114.3995, "minutes_ago": 156, "topic": "骑行", "text": "棚里四辆一模一样的自行车。终于知道室友为什么给车筐系个蝴蝶结了。", "image": null},
+    {"author": "late_exposure", "place": "梧桐长廊", "lat": 30.4996, "lon": 114.3986, "minutes_ago": 84, "topic": "街拍", "text": "下课铃一响，机位里突然多了八十个骑车的人。", "image": null},
+    {"author": "chord_404", "place": "星野草坪", "lat": 30.50072, "lon": 114.3985, "minutes_ago": 6, "topic": "吉他", "text": "草坪边上凑了把吉他，想唱的可以过来坐，已经有人把实验报告垫屁股底下了。", "image": 149},
+    {"author": "rice_please", "place": "一食堂", "lat": 30.5034, "lon": 114.4024, "minutes_ago": 19, "topic": "午餐", "text": "给室友带饭，四个人发来四句随便。那就四份蛋炒饭，看看谁先急。", "image": 49},
+    {"author": "after_bell", "place": "风雨篮球场", "lat": 30.50431, "lon": 114.40083, "minutes_ago": 12, "topic": "篮球", "text": "半场还差一个，穿拖鞋的那位同学已经回去换鞋了。", "image": 169},
+    {"author": "sleepy_lab", "place": "明理楼", "lat": 30.50028, "lon": 114.40332, "minutes_ago": 263, "topic": "自习", "text": "老师说这道题不考，前排同学缓缓把刚撕开的咖啡倒了回去。", "image": null},
+    {"author": "one_more_lap", "place": "北区网球场", "lat": 30.50459, "lon": 114.40252, "minutes_ago": 22, "topic": "健身", "text": "第一次上网球选修，捡球的步数已抵今天的校园跑。", "image": null},
+    {"author": "margin_notes", "place": "江城校史馆", "lat": 30.50236, "lon": 114.40381, "minutes_ago": 170, "topic": "读书", "text": "路过听完了两位学长讲校史，比我背的那一页有意思多了。", "image": null},
+    {"author": "rice_please", "place": "二食堂", "lat": 30.49848, "lon": 114.39796, "minutes_ago": 351, "topic": "早餐", "text": "去上早八，给室友带的包子一路揣兜里。到教室还是热的。", "image": 21},
+    {"author": "after_bell", "place": "校园便利店", "lat": 30.49779, "lon": 114.40052, "minutes_ago": 127, "topic": "桌游", "text": "买支笔回来多了一副扑克牌。今晚寝室掼蛋局有着落了。", "image": null},
+    {"author": "late_exposure", "place": "月牙湖", "lat": 30.50076, "lon": 114.39632, "minutes_ago": 233, "topic": "晚霞", "text": "晚课前跟同学在湖边站了十分钟，谁也没舍得先走。", "image": 198},
+    {"author": "orange_tutor", "place": "松园晾晒场", "lat": 30.50359, "lon": 114.39756, "minutes_ago": 519, "topic": "散步", "text": "被单晾出来了，袜子用夹子拼了个笑脸。我在下面仰头笑了半天。", "image": null},
+    {"author": "chord_404", "place": "第二教学楼", "lat": 30.5012, "lon": 114.40446, "minutes_ago": 441, "topic": "音乐", "text": "隔壁教室有人在练口琴，居然跟我耳机里的歌对上拍了。", "image": null}
+  ],
+  "surroundings": [
+    {"author": "after_bell", "place": "大学城田径场", "lat": 30.49942, "lon": 114.40471, "minutes_ago": 104, "topic": "跑步", "text": "跑了四圈，聊天聊完了，才发现我俩都以为对方开了计时。", "image": 167},
+    {"author": "one_more_lap", "place": "学府路车站", "lat": 30.49782, "lon": 114.40338, "minutes_ago": 246, "topic": "散步", "text": "在公交车上给室友发‘要不要带喝的’，一抬头看见她坐我对面。", "image": null},
+    {"author": "rice_please", "place": "南区食堂", "lat": 30.49544, "lon": 114.3996, "minutes_ago": 118, "topic": "面食", "text": "第一次蹭隔壁校区同学的饭点，面吃完了，下次去吃什么也约好了。", "image": null},
+    {"author": "late_exposure", "place": "步行天桥", "lat": 30.5008, "lon": 114.40699, "minutes_ago": 25, "topic": "摄影", "text": "社团作业要拍一组‘流动’，在天桥上等到了下课的人潮。", "image": null},
+    {"author": "one_more_lap", "place": "单车社广场", "lat": 30.5077, "lon": 114.40247, "minutes_ago": 74, "topic": "骑行", "text": "骑行社在这边教人补胎，我拿自己的车当教具，省了一顿早饭钱。", "image": null},
+    {"author": "after_bell", "place": "东区足球场", "lat": 30.50408, "lon": 114.40808, "minutes_ago": 391, "topic": "跑步", "text": "替补了一整场，最后上去帮忙搬球门。院队首秀就这样结束了。", "image": null},
+    {"author": "sleepy_lab", "place": "求索楼", "lat": 30.4967, "lon": 114.39412, "minutes_ago": 157, "topic": "编程", "text": "答辩结束！排练三天的部分老师没问，盯着我的文件名‘最终版真的不改7’看了好久。", "image": 129},
+    {"author": "margin_notes", "place": "大学城图书馆", "lat": 30.50168, "lon": 114.39241, "minutes_ago": 13, "topic": "自习", "text": "复习搭子默默把我面前的书翻了一页。她说我盯着目录已经二十分钟了。", "image": 122},
+    {"author": "chord_404", "place": "星河礼堂", "lat": 30.50541, "lon": 114.39501, "minutes_ago": 211, "topic": "演出", "text": "彩排的时候下面只有三个同学，谢幕居然有掌声。后来发现是另外两个社团在给彼此捧场。", "image": 150},
+    {"author": "orange_tutor", "place": "金工实训中心", "lat": 30.4959, "lon": 114.4077, "minutes_ago": 308, "topic": "摄影", "text": "金工实习的小锤子带回来了。舍友问能不能给她也做一个，已假装睡着。", "image": null}
+  ],
+  "aliases": {
+    "青柠广场": ["青柠小广场"],
+    "晴川教学楼": ["晴川楼"],
+    "星野草坪": ["大草坪"]
+  },
+  "replies": {
+    "青柠广场": ["sleepy_lab", "我上次喊‘下课’它直接走了。"],
+    "星野草坪": ["one_more_lap", "可以带个沙锤吗？刚好选修课发了一个。"],
+    "一食堂": ["margin_notes", "四份都不要香菜，谢谢室长。"],
+    "风雨篮球场": ["chord_404", "换好鞋了，顺便把气筒带过来了。"],
+    "大学城图书馆": ["rice_please", "我以为你在研究考试范围……"]
+  }
+}

@@ -492,14 +492,14 @@ def test_sample_data_is_optional_and_reusable(client, make_user, monkeypatch):
         populate(db)
     with core.SessionLocal.begin() as db:
         populate(db)
-        assert db.query(core.User).count() == 36
-        assert db.query(core.Place).filter_by(kind="place").count() == 130
+        assert db.query(core.User).count() == 44
+        assert db.query(core.Place).filter_by(kind="place").count() == 156
         public = db.query(core.Record).filter_by(visibility="public").all()
-        assert len(public) == 239
+        assert len(public) == 265
         notes = [r for r in public if r.kind == "note"]
-        assert len(notes) == 186 and sum(bool(r.media_ids) for r in notes) == 87
+        assert len(notes) == 212 and sum(bool(r.media_ids) for r in notes) == 99
         authors = {u.id for u in db.query(core.User) if u.avatar_id and u.password_hash != "!"}
-        assert len(authors) == 36
+        assert len(authors) == 44
         assert authors == {r.author_id for r in public}
     feed = create(client, "/discovery/feed")["items"]
     assert {item["kind"] for item in feed[:4]} == {"note", "review"}
@@ -587,6 +587,48 @@ def test_existing_demo_gets_nearby_notes_only_once(client, monkeypatch):
         assert {row.id for row in db.query(core.Record)} == original | added
         assert db.get(core.Record, samples.NEARBY_ID).status == "deleted"
         assert db.get(core.Record, nearby[-1]["id"]).body == "改过的日常"
+
+
+def test_campus_preview_upgrades_existing_demo_without_claiming_a_visitors_handle(client, make_user, monkeypatch):
+    from app import samples
+
+    monkeypatch.setenv("TRACE_SAMPLE", "1")
+    monkeypatch.setattr(samples, "CAMPUS_FILE", samples.CAMPUS_FILE.with_name("campus.json"))
+    with core.SessionLocal.begin() as db, monkeypatch.context() as legacy:
+        legacy.setattr(samples, "_seed_campus", lambda *_: None)
+        samples.populate(db)
+        original = {row.id for row in db.query(core.Record)}
+    assert client.get(API + "/config").json()["nearby_demo"] is None
+    visitor = make_user("orange_tutor").get(API + "/me").json()
+    with core.SessionLocal.begin() as db:
+        samples.populate(db)
+        added = {row.id for row in db.query(core.Record)} - original
+    site = client.get(API + "/config").json()["nearby_demo"]
+    assert site["name"] == "青柠广场"
+    center = {"lat": site["lat"], "lon": site["lon"]}
+    assert core.distance_m(center["lat"], center["lon"], 30.50120, 114.40050) < 5
+    matches = client.get(API + "/places", params={"q": "青柠小广场"}).json()["items"]
+    assert [place["name"] for place in matches[0]["path"]] == ["武汉", "洪山区", "江城大学", "青柠广场"]
+    opts = dict(kind="note", sort="nearby", center=center, limit=100)
+    close = create(client, "/discovery/feed", radius_m=500, **opts)["items"]
+    assert close[0]["place"]["id"] == matches[0]["id"] and close[0]["distance_m"] == 0
+    assert close[0]["comment_count"] and close[0]["media_ids"]
+    assert {"晴川教学楼", "一食堂", "星野草坪"} <= {row["place"]["name"] for row in close}
+    assert len(added.intersection(row["id"] for row in close)) == 18
+    wide = create(client, "/discovery/feed", radius_m=1000, **opts)["items"]
+    posts = [row for row in wide if row["id"] in added]
+    assert len(added) == len(posts) == 26
+    assert any(row["place"]["name"] == "大学城图书馆" and row["distance_m"] > 500 for row in posts)
+    authors = {row["author"]["id"] for row in posts}
+    assert len(authors) == 8 and visitor["id"] not in authors
+    with core.SessionLocal.begin() as db:
+        db.get(core.Record, close[0]["id"]).status = "deleted"
+    with core.SessionLocal.begin() as db:
+        samples.populate(db)
+        assert {row.id for row in db.query(core.Record)} == original | added
+        assert db.get(core.Record, close[0]["id"]).status == "deleted"
+    monkeypatch.delenv("TRACE_SAMPLE")
+    assert client.get(API + "/config").json()["nearby_demo"] is None
 
 
 def test_existing_demo_adds_only_private_trails_once(monkeypatch):
@@ -722,6 +764,6 @@ def test_original_samples_upgrade_without_taking_over_visitors(client, make_user
     with core.SessionLocal.begin() as db:
         populate(db)
         assert original.issubset({r.id for r in db.query(core.Record)})
-        assert db.query(core.User).count() == 37
+        assert db.query(core.User).count() == 45
     assert visitor.get(API + "/me").json() == before
     assert create(client, "/auth/demo")["id"] == DEMO_ID != before["id"]

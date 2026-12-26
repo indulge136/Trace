@@ -34,6 +34,7 @@ const sort = computed(() => {
   return route.query.sort === 'latest' ? 'latest' : 'hot'
 })
 const nearby = computed(() => sort.value === 'nearby')
+const campus = computed(() => app.config.nearby_demo)
 const nodeId = computed(() =>
   !nearby.value && typeof route.query.node_id === 'string' ? route.query.node_id : '',
 )
@@ -194,7 +195,12 @@ async function load(more = false, preserve = false) {
 function changeSort(id: string) {
   if (sort.value === id) return
   router.replace({
-    query: { ...route.query, sort: id, node_id: id === 'nearby' ? undefined : nodeId.value || undefined },
+    query: {
+      ...route.query,
+      sort: id,
+      demo: undefined,
+      node_id: id === 'nearby' ? undefined : nodeId.value || undefined,
+    },
   })
 }
 function clearView() {
@@ -278,7 +284,10 @@ function setAnchor(value: Anchor, view?: Viewport) {
   load()
 }
 function sampleLocation() {
-  setAnchor({ center: [30.5871, 114.2918], label: '示例 · 兰陵路' })
+  const site = campus.value
+  if (!site) return
+  nearbyFilters.value = { kind: 'note', topics: [], radius: 500 }
+  setAnchor({ center: [site.lat, site.lon], label: '示例·' + site.name })
 }
 function locate() {
   picker.value?.close()
@@ -369,8 +378,10 @@ onMounted(() => {
     mapView.value = state.view
     restoreCount = state.count
   }
-  if (nearby.value && !anchor.value) locate()
-  else load()
+  if (nearby.value && !anchor.value) {
+    if (campus.value && route.query.demo === 'campus') sampleLocation()
+    else locate()
+  } else load()
   window.addEventListener('focus', refresh)
 })
 function remember(event: MouseEvent) {
@@ -481,8 +492,8 @@ onBeforeUnmount(() => {
         <div class="row wrap prompt-actions">
           <button v-if="!locating" class="btn sm primary" @click="locate">重新定位</button>
           <button class="btn sm" @click="openPicker">选择地点</button>
-          <button v-if="app.config.sample" class="btn sm sample-location" @click="sampleLocation">
-            体验武汉兰陵路
+          <button v-if="campus" class="btn sm sample-location" @click="sampleLocation">
+            体验{{ campus.label }}
           </button>
         </div>
       </div>
@@ -503,8 +514,8 @@ onBeforeUnmount(() => {
           </button>
           <button v-if="hasFilters" class="btn sm" @click="applyFilter(true)">清除筛选</button>
           <button v-else class="btn sm" @click="openPicker">换个地点</button>
-          <button v-if="app.config.sample" class="btn sm sample-location" @click="sampleLocation">
-            体验武汉兰陵路
+          <button v-if="campus" class="btn sm sample-location" @click="sampleLocation">
+            体验{{ campus.label }}
           </button>
         </div>
       </div>
@@ -544,8 +555,8 @@ onBeforeUnmount(() => {
       <div class="row wrap">
         <button class="chip" @click="chooseRange()">浏览全部</button>
         <button class="chip" @click="locate"><LocateFixed :size="15" />定位到我</button>
-        <button v-if="nearby && app.config.sample" class="chip sample-location" @click="sampleLocation">
-          体验武汉兰陵路
+        <button v-if="nearby && campus" class="chip sample-location" @click="sampleLocation">
+          体验{{ campus.label }}
         </button>
         <button
           v-if="home && (!nearby || (home.lat != null && home.lon != null))"

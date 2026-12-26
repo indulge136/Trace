@@ -90,16 +90,20 @@ def config(db: DB):
     tile_url = os.getenv("TRACE_TILE_URL", "default")
     sample = os.getenv("TRACE_SAMPLE") == "1"
     demo_enabled = False
+    nearby_demo = None
     if sample:
-        from app.samples import demo_available
+        from app.samples import campus_center, demo_available
 
         demo_enabled = demo_available(db)
+        if demo_enabled:
+            nearby_demo = campus_center(db)
     return {
         "testing": os.getenv("TRACE_E2E") == "1",
         "max_images": 9,
         "max_image_bytes": media.MAX_BYTES,
         "sample": sample,
         "demo_enabled": demo_enabled,
+        "nearby_demo": nearby_demo,
         "visits_enabled": visits_enabled(),
         "tile_url": "https://tile.openstreetmap.org/{z}/{x}/{y}.png" if tile_url == "default" else tile_url,
     }
