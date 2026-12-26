@@ -50,7 +50,7 @@ docker compose -p trace-preview up -d --build --wait
 
 ## 接口与预算
 
-所有路径相对于 `/api/v1`。搜索和路线走 POST，避免把业务坐标写到 URL。初始化使用受限代理，不接受任意目标地址。
+高德 SDK 从站点根路径 `/_AMapService/v3/log/init` 初始化，旧版 `/api/v1/_AMapService/v3/log/init` 仍可用。其余路径相对于 `/api/v1`。搜索和路线走 POST，避免把业务坐标写到 URL。初始化使用受限代理，不接受任意目标地址。
 
 | 方法与路径 | 功能 |
 | --- | --- |
