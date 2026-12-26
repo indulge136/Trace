@@ -50,6 +50,15 @@ def chat_for(db, cid, actor):
     return chat
 
 
+def writable_chat(db, cid, actor):
+    chat = chat_for(db, cid, actor)
+    lock_pair(db, actor.id, other_id(chat, actor.id))
+    db.refresh(chat, with_for_update=True)
+    if chat.ended_at:
+        fail(409, "会话已结束")
+    return chat
+
+
 class NotificationTarget(NamedTuple):
     path: str
     subject: str | None = None
@@ -247,6 +256,8 @@ def conversations(db: DB, actor: Actor, cursor: str | None = None, limit: int = 
 
 @router.get("/conversations/{cid}/messages")
 def chat_messages(cid: str, db: DB, actor: Actor, cursor: str | None = None, limit: int = 40):
+    from .meal_plans import latest_plan
+
     chat = chat_for(db, cid, actor)
     query = select(Message).filter_by(conversation_id=cid, status="active")
     if cursor:
@@ -263,6 +274,7 @@ def chat_messages(cid: str, db: DB, actor: Actor, cursor: str | None = None, lim
     rows = db.scalars(query.order_by(Message.created_at.desc(), Message.id.desc()).limit(limit + 1)).all()
     return {
         "conversation": chat_info(db, chat, actor),
+        "meal": latest_plan(db, chat),
         "items": [message_dict(r) for r in reversed(rows[:limit])],
         "next_cursor": rows[limit - 1].id if len(rows) > limit else None,
     }
@@ -270,12 +282,8 @@ def chat_messages(cid: str, db: DB, actor: Actor, cursor: str | None = None, lim
 
 @router.post("/conversations/{cid}/messages", status_code=201)
 def send_message(cid: str, payload: SendText, db: DB, actor: Actor, request: Request):
-    chat = chat_for(db, cid, actor)
+    chat = writable_chat(db, cid, actor)
     other = other_id(chat, actor.id)
-    lock_pair(db, actor.id, other)
-    db.refresh(chat, with_for_update=True)
-    if chat.ended_at:
-        fail(409, "会话已结束")
     if not payload.body.strip():
         fail(422, "请输入消息内容")
     key = request.headers.get("Idempotency-Key") or None

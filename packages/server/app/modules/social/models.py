@@ -67,6 +67,19 @@ class Message(Entity, Base):
     read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
+class MealPlan(Entity, Base):
+    """The invitation is also a message, with the same visibility and report target."""
+
+    __tablename__ = "meal_plans"
+    id: Mapped[str] = mapped_column(ForeignKey("messages.id", ondelete="CASCADE"), primary_key=True)
+    meal_type: Mapped[str]
+    starts_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    venue: Mapped[str]
+    place_id: Mapped[str | None] = mapped_column(ForeignKey("places.id", ondelete="SET NULL"))
+    note: Mapped[str] = mapped_column(default="")
+    status: Mapped[str] = mapped_column(default="pending")
+
+
 class Report(Entity, Base):
     __tablename__ = "reports"
     reporter_id: Mapped[str] = mapped_column(ForeignKey("users.id"))

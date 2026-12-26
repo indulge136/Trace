@@ -135,6 +135,83 @@ def test_request_chat_read_receipts_and_block(make_user):
     assert a.post(url + "/messages", json={"body": "再来"}).status_code == 409
 
 
+def test_private_meal_decisions_are_scoped_and_retry_safe(make_user):
+    from datetime import timedelta
+
+    from app.core import now
+
+    a, b, c = [make_user(name) for name in ("chef", "guest", "another")]
+    invite = begin(a, me(b)["id"], "contact").json()
+    chat = accept(b, invite["id"], "contact").json()["conversation_id"]
+    room = f"{API}/conversations/{chat}"
+    meals = room + "/meals"
+    future = now() + timedelta(days=1)
+    data = {"meal_type": "午餐", "starts_at": future.isoformat(), "venue": "街角咖啡馆", "note": "各付各的"}
+    key = {"Idempotency-Key": "lunch"}
+    assert c.post(meals, json=data).status_code == 404
+    assert a.post(meals, json={**data, "starts_at": now().isoformat()}).status_code == 422
+    assert a.post(meals, json={**data, "place_id": "unknown"}).status_code == 422
+    plan = a.post(meals, json=data, headers=key).json()
+    assert a.post(meals, json=data, headers=key).json() == plan
+    assert a.post(meals, json={**data, "venue": "另一家"}, headers=key).status_code == 409
+    assert b.post(meals, json=data).status_code == 409
+    history = b.get(room + "/messages").json()
+    assert history["meal"] == plan and history["conversation"]["unread_count"] == 1
+    assert len(history["items"]) == 1 and history["items"][0]["id"] == plan["id"]
+    target = meals + "/" + plan["id"]
+    yes = {"status": "accepted"}
+    cancel = {"status": "cancelled"}
+    assert c.put(target, json=yes).status_code == 404
+    assert a.put(target, json=yes).status_code == 403
+    assert b.put(target, json=cancel).status_code == 403
+    assert b.put(target, json=yes).json()["status"] == "accepted"
+    assert b.put(target, json=yes).json()["version"] == 2
+    assert len(a.get(room + "/messages").json()["items"]) == 2
+    assert a.put(target, json=cancel, headers={"If-Match": "1"}).status_code == 412
+    assert b.put(target, json=cancel).json()["status"] == "cancelled"
+    assert b.put(target, json=yes).status_code == 409
+    assert a.post(meals, json=data, headers=key).json()["status"] == "cancelled"
+    again = b.post(meals, json=data).json()
+    assert a.put(meals + "/" + again["id"], json={"status": "declined"}).json()["status"] == "declined"
+    assert a.post(meals, json=data).is_success
+    assert a.put(room + "/status", json={"status": "ended"}).is_success
+    assert b.get(room + "/messages").json()["meal"]["status"] == "cancelled"
+    assert b.post(meals, json=data).status_code == 409
+    b.put(API + "/blocks/" + me(a)["id"])
+    assert a.get(room + "/meal-draft").status_code == 404
+    assert a.put(target, json=cancel).status_code == 404
+
+
+def test_meal_draft_follows_visible_post_and_expiry(make_user, monkeypatch):
+    from datetime import datetime, timedelta
+
+    from app.core import now
+    from app.modules.social import meal_plans
+
+    a, b = make_user("diner"), make_user("partner")
+    start = now() + timedelta(hours=2)
+    window = {"kind": "once", "start_at": start.isoformat(), "end_at": (start + timedelta(hours=1)).isoformat(),
+              "timezone": "Asia/Shanghai"}
+    post = b.post(API + "/mates", json={"meal_type": "晚餐", "mode": "offline", "body": "一起吃饭",
+                                       "windows": [window]}).json()
+    invite = a.post(API + "/contact-requests", json={"target_user_id": me(b)["id"], "post_id": post["id"]}).json()
+    chat = accept(b, invite["id"], "contact").json()["conversation_id"]
+    room = f"{API}/conversations/{chat}"
+    draft = b.get(room + "/meal-draft").json()
+    assert draft["meal_type"] == "晚餐" and datetime.fromisoformat(draft["starts_at"]) == start
+    assert b.delete(API + "/mates/" + post["id"]).is_success
+    assert a.get(room + "/meal-draft").json() is None
+    data = {"meal_type": "晚餐", "starts_at": start.isoformat(), "venue": "楼下的咖啡厅"}
+    plan = b.post(room + "/meals", json=data).json()
+    url = room + "/meals/" + plan["id"]
+    assert b.put(url, json={"status": "cancelled"}).is_success
+    plan = b.post(room + "/meals", json=data).json()
+    monkeypatch.setattr(meal_plans, "now", lambda: start)
+    assert a.put(room + "/meals/" + plan["id"], json={"status": "accepted"}).status_code == 409
+    assert a.get(room + "/messages").json()["meal"]["status"] == "expired"
+    assert a.post(room + "/meals", json={**data, "starts_at": (start + timedelta(days=1)).isoformat()}).is_success
+
+
 def test_moderation_favorites_and_permissions(make_user):
     a, b, mod = [make_user(name) for name in ("alice", "bob", "admin")]
     admin_id = me(mod)["id"]

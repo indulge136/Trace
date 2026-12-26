@@ -20,7 +20,7 @@ from app.modules.places import Answer, Question
 from app.modules.record_engagement import RecordComment, RecordLike
 from app.modules.records import Recipient
 from app.modules.social.accounts import password_hash
-from app.modules.social.models import Conversation, Group, GroupMember, Message
+from app.modules.social.models import ContactRequest, Conversation, Group, GroupMember, MealPlan, Message
 from app.modules.social.relationships import friend_list, pair_key
 from app.sample_community import (
     CHATS, GROUPS, INQUIRIES, INVITATIONS, JOURNALS, MEALS, NEARBY_ENTRIES, PROFILES, SHARED_TRAILS, TRAILS,
@@ -1011,6 +1011,53 @@ def _meal_times(plan, instant):
                  end_at=(start + timedelta(minutes=minutes)).isoformat(), timezone=zone.key)]
 
 
+def _sample_meal_chat(db, instant, post_id, author_id):
+    # Only seed the fictional pair once. A declined invite or ended chat stays that way.
+    low, high = sorted((DEMO_ID, author_id))
+    if db.scalar(select(Conversation.id).filter_by(user_low=low, user_high=high)):
+        return
+    key = pair_key(low, high)
+    if db.scalar(select(ContactRequest.id).filter_by(pair_key=key)):
+        return
+    post = db.get(MatePost, post_id)
+    if not post or post.author_id != author_id or post.status != "active" or post.state != "open":
+        return
+    if author_id in blocked_ids(db, db.get(User, DEMO_ID)):
+        return
+    from app.modules.social.meal_plans import MealProposal, invitation_text
+
+    local = instant.astimezone(ZoneInfo("Asia/Shanghai"))
+    lunch = (local + timedelta(days=1)).replace(hour=12, minute=10, second=0, microsecond=0)
+    while lunch.weekday() >= 5:
+        lunch += timedelta(days=1)
+    card = MealProposal(
+        meal_type="午餐", starts_at=utc(lunch), venue="中南路写字楼 · 一楼咖啡店门口",
+        note="各付各的，吃完一起走回公司。",
+    )
+    start = instant - timedelta(minutes=15)
+    chat = Conversation(user_low=low, user_high=high, pair_key=key, created_at=start)
+    db.add(chat)
+    db.flush()
+    db.add(ContactRequest(sender_id=DEMO_ID, recipient_id=author_id, post_id=post_id,
+                          conversation_id=chat.id, status="accepted", created_at=start))
+    messages = [
+        (author_id, "我看你也在中南路上班，楼下那家砂锅试过吗？"),
+        (DEMO_ID, "还没！我十二点下楼，走过去要多久呀？"),
+        (author_id, "五分钟就到，午休来得及。"),
+        (author_id, invitation_text(card, "Asia/Shanghai")),
+    ]
+    invitation_id = uid()
+    for index, (sender, body) in enumerate(messages):
+        sent = start + timedelta(minutes=3 * index)
+        db.add(Message(
+            id=invitation_id if index == len(messages) - 1 else uid(),
+            conversation_id=chat.id, sender_id=sender, body=body, created_at=sent, read_at=sent,
+        ))
+    db.flush()
+    db.add(MealPlan(id=invitation_id, created_at=instant - timedelta(minutes=6), **card.model_dump()))
+    db.flush()
+
+
 def _seed_meals(db: Session, instant: datetime):
     if not demo_available(db):
         return
@@ -1063,6 +1110,9 @@ def _seed_meals(db: Session, instant: datetime):
         if plan.handle == "after_rain":
             db.add(MateReply(post_id=key, author_id=DEMO_ID, body="我在附近，周三中午有空。"))
     db.flush()
+    for key, plan in invitations.items():
+        if plan.handle == "after_rain" and plan.handle in authors:
+            _sample_meal_chat(db, instant, key, authors[plan.handle])
 
 
 def _discussions(db, people, places, topics, instant, rng):

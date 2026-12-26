@@ -2,15 +2,15 @@
 import { Coffee, MoonStar, Soup, Sun, Sunrise, Sunset } from 'lucide-vue-next'
 import { mealTypes, type MealType } from './mates'
 
-defineProps<{ search?: boolean }>()
+defineProps<{ search?: boolean; specific?: boolean }>()
 const meal = defineModel<MealType>({ required: true })
 const icons = { 早餐: Sunrise, 午餐: Sun, 下午茶: Coffee, 晚餐: Sunset, 夜宵: MoonStar, 不限餐次: Soup }
 </script>
 
 <template>
-  <div class="meals" role="group" aria-label="餐次">
+  <div class="meals" :class="{ specific }" role="group" aria-label="餐次">
     <button
-      v-for="item in mealTypes"
+      v-for="item in specific ? mealTypes.slice(1) : mealTypes"
       :key="item"
       type="button"
       :aria-pressed="meal === item"
@@ -27,6 +27,9 @@ const icons = { 早餐: Sunrise, 午餐: Sun, 下午茶: Coffee, 晚餐: Sunset,
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: clamp(3px, 1vw, 9px);
+}
+.meals.specific {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
 }
 button {
   display: flex;
@@ -55,7 +58,7 @@ button:last-child svg {
   color: #716195;
   fill: #e4d5ff;
 }
-button:nth-child(4) svg {
+button:nth-last-child(3) svg {
   color: #915234;
   fill: #ffd4b7;
 }

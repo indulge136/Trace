@@ -982,6 +982,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/conversations/{cid}/meal-draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Meal Draft */
+        get: operations["meal_draft_api_v1_conversations__cid__meal_draft_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/conversations/{cid}/meals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Propose */
+        post: operations["propose_api_v1_conversations__cid__meals_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/conversations/{cid}/meals/{mid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Decide */
+        put: operations["decide_api_v1_conversations__cid__meals__mid__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/favorites": {
         parameters: {
             query?: never;
@@ -3283,6 +3334,87 @@ export interface components {
             counts?: {
                 [key: string]: number;
             };
+        };
+        /** MealDecision */
+        MealDecision: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "accepted" | "declined" | "cancelled";
+        };
+        /** MealDetails */
+        MealDetails: {
+            /**
+             * Meal Type
+             * @enum {string}
+             */
+            meal_type: "早餐" | "午餐" | "下午茶" | "晚餐" | "夜宵" | "不限餐次";
+            /**
+             * Starts At
+             * Format: date-time
+             */
+            starts_at: string;
+            /** Venue */
+            venue: string;
+            /** Place Id */
+            place_id?: string | null;
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+            /** Id */
+            id: string;
+            /** Sender Id */
+            sender_id: string;
+            /** Version */
+            version: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "accepted" | "declined" | "cancelled" | "expired" | "elapsed";
+        };
+        /** MealDraft */
+        MealDraft: {
+            /** Post Id */
+            post_id: string;
+            /** Version */
+            version: number;
+            /**
+             * Meal Type
+             * @enum {string}
+             */
+            meal_type: "早餐" | "午餐" | "下午茶" | "晚餐" | "夜宵" | "不限餐次";
+            /** Starts At */
+            starts_at: string | null;
+            /** Venue */
+            venue: string;
+            /** Place Id */
+            place_id: string | null;
+        };
+        /** MealProposal */
+        MealProposal: {
+            /**
+             * Meal Type
+             * @enum {string}
+             */
+            meal_type: "早餐" | "午餐" | "下午茶" | "晚餐" | "夜宵" | "不限餐次";
+            /**
+             * Starts At
+             * Format: date-time
+             */
+            starts_at: string;
+            /** Venue */
+            venue: string;
+            /** Place Id */
+            place_id?: string | null;
+            /**
+             * Note
+             * @default
+             */
+            note: string;
         };
         /** MealWeek */
         MealWeek: {
@@ -6378,6 +6510,110 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    meal_draft_api_v1_conversations__cid__meal_draft_get: {
+        parameters: {
+            query?: {
+                post_id?: string | null;
+            };
+            header?: never;
+            path: {
+                cid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MealDraft"] | null;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    propose_api_v1_conversations__cid__meals_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MealProposal"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MealDetails"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    decide_api_v1_conversations__cid__meals__mid__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cid: string;
+                mid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MealDecision"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MealDetails"];
                 };
             };
             /** @description Validation Error */

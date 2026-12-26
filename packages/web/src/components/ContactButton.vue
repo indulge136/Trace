@@ -27,8 +27,15 @@ async function contact() {
   busy.value = true
   try {
     const profile = await api('/users/' + props.user.id)
-    if (profile.conversation_id) await router.push('/conversations/' + profile.conversation_id)
-    else if (profile.contact_request) await router.push('/inbox?tab=requests')
+    if (profile.conversation_id) {
+      await router.push({
+        path: '/conversations/' + profile.conversation_id,
+        state:
+          props.meal && props.postId
+            ? { mealPost: props.postId, mealMatch: history.state?.mealMatch ?? null }
+            : undefined,
+      })
+    } else if (profile.contact_request) await router.push('/inbox?tab=requests')
     else {
       failure.value = ''
       showing.value = true

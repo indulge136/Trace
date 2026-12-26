@@ -2841,6 +2841,185 @@
         }
       }
     },
+    "/api/v1/conversations/{cid}/meal-draft": {
+      "get": {
+        "tags": [
+          "账号与互动"
+        ],
+        "summary": "Meal Draft",
+        "operationId": "meal_draft_api_v1_conversations__cid__meal_draft_get",
+        "parameters": [
+          {
+            "name": "cid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Cid"
+            }
+          },
+          {
+            "name": "post_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Post Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/MealDraft"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Meal Draft Api V1 Conversations  Cid  Meal Draft Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/conversations/{cid}/meals": {
+      "post": {
+        "tags": [
+          "账号与互动"
+        ],
+        "summary": "Propose",
+        "operationId": "propose_api_v1_conversations__cid__meals_post",
+        "parameters": [
+          {
+            "name": "cid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Cid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MealProposal"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MealDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/conversations/{cid}/meals/{mid}": {
+      "put": {
+        "tags": [
+          "账号与互动"
+        ],
+        "summary": "Decide",
+        "operationId": "decide_api_v1_conversations__cid__meals__mid__put",
+        "parameters": [
+          {
+            "name": "cid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Cid"
+            }
+          },
+          {
+            "name": "mid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Mid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MealDecision"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MealDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/favorites": {
       "get": {
         "tags": [
@@ -10902,6 +11081,219 @@
           "day"
         ],
         "title": "MealDay"
+      },
+      "MealDecision": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "accepted",
+              "declined",
+              "cancelled"
+            ],
+            "title": "Status"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "title": "MealDecision"
+      },
+      "MealDetails": {
+        "properties": {
+          "meal_type": {
+            "type": "string",
+            "enum": [
+              "早餐",
+              "午餐",
+              "下午茶",
+              "晚餐",
+              "夜宵",
+              "不限餐次"
+            ],
+            "title": "Meal Type"
+          },
+          "starts_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Starts At"
+          },
+          "venue": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Venue"
+          },
+          "place_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Place Id"
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 100,
+            "title": "Note",
+            "default": ""
+          },
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "sender_id": {
+            "type": "string",
+            "title": "Sender Id"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "accepted",
+              "declined",
+              "cancelled",
+              "expired",
+              "elapsed"
+            ],
+            "title": "Status"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "meal_type",
+          "starts_at",
+          "venue",
+          "id",
+          "sender_id",
+          "version",
+          "status"
+        ],
+        "title": "MealDetails"
+      },
+      "MealDraft": {
+        "properties": {
+          "post_id": {
+            "type": "string",
+            "title": "Post Id"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "meal_type": {
+            "type": "string",
+            "enum": [
+              "早餐",
+              "午餐",
+              "下午茶",
+              "晚餐",
+              "夜宵",
+              "不限餐次"
+            ],
+            "title": "Meal Type"
+          },
+          "starts_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Starts At"
+          },
+          "venue": {
+            "type": "string",
+            "title": "Venue"
+          },
+          "place_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Place Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "post_id",
+          "version",
+          "meal_type",
+          "starts_at",
+          "venue",
+          "place_id"
+        ],
+        "title": "MealDraft"
+      },
+      "MealProposal": {
+        "properties": {
+          "meal_type": {
+            "type": "string",
+            "enum": [
+              "早餐",
+              "午餐",
+              "下午茶",
+              "晚餐",
+              "夜宵",
+              "不限餐次"
+            ],
+            "title": "Meal Type"
+          },
+          "starts_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Starts At"
+          },
+          "venue": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Venue"
+          },
+          "place_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Place Id"
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 100,
+            "title": "Note",
+            "default": ""
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "meal_type",
+          "starts_at",
+          "venue"
+        ],
+        "title": "MealProposal"
       },
       "MealWeek": {
         "properties": {

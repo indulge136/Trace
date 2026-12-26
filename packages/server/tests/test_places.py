@@ -483,6 +483,8 @@ def test_sample_trails_use_only_elapsed_time():
 
 def test_sample_data_is_optional_and_reusable(client, make_user, monkeypatch):
     from collections import defaultdict
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
 
     from app.samples import DEMO_ID, JOURNALS, TRAIL_ID, populate
 
@@ -529,6 +531,15 @@ def test_sample_data_is_optional_and_reusable(client, make_user, monkeypatch):
     assert client.get(API + "/config").json()["demo_enabled"]
     demo = create(client, "/auth/demo")
     assert demo["id"] == DEMO_ID and demo["display_name"] == "微小派"
+    rooms = client.get(API + "/conversations").json()["items"]
+    lunch = [row for row in rooms if row["user"]["handle"] == "after_rain"]
+    assert len(lunch) == 1
+    url = API + "/conversations/" + lunch[0]["id"] + "/messages"
+    card = client.get(url).json()["meal"]
+    assert card["status"] == "pending" and card["sender_id"] == lunch[0]["user"]["id"]
+    local = datetime.fromisoformat(card["starts_at"]).astimezone(ZoneInfo("Asia/Shanghai"))
+    assert local.weekday() < 5 and local.strftime("%H:%M") == "12:10"
+    assert member.get(url).status_code == 404
     groups = client.get(API + "/groups").json()["items"]
     assert {g["name"] for g in groups} == {"恋人", "朋友", "亲人"}
     people = client.get(API + "/friends").json()["items"]

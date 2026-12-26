@@ -2,10 +2,13 @@ import { ref } from 'vue'
 import { api } from '@/api/client'
 import { useApp } from '@/store'
 import type { User } from '@/types'
+import type { components } from '../../../../contracts/schema'
 
 export type Page<T> = { items: T[]; next_cursor?: string | null }
 export type Group = { id: string; name: string; member_ids: string[]; version: number }
 export type Message = { id: string; sender_id: string; body: string; created_at: string; read_at?: string }
+export type MealPlan = components['schemas']['MealDetails']
+export type MealDecision = components['schemas']['MealDecision']['status']
 export type Chat = {
   id: string
   user: User

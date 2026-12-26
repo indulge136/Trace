@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import { Bell, BellOff, CalendarPlus, Pencil, Plus, Trash2 } from 'lucide-vue-next'
 import { requestKey } from '@/api/client'
+import { calendarUTC, downloadCalendar } from '@/calendar'
 import { localInput } from '@/time'
 import { useApp } from '@/store'
 import { useCapture, type Reminder } from './capture'
@@ -83,7 +84,7 @@ async function toggleNotifications(event: Event) {
 function calendar() {
   const names = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA']
   const now = new Date()
-  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Trace//Reminders//ZH']
+  const lines: string[] = []
   for (const rule of enabled.value) {
     const start = new Date(localInput(now).slice(0, 10) + 'T' + rule.time)
     for (let offset = 0; offset <= 7; offset++) {
@@ -97,14 +98,13 @@ function calendar() {
     lines.push(
       'BEGIN:VEVENT',
       'UID:' + rule.id + '@trace',
-      'DTSTAMP:' + now.toISOString().replace(/[-:]|[.][0-9]+/g, ''),
+      'DTSTAMP:' + calendarUTC(now),
       'DTSTART:' + localInput(start).replace(/[-:]/g, '') + '00',
       'DURATION:PT5M',
       'RRULE:FREQ=WEEKLY;BYDAY=' + rule.weekdays.map((day) => names[day]).join(','),
       'SUMMARY:Trace · 记录足迹',
       'URL:' + location.origin + '/record',
-      'DESCRIPTION:整理今天的照片',
-      '  ' + location.origin + '/me/journey?mode=photos',
+      'DESCRIPTION:整理今天的照片 ' + location.origin + '/me/journey?mode=photos',
       'BEGIN:VALARM',
       'TRIGGER:PT0M',
       'ACTION:DISPLAY',
@@ -113,12 +113,7 @@ function calendar() {
       'END:VEVENT',
     )
   }
-  lines.push('END:VCALENDAR', '')
-  const a = document.createElement('a')
-  a.href = URL.createObjectURL(new Blob([lines.join('\r\n')], { type: 'text/calendar;charset=utf-8' }))
-  a.download = 'Trace-reminders.ics'
-  a.click()
-  window.setTimeout(() => URL.revokeObjectURL(a.href), 5000)
+  downloadCalendar('Reminders', lines)
 }
 </script>
 <template>
