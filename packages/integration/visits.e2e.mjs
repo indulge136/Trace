@@ -64,7 +64,7 @@ test('桌面发单、手机现场交付、验收与积分到账', async (t) => {
     assert.equal(page.url(), before)
   }
   await a.goto('/places/' + id)
-  await a.getByText('帮我看看', { exact: true }).click()
+  await a.getByRole('main').getByText('帮我看看', { exact: true }).click()
   await a.getByPlaceholder('一句话描述你想确认的事').fill('带娃早餐店入口探访')
   await click(a, '下一步')
   await a.getByPlaceholder('希望对方在现场确认什么？').first().fill('门口有没有台阶？')
