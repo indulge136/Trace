@@ -16,6 +16,7 @@ import {
   CheckCircle2,
   CircleAlert,
   Bookmark,
+  Store,
 } from 'lucide-vue-next'
 import { useApp } from './store'
 import Avatar from './components/Avatar.vue'
@@ -31,13 +32,18 @@ const items = [
   { path: '/inbox', name: '消息', icon: Bell },
   { path: '/me', name: '我的', icon: UserRound },
 ]
-const homeActive = computed(() => view.path.startsWith('/home/'))
+const navigation = computed(() =>
+  items.flatMap((n) => {
+    if (n.path === '/record')
+      return app.config.visits_enabled ? [{ path: '/visits', name: '探店', icon: Store }] : []
+    return [n]
+  }),
+)
+const homeActive = computed(() => view.path.startsWith('/home/') || view.path === '/visits')
+const navByPath = (path: string) => items.find((item) => item.path === path)!
 const bottom = computed(() => [
-  homeActive.value && view.path === '/home/friends' ? items[1] : items[0],
-  items[2],
-  items[3],
-  items[4],
-  items[5],
+  navByPath(view.path === '/home/friends' ? '/home/friends' : '/home/discover'),
+  ...['/mates', '/record', '/inbox', '/me'].map(navByPath),
 ])
 const selected = (path: string) => view.path === path || view.path.startsWith(path + '/')
 const pageKey = computed(
@@ -75,7 +81,7 @@ onBeforeUnmount(() => {
       >
       <nav aria-label="主导航">
         <RouterLink
-          v-for="nav in items.filter((n) => n.path !== '/record')"
+          v-for="nav in navigation"
           :key="nav.path"
           :to="nav.path"
           class="nav-item"
@@ -111,7 +117,8 @@ onBeforeUnmount(() => {
       >
       <button v-else class="icon-btn" aria-label="返回" @click="back"><ChevronLeft /></button>
       <div v-if="homeActive" class="mobile-switch">
-        <RouterLink to="/home/discover">发现</RouterLink><RouterLink to="/home/friends">亲友</RouterLink>
+        <RouterLink to="/home/discover" :class="{ 'router-link-active': view.path === '/visits' }">发现</RouterLink>
+        <RouterLink to="/home/friends">亲友</RouterLink>
       </div>
       <span v-else class="mobile-label">{{ view.path.startsWith('/records/') ? '帖子详情' : 'Trace' }}</span>
       <RouterLink v-if="app.me" to="/me" aria-label="我的"><Avatar :user="app.me" :size="32" /></RouterLink>
@@ -125,7 +132,10 @@ onBeforeUnmount(() => {
         v-for="nav in bottom"
         :key="nav.path"
         :to="nav.path"
-        :class="{ selected: selected(nav.path), newpost: nav.path === '/record' }"
+        :class="{
+          selected: selected(nav.path) || (nav.path.startsWith('/home/') && view.path.startsWith('/visits')),
+          newpost: nav.path === '/record',
+        }"
       >
         <span
           ><component

@@ -7,7 +7,7 @@
     "dev": "pnpm --filter @trace/web dev",
     "contracts": "uv run --directory packages/server python -m scripts.export_openapi && openapi-typescript packages/contracts/openapi.json -o packages/contracts/schema.d.ts",
     "smoke": "node --test packages/integration/smoke.test.mjs",
-    "e2e": "node --test --test-concurrency=1 packages/integration/accounts.e2e.mjs packages/integration/places.e2e.mjs packages/integration/records.e2e.mjs packages/integration/mates.e2e.mjs"
+    "e2e": "node --test --test-concurrency=1 packages/integration/accounts.e2e.mjs packages/integration/places.e2e.mjs packages/integration/records.e2e.mjs packages/integration/mates.e2e.mjs packages/integration/visits.e2e.mjs"
   },
   "devDependencies": {
     "openapi-typescript": "^7.9.1",

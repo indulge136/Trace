@@ -7,6 +7,7 @@ import { useApp } from './store'
 import mates from './pages/mates/routes'
 import social from './pages/social/routes'
 import places from './pages/places/routes'
+import visits from './pages/visits/routes'
 
 const router = createRouter({
   history: createWebHistory(),
@@ -16,6 +17,7 @@ const router = createRouter({
   routes: [
     { path: '/', redirect: '/home/discover' },
     ...places,
+    ...visits,
     ...mates,
     ...social,
     { path: '/status', component: () => import('./pages/StatusPage.vue') },
@@ -35,6 +37,7 @@ const state = app.runWithContext(() => useApp(pinia))
 const initialized = state.init()
 router.beforeEach(async (to) => {
   await initialized
+  if (!state.me && to.meta.visitAuth) return { path: '/login', query: { redirect: to.fullPath } }
   if (
     !state.me &&
     /^\/(?:record(?:$|\/)|inbox|admin|me(?:$|\/)|day\/|conversations\/|home\/friends|questions\/new|mates\/new|mates\/[^/]+\/edit)/.test(

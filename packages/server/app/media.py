@@ -77,6 +77,9 @@ def bind_media(db, actor, ids: list[str], kind: str, target_id: str, *, draft_id
 
 
 def allowed(db, asset, viewer):
+    if asset.kind == "visit":
+        from app.modules.visits.service import media_allowed
+        return media_allowed(db, asset, viewer)
     user_id = viewer.id if viewer else None
     if blocked(db, asset.owner_id, user_id):
         return False

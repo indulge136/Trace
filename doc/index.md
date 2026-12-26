@@ -3,6 +3,9 @@
 | 主题 | 入口 |
 | --- | --- |
 | 功能、权限、存储、地图及样例来源 | [架构设计](./product-development/architecture.md) |
+| 探店展示版入口、演示步骤和验证记录 | [探店第一阶段](./integration/visits.md) |
+| 探店委托、现场反馈、赏金结算与开发验收 | [探店功能设计](./product-development/shop-exploration.md) |
+| 探店产品汇报、五项创新、外部证据与武汉试点方案 | [探店产品优势与验证方案](./product-development/shop-exploration-value.md) |
 | 武汉展示版照片与来源 | [图片清单](./product-development/sample-credits.md) |
 | Docker 启停、配置、备份与恢复 | [运行指南](./operations/docker.md) |
 | 本地开发、契约、端到端测试和验证范围 | [联调指南](./integration/development.md) |

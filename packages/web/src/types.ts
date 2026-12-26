@@ -10,6 +10,7 @@ export interface User {
   timezone?: string
   version?: number
   unread_count?: number
+  has_visits?: boolean
 }
 export interface Place {
   id: string

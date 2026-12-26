@@ -1,0 +1,53 @@
+<script setup lang="ts">
+import { computed } from 'vue'
+import { MapPin } from 'lucide-vue-next'
+import type { Place } from '@/types'
+
+const props = defineProps<{ place: Place; distance?: number | null }>()
+const emit = defineEmits<{ locate: [center: [number, number]] }>()
+const center = computed<[number, number] | undefined>(() => {
+  const { lat, lon } = props.place
+  if (lat != null && lon != null && Math.abs(lat) <= 90 && Math.abs(lon) <= 180) return [lat, lon]
+})
+</script>
+
+<template>
+  <span v-if="!place.id" class="v-place"><MapPin :size="15" />地点受限</span>
+  <RouterLink v-else-if="!center" class="v-place v-link" :to="'/places/' + place.id">
+    <MapPin :size="15" />{{ place.name }}
+  </RouterLink>
+  <button
+    v-else
+    type="button"
+    class="v-place"
+    :aria-label="'在地图上查看' + place.name"
+    title="在地图上查看"
+    @click="emit('locate', center)"
+  >
+    <MapPin :size="15" /><span>{{ place.name }}</span>
+    <small v-if="distance != null">{{ distance }} m</small>
+  </button>
+</template>
+
+<style scoped>
+.v-place {
+  width: fit-content;
+  max-width: 100%;
+  min-width: 0;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+button.v-place {
+  min-height: 38px;
+  margin: -8px -6px;
+  padding: 0 6px;
+  border-radius: 9px;
+}
+button.v-place:is(:hover, :focus-visible, :active) {
+  background: var(--soft);
+  text-decoration: underline;
+}
+small {
+  white-space: nowrap;
+}
+</style>

@@ -46,6 +46,7 @@ corepack pnpm build
 $env:TRACE_DATA_DIR=Join-Path $env:TEMP ('trace-e2e-' + [guid]::NewGuid())
 $env:DATABASE_URL='sqlite:///' + $env:TRACE_DATA_DIR.Replace('\','/') + '/trace.db'
 $env:TRACE_E2E='1'
+$env:TRACE_VISITS_MODE='demo'
 $env:TRACE_SAMPLE='0'
 uv run --directory packages/server uvicorn app.main:app --host 127.0.0.1 --port 18083 --no-access-log
 ```
@@ -60,3 +61,5 @@ corepack pnpm e2e
 本轮在 Windows 上运行了 SQLite 和独立 PostgreSQL 16 / PostGIS 3.5 测试，以及 Edge 生产构建的 8 项浏览器回归。浏览器通过多个隔离上下文覆盖 360、375、390 像素手机视口和桌面视口。验证了添加好友、分组、聊天、屏蔽、手动补录、底图请求失败、问答、发现卡片与选中预览、地图移动后就近搜索、点赞收藏评论与热度排序、照片与撤回、按兴趣跨地点找搭子、搭子筛选、引用失效和讨论管理。行程测试用模拟定位与加速时钟。手机实机的相机、定位精度及后台行为需要结合具体设备复核。
 
 另在专用 PostgreSQL 实例建立三账号、好友、定向图文、问答和讨论，执行 `pg_dump`、`pg_restore`、媒体复制与重复迁移。恢复后核对业务表记录数、展示图和缩略图哈希，并以作者、收件人和第三人重读。备份操作见 [运行指南](../operations/docker.md)。
+
+加入探店后的验证范围见[探店第一阶段](./visits.md)。本地 Uvicorn 单进程调试若需自动推进超时，另开同一数据库环境运行 `uv run --directory packages/server python -m app.modules.visits.worker`。Compose 已自动运行此服务。

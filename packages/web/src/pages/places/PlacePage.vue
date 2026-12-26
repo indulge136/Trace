@@ -187,6 +187,10 @@ onUnmounted(() => {
             ><PencilLine :size="17" />记一笔</RouterLink
           >
           <template v-if="!isPrivate">
+            <template v-if="app.config.visits_enabled && place.kind === 'place'">
+              <RouterLink class="btn" :to="{path:'/visits/new',query:{place_id:place.id}}">请人去看看</RouterLink>
+              <RouterLink class="btn" :to="{path:'/visits',query:{place_id:place.id}}">这里的探店需求</RouterLink>
+            </template>
             <RouterLink
               class="btn primary"
               :to="{ path: '/questions/new', query: { node_id: place.id, q: keyword || undefined } }"

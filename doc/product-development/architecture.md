@@ -6,6 +6,7 @@
 
 | 功能 | Web 路由 | 服务端目录（相对 `packages/server/app/`） |
 | --- | --- | --- |
+| [探店委托、报告、模拟积分和争议](../integration/visits.md) | `/visits`、`/visits/new`、`/visits/:id`、`/visits/:id/report`、`/visits/wallet`、`/admin/visits` | `modules/visits/`、`media.py`、`modules/social/` |
 | 发现、检索、地点、私人地点簿、问答 | `/home/discover`、`/search`、`/places/:id`、`/me/places`、`/questions/new`、`/me/questions` | `modules/places/` |
 | 日常与体验、草稿、受众、个人/亲友时间线、行程 | `/record`、`/records/:id`、`/me/drafts`、`/me/records`、`/home/friends`、`/day/:userId`、`/me/journey` | `modules/records.py`、`modules/record_engagement.py`、`media.py` |
 | 搭子检索、发布、管理、讨论 | `/mates`、`/mates/new`、`/me/mates` | `modules/mates/` |
@@ -17,7 +18,7 @@
 - `app/main.py` 组装 FastAPI、校验来源、限频并记录请求编号、路由模板、状态和耗时。`core.py` 提供 SQLAlchemy 会话、授权与游标。PostgreSQL 的写入使用事务、行锁和唯一约束。轻量开发模式使用 SQLite WAL 和显式写事务。版本更新用 `If-Match` 检测冲突，带幂等键的内容创建和回执在同一事务内提交。
 - Compose 使用 PostgreSQL 16 与 PostGIS 3.5。`migrations/versions/` 提供初始结构和 PostGIS、pg_trgm 索引。地点树允许城市、嵌套区域、独立地点和本人私有点。地理坐标为 WGS84，按范围查询使用递归层级和经纬度，半径查询在 PostgreSQL 中先通过 GiST 筛选，再计算球面距离。
 - 浏览器默认通过 Leaflet 请求 OpenStreetMap 瓦片。底图关闭或请求失败时仍保留坐标点位、文字目录、手动选址和列表。地点名称与内容来自站内目录，允许补录和纠错。位置权限仅在点击定位或开启行程后请求。
-- `POST /discovery/feed` 按独立帖子分页，同一地点可以有多条公开内容。「热门」按当前访问者可见的互动计算，分数为 `(1 + 赞数 + 2 × 收藏数 + 3 × 评论数) / (1 + 周龄)^1.4`。周龄按记录时间计算，精确到秒。最新按记录时间倒序，待回答只展示开放且暂无可见答案的问题。地图沿用地点与目录查询 `/discovery/search` 的区域和主题条件。
+- `POST /discovery/feed` 按独立帖子分页，同一地点可以有多条公开内容。「热门」按当前访问者可见的互动计算，分数为 `(1 + 赞数 + 2 × 收藏数 + 3 × 评论数) / (1 + 周龄)^1.4`。周龄按记录时间计算，精确到秒。「最新」按记录时间倒序。展示模式下第三项「探店」使用 `/visits` 委托数据，与热门和最新共用 `DiscoveryLayout.vue` 和地图组件。问答保留在地点页和个人问答页。
 - 地图标记只取公开展示的具体地点。邻近点聚合后可以展开查看每条帖子的类型、作者和内容。移动地图后点「搜索此区域」，请求携带地图中心和半径，默认 3 公里，可改为 1、5、10 公里。距离相同时按热度排序。用户点击定位时才请求当前位置。
 - 详情与卡片共用点赞、收藏、评论状态。点赞与收藏使用 PUT / DELETE，评论创建使用幂等键。评论范围与发布评论时的帖子范围绑定。指定亲友的评论只对评论者与帖子作者可见，公开评论支持举报。撤销分享、屏蔽或删除后，访问权限在服务器重新校验，收藏和通知按当前权限返回。
 - 搭子页支持自填主题、别名、正文、方式、地理范围、人数和可组合的时间条件。先校验条件再排序，每个周期时段单独保留星期、起始分钟、时长、时区和有效期。一次性时间按 UTC 做区间交集。开启个性化后可使用近期公开足迹的主题。`/mates/interpret` 用本地规则给出可修改的候选条件，用户确认后应用。

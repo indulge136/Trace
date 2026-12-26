@@ -19,6 +19,8 @@ from app import media
 from app.core import COOKIE, DATA_DIR, DB, SessionLocal, page_context, token_hash, uid
 from app.modules import mates, places, record_engagement, records, social
 from app.modules.health import router as health_router
+from app.modules.visits.router import router as visits_router
+from app.modules.visits.service import enabled as visits_enabled
 
 
 def maintenance():
@@ -48,6 +50,9 @@ async def lifespan(app):
 
             with SessionLocal.begin() as db:
                 populate(db)
+                if visits_enabled():
+                    from app.modules.visits.samples import seed
+                    seed(db)
     task = asyncio.create_task(worker())
     yield
     task.cancel()
@@ -65,6 +70,7 @@ app = FastAPI(
 )
 for router in (
     health_router,
+    visits_router,
     social.router,
     places.router,
     mates.router,
@@ -90,6 +96,7 @@ def config(db: DB):
         "max_image_bytes": media.MAX_BYTES,
         "sample": sample,
         "demo_enabled": demo_enabled,
+        "visits_enabled": visits_enabled(),
         "tile_url": "https://tile.openstreetmap.org/{z}/{x}/{y}.png" if tile_url == "default" else tile_url,
     }
 
@@ -212,6 +219,9 @@ async def api_limits(request: Request, call_next):
 
 web_root = Path(__file__).resolve().parents[2] / "web" / "dist"
 if (web_root / "assets").is_dir():
+    # Some Windows installations register JavaScript as text/plain.
+    import mimetypes
+    mimetypes.add_type("text/javascript", ".js")
     app.mount("/assets", StaticFiles(directory=web_root / "assets"))
 
     @app.get("/{path:path}", include_in_schema=False)

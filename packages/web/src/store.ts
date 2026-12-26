@@ -11,7 +11,7 @@ export const useApp = defineStore('app', () => {
   const unread = ref(0)
   const message = ref('')
   const warning = ref(false)
-  const config = ref({ sample: false, demo_enabled: false, tile_url: '' })
+  const config = ref({ sample: false, demo_enabled: false, tile_url: '', visits_enabled:false })
   const promptText = ref('')
   let timer = 0
   let confirmCallback: ((value: boolean) => void) | undefined

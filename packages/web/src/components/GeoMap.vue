@@ -29,6 +29,7 @@ const props = defineProps<{
   origin?: [number, number]
   moving?: boolean
   zoom?: number
+  instantZoom?: boolean
   frame?: number
   segments?: string[][]
 }>()
@@ -204,6 +205,7 @@ function zoom(by: number) {
 onMounted(() => {
   map = L.map(root.value!, {
     zoomControl: false,
+    zoomAnimation: !props.instantZoom,
     attributionControl: false,
     maxZoom: 19,
     minZoom: 2,

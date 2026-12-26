@@ -51,6 +51,14 @@ def chat_for(db, cid, actor):
 def notification_path(db, actor, item):
     target = item.target_id
     kind = item.kind
+    if kind == "visit_admin" and actor.role == "admin":
+        return "/admin/visits"
+    if kind == "visit":
+        from app.modules.visits.models import Task
+        task = db.get(Task, target)
+        if task and actor.id in (task.requester_id, task.helper_id):
+            return "/visits/" + target
+        return None
     if kind in ("friend", "contact"):
         row = db.get(FriendRequest if kind == "friend" else ContactRequest, target)
         if not row or actor.id not in (row.sender_id, row.recipient_id):

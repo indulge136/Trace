@@ -1,0 +1,495 @@
+<script setup lang="ts">
+import { computed, ref, watch, nextTick, onBeforeUnmount } from 'vue'
+import { useRouter, useRoute } from 'vue-router'
+import { Plus, Clock3, ArrowUpRight, Coins, Search, ClipboardList, X, LocateFixed } from 'lucide-vue-next'
+import { api, post } from '@/api/client'
+import { type Visit, format, statusLabel } from '@/api/visits'
+import { useApp } from '@/store'
+import { instant } from '@/time'
+import GeoMap, { type Viewport } from '@/components/GeoMap.vue'
+import VisitPlace from './VisitPlace.vue'
+import DiscoveryLayout from '../places/DiscoveryLayout.vue'
+import Modal from '@/components/Modal.vue'
+import PlacePicker from '@/components/PlacePicker.vue'
+import type { Place, Page } from '@/types'
+
+const app = useApp(),
+  route = useRoute(),
+  router = useRouter()
+const scope = computed(() => String(route.query.scope || 'open'))
+const tabs = { open: '顺路接单', posted: '我发布的', taken: '我接的' }
+const q = ref(String(route.query.q || '')),
+  at = ref(String(route.query.at || '')),
+  place = ref<Place | null>(null)
+const list = ref<Visit[]>([]),
+  loading = ref(false),
+  error = ref(''),
+  cursor = ref<string | null>(null)
+
+const filters = ref(false)
+const picker = ref<InstanceType<typeof PlacePicker>>()
+const results = ref<HTMLElement>()
+const expanded = ref(false)
+const locating = ref(false)
+const mapFrame = ref(0)
+const selected = ref('')
+const radius = ref(3000)
+const area = ref<[number, number]>()
+const mapView = ref<Viewport>()
+const pending = ref(false)
+const filterAt = ref('')
+const filterRadius = ref(3000)
+const positionLabel = computed(() =>
+  area.value ? '附近 ' + radius.value / 1000 + ' km' : place.value?.name || '全部地点',
+)
+const hasFilters = computed(() => !!(at.value || place.value || area.value))
+const pins = computed(() =>
+  list.value
+    .filter((t) => t.place.id)
+    .map((t) => ({ id: t.id, name: t.place.name, lat: t.place.lat, lon: t.place.lon })),
+)
+let seq = 0
+let alive = true
+onBeforeUnmount(() => {
+  alive = false
+  seq++
+})
+async function load(more = false) {
+  const request = ++seq
+  error.value = ''
+  loading.value = true
+  if (!more) {
+    list.value = []
+    cursor.value = null
+  }
+  try {
+    const params = {
+      scope: scope.value,
+      q: q.value.trim(),
+      at: at.value ? instant(at.value, 'Asia/Shanghai') : undefined,
+      place_id: place.value?.id,
+      cursor: cursor.value || undefined,
+    }
+    const search = new URLSearchParams()
+    for (const [k, v] of Object.entries(params)) if (v) search.set(k, v)
+    const result =
+      area.value && scope.value === 'open'
+        ? await post<Page<Visit>>('/visits/search', {
+            ...params,
+            scope: undefined,
+            lat: area.value[0],
+            lon: area.value[1],
+            radius: radius.value,
+          })
+        : await api<Page<Visit>>('/visits?' + search)
+    if (request !== seq) return
+    list.value.push(...result.items)
+    cursor.value = result.next_cursor
+    if (!more) {
+      mapFrame.value++
+      if (results.value) results.value.scrollTop = 0
+    }
+  } catch (e) {
+    if (request === seq) error.value = (e as Error).message
+  } finally {
+    if (request === seq) loading.value = false
+  }
+}
+
+function resetMap(view?: Viewport) {
+  pending.value = false
+  mapView.value = view
+  selected.value = ''
+  expanded.value = false
+}
+function change(value: string) {
+  if (value === scope.value) return
+  if (value !== 'open' && !app.me) {
+    router.push({ path: '/login', query: { redirect: '/visits?scope=' + value } })
+    return
+  }
+  area.value = undefined
+  place.value = null
+  at.value = ''
+  q.value = ''
+  resetMap()
+  router.replace({ query: { scope: value } })
+}
+function apply(view?: Viewport) {
+  resetMap(view || (area.value ? { center: area.value, zoom: 14 } : undefined))
+  router.replace({
+    query: {
+      scope: scope.value,
+      q: q.value || undefined,
+      at: at.value || undefined,
+      place_id: place.value?.id,
+    },
+  })
+  load()
+}
+function choosePlace(value: Place | null) {
+  picker.value?.close()
+  place.value = value
+  area.value = undefined
+  apply()
+}
+function clearTime() {
+  at.value = ''
+  apply()
+}
+function openFilters() {
+  filterAt.value = at.value
+  filterRadius.value = radius.value
+  filters.value = true
+}
+function applyFilters(clear = false) {
+  at.value = clear ? '' : filterAt.value
+  radius.value = clear ? 3000 : filterRadius.value
+  filters.value = false
+  if (clear) {
+    q.value = ''
+    choosePlace(null)
+  } else apply()
+}
+function moved(view: Viewport) {
+  mapView.value = view
+  pending.value = scope.value === 'open'
+}
+function searchArea() {
+  if (!mapView.value) return
+  place.value = null
+  area.value = mapView.value.center
+  apply(mapView.value)
+}
+function locate() {
+  picker.value?.close()
+  if (!navigator.geolocation || !window.isSecureContext) {
+    app.toast('无法定位，请在地图上手动选区', 'error')
+    return
+  }
+  locating.value = true
+  const request = seq
+  navigator.geolocation.getCurrentPosition(
+    (p) => {
+      locating.value = false
+      if (!alive || request !== seq || scope.value !== 'open') return
+      area.value = [p.coords.latitude, p.coords.longitude]
+      place.value = null
+      apply()
+    },
+    () => {
+      locating.value = false
+      if (alive) app.toast('定位未授权，可手选地点或拖动地图筛选', 'error')
+    },
+    { timeout: 8000 },
+  )
+}
+function selectFromMap(id: string) {
+  selected.value = id
+  expanded.value = false
+  nextTick(() => {
+    const item = document.getElementById('visit-' + id)
+    if (item) results.value?.scrollTo({ top: item.offsetTop - 8, behavior: 'smooth' })
+  })
+}
+function focusPlace(id: string, center: [number, number]) {
+  // Recenter without changing the search radius or replacing the current results.
+  selected.value = id
+  expanded.value = false
+  pending.value = false
+  mapView.value = { center, zoom: 15 }
+  mapFrame.value++
+  nextTick(() => document.getElementById('visit-' + id)?.scrollIntoView({ block: 'nearest' }))
+}
+function remember() {
+  const view = mapView.value
+  history.replaceState(
+    {
+      ...history.state,
+      visitScroll: results.value?.scrollTop,
+      visitView: view && { center: [...view.center], zoom: view.zoom },
+      visitArea: area.value?.slice(),
+      visitRadius: radius.value,
+      visitCount: list.value.length,
+      visitSelection: selected.value,
+      visitPending: pending.value,
+      visitExpanded: expanded.value,
+      visitPath: route.fullPath,
+    },
+    '',
+  )
+}
+watch(
+  scope,
+  async (value, old) => {
+    if (!['open', 'posted', 'taken'].includes(value)) return change('open')
+    if (value !== 'open' && !app.requireLogin()) return
+    const saved = history.state
+    const restore = !old && saved?.visitPath === route.fullPath && saved.visitCount
+    if (!old && route.query.place_id) {
+      try {
+        const chosen = await api<Place>('/places/' + route.query.place_id)
+        if (!alive || scope.value !== value) return
+        place.value = chosen
+      } catch {
+        error.value = '地点暂不可用，请重新选择地点'
+        return
+      }
+    }
+    if (restore) {
+      mapView.value = saved.visitView
+      area.value = saved.visitArea
+      radius.value = saved.visitRadius
+      expanded.value = saved.visitExpanded
+      selected.value = saved.visitSelection
+      pending.value = saved.visitPending
+    }
+    await load()
+    if (restore) {
+      while (alive && cursor.value && !error.value && list.value.length < saved.visitCount) await load(true)
+      await nextTick()
+      if (results.value) results.value.scrollTop = saved.visitScroll
+    }
+  },
+  { immediate: true },
+)
+function changeScope(event: Event) {
+  const select = event.target as HTMLSelectElement
+  change(select.value)
+  select.value = scope.value
+}
+function observation(t: Visit) {
+  const start = format(t.starts_at, t.timezone)
+  const end = format(t.ends_at, t.timezone)
+  return start.slice(5) + ' – ' + end.slice(start.slice(0, 10) === end.slice(0, 10) ? 11 : 5)
+}
+function deadline(t: Visit) {
+  const open = t.status === 'open'
+  const end = format(open ? t.next_action_at : t.due_at, t.timezone)
+  const sameDay = end.slice(0, 10) === format(t.starts_at, t.timezone).slice(0, 10)
+  return end.slice(sameDay ? 11 : 5) + (open ? ' 截单' : ' 交付截止')
+}
+</script>
+<template>
+  <DiscoveryLayout
+    v-model:expanded="expanded"
+    mode="visits"
+    :place-id="place?.id"
+    :position-label="positionLabel"
+    :has-filters="hasFilters"
+    :pending="pending"
+    :busy="loading"
+    :locating="locating"
+    :hide-location="scope !== 'open'"
+    @pick="picker?.open()"
+    @filter="openFilters"
+    @locate="locate"
+    @search="searchArea"
+  >
+    <template #search>
+      <form class="visit-search" @submit.prevent="apply()">
+        <button type="submit" aria-label="搜索"><Search :size="18" /></button>
+        <input
+          v-model="q"
+          aria-label="搜索地点或需求"
+          type="search"
+          placeholder="搜索地点、探店需求…"
+          @search="!q && apply()"
+        />
+      </form>
+    </template>
+    <template #chips>
+      <div v-if="hasFilters" class="row current-filters">
+        <button v-if="area || place" class="chip active" @click="choosePlace(null)">
+          {{ positionLabel }} <X :size="13" />
+        </button>
+        <button v-if="at" class="chip active" @click="clearTime">
+          {{ at.slice(5).replace('T', ' ') }} <X :size="13" />
+        </button>
+      </div>
+    </template>
+    <template #map>
+      <GeoMap
+        :points="pins"
+        :center="mapView?.center"
+        :zoom="mapView?.zoom"
+        :frame="mapFrame"
+        :origin="area"
+        :active="selected"
+        :moving="pending"
+        @viewport="moved"
+        @select="selectFromMap"
+        instant-zoom
+      />
+    </template>
+    <div class="between visit-actions">
+      <select aria-label="探店列表" :value="scope" @change="changeScope">
+        <option v-for="(label, key) in tabs" :key="key" :value="key">{{ label }}</option>
+      </select>
+      <div class="row">
+        <RouterLink v-if="app.me" class="v-link" to="/visits/wallet"><Coins :size="16" />积分</RouterLink>
+        <RouterLink v-if="app.config.visits_enabled" class="btn primary sm" to="/visits/new"
+          ><Plus :size="16" />发需求</RouterLink
+        >
+      </div>
+    </div>
+    <div ref="results" class="spot-list" :aria-busy="loading">
+      <p v-if="error" class="v-warn">{{ error }} <button @click="load()">重试</button></p>
+      <article
+        v-for="t in list"
+        :id="'visit-' + t.id"
+        :key="t.id"
+        class="card v-task"
+        :class="{ picked: selected === t.id }"
+      >
+        <div class="between">
+          <div class="row wrap small muted">
+            <span class="v-tag">{{ statusLabel[t.status] }}</span>
+            <span>{{ t.questions.length }} 个问题</span>
+            <span v-if="['open', 'claimed', 'observing'].includes(t.status)">· {{ deadline(t) }}</span>
+          </div>
+          <strong class="v-amount">{{ t.reward.amount }} <small>模拟积分</small></strong>
+        </div>
+        <h2>
+          <RouterLink :to="'/visits/' + t.id" @click="remember">{{ t.title }}</RouterLink>
+        </h2>
+        <p class="small muted">
+          <Clock3 :size="13" /> {{ observation(t) }} 观察 ·
+          {{ t.timezone === 'Asia/Shanghai' ? '北京时间' : t.timezone }}
+          <span v-if="t.questions.some((x) => x.evidence === 'photo_or_detail')"> · 需图或说明</span>
+        </p>
+        <div class="between">
+          <VisitPlace :place="t.place" :distance="t.distance_m" @locate="focusPlace(t.id, $event)" />
+          <span class="visit-cta"
+            >{{ t.status === 'open' && t.role !== 'owner' ? '去看看' : '查看详情' }} <ArrowUpRight :size="14"
+          /></span>
+        </div>
+      </article>
+      <div v-if="!loading && !list.length && !error" class="v-empty">
+        <ClipboardList :size="28" />
+        <h3>暂无匹配的需求</h3>
+        <p>试试其他地点或时间，也可以发起一条新需求。</p>
+        <button v-if="hasFilters || q" class="btn sm" @click="applyFilters(true)">清空筛选</button>
+      </div>
+      <button v-if="cursor" class="btn" :disabled="loading" @click="load(true)">加载更多</button>
+      <p v-if="loading" class="small muted">正在查找…</p>
+      <p class="small muted">模拟赏金 · 积分不可提现 · 无需消费</p>
+    </div>
+  </DiscoveryLayout>
+  <PlacePicker ref="picker" :model-value="place" public-only modal-only @update:model-value="choosePlace">
+    <template #quick>
+      <div class="row">
+        <button class="chip" @click="choosePlace(null)">浏览全部</button>
+        <button v-if="scope === 'open'" class="chip" @click="locate">
+          <LocateFixed :size="15" />定位到我
+        </button>
+      </div>
+    </template>
+  </PlacePicker>
+  <Modal v-model="filters" title="筛选探店需求">
+    <div class="stack">
+      <label class="field">观察时间（北京时间）<input v-model="filterAt" type="datetime-local" /></label>
+      <label v-if="scope === 'open'" class="field"
+        >附近搜索范围
+        <select v-model.number="filterRadius">
+          <option v-for="r in [1, 3, 5, 10]" :key="r" :value="r * 1000">{{ r }} 公里</option>
+        </select>
+      </label>
+      <div class="row">
+        <button class="btn" @click="applyFilters(true)">重置</button>
+        <button class="btn primary grow" @click="applyFilters()">查看结果</button>
+      </div>
+    </div>
+  </Modal>
+</template>
+<style scoped>
+.visit-search {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  color: var(--muted);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  height: 46px;
+}
+.visit-search:focus-within {
+  border-color: var(--brand);
+}
+.visit-search button {
+  padding: 0 9px 0 12px;
+  height: 100%;
+}
+.visit-search input {
+  border: 0;
+  background: transparent;
+  padding: 0 6px 0 0;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  font-size: 14px;
+  color: var(--ink);
+  outline: none;
+}
+.visit-actions {
+  padding: 14px 16px 0;
+}
+.visit-actions select {
+  width: auto;
+  min-height: 34px;
+  padding: 0 6px;
+  font-weight: 600;
+  font-size: 14px;
+  color: var(--ink);
+}
+.v-task {
+  padding: 12px 14px;
+  margin-bottom: 10px;
+  gap: 6px;
+  border-radius: 15px;
+  overflow-wrap: anywhere;
+}
+.v-task h2 {
+  font-size: 15px;
+  line-height: 1.5;
+}
+.v-task .row {
+  gap: 6px;
+}
+.v-task .small {
+  font-size: 12px;
+}
+.v-task .v-amount {
+  font-size: 16px;
+}
+.v-task .v-amount small {
+  font-size: 12px;
+}
+.visit-cta {
+  color: var(--brand);
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 600;
+}
+@media (max-width: 899px) {
+  .visit-actions {
+    padding: 2px 12px 8px;
+  }
+  .visit-search {
+    height: 42px;
+  }
+  .visit-search input {
+    font-size: 13px;
+  }
+  .v-task {
+    padding: 10px 11px;
+  }
+  .v-task h2 {
+    font-size: 14px;
+  }
+  .v-empty {
+    padding: 16px 4px;
+  }
+}
+</style>

@@ -8,6 +8,7 @@ x-server: &server
     TRACE_SECURE_COOKIE: ${TRACE_SECURE_COOKIE:-0}
     TRACE_TILE_URL: ${TRACE_TILE_URL-default}
     TRACE_SAMPLE: ${TRACE_SAMPLE:-0}
+    TRACE_VISITS_MODE: ${TRACE_VISITS_MODE:-}
   volumes:
     - media:/srv/data
 services:
@@ -44,6 +45,19 @@ services:
       interval: 6s
       timeout: 4s
       retries: 10
+      start_period: 5s
+  visit-worker:
+    <<: *server
+    pull_policy: never
+    command: ["python", "-m", "app.modules.visits.worker"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-c", "import time,os; assert time.time()-os.stat('/tmp/visit-heartbeat').st_mtime < 100"]
+      interval: 15s
+      timeout: 4s
+      retries: 5
       start_period: 5s
   web:
     build:

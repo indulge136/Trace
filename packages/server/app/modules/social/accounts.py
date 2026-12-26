@@ -105,6 +105,7 @@ def verify_password(user, password):
 
 def me_dict(db, actor):
     from .messaging import unread_total
+    from app.modules.visits.models import Task
 
     return {
         **public_user(actor),
@@ -114,6 +115,9 @@ def me_dict(db, actor):
         "interests": actor.interests,
         "version": actor.version,
         "unread_count": unread_total(db, actor),
+        "has_visits": bool(db.scalar(select(Task.id).where(
+            (Task.requester_id == actor.id) | (Task.helper_id == actor.id)
+        ).limit(1))),
     }
 
 
