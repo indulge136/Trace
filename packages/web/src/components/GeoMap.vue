@@ -242,13 +242,15 @@ function draw() {
     wrap.className = 'pin-face' + (active ? ' focused' : '')
     if (first.author && first.kind) wrap.classList.add(first.kind)
     if (active) cluster.value = group
+    const fallback = first.symbol ?? (first.kind === 'question' ? '?' : first.name.slice(0, 1))
     if (first.photo) {
       const img = new Image()
       img.alt = ''
+      img.onerror = () => img.replaceWith(fallback)
       img.src = first.photo
       wrap.append(img)
     } else {
-      wrap.textContent = first.symbol ?? (first.kind === 'question' ? '?' : first.name.slice(0, 1))
+      wrap.textContent = fallback
     }
     if (group.length > 1) {
       const badge = document.createElement('b')

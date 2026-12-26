@@ -3452,6 +3452,8 @@ export interface components {
             questions: components["schemas"]["Question"][];
             /** Allowed Actions */
             allowed_actions: string[];
+            /** Place Photo Id */
+            place_photo_id?: string | null;
             /** Distance M */
             distance_m?: number | null;
             /** Private Rule */

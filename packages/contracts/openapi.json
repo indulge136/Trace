@@ -11286,6 +11286,17 @@
             "type": "array",
             "title": "Allowed Actions"
           },
+          "place_photo_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Place Photo Id"
+          },
           "distance_m": {
             "anyOf": [
               {

@@ -6,7 +6,7 @@ export function useSpotList(followScroll = true) {
   const selected = ref('')
   const expanded = ref(false)
   const listeners = new AbortController()
-  let destination: number | undefined
+  let destination: { top: number; smooth: boolean } | undefined
 
   function resume() {
     destination = undefined
@@ -16,9 +16,11 @@ export function useSpotList(followScroll = true) {
     const list = container.value
     if (!list) return
     // A map click can select a card too close to the end to ever reach the top.
-    if (destination !== undefined) {
-      if (Math.abs(list.scrollTop - destination) < 1) resume()
-      return
+    if (destination) {
+      const arrived = Math.abs(list.scrollTop - destination.top) < 1
+      if (!arrived && destination.smooth) return
+      resume()
+      if (arrived) return
     }
     const top = list.scrollTop
     for (const card of list.querySelectorAll<HTMLElement>('[data-spot]')) {
@@ -32,7 +34,7 @@ export function useSpotList(followScroll = true) {
     const list = container.value
     if (!list) return
     const target = Math.max(0, Math.min(top, list.scrollHeight - list.clientHeight))
-    destination = target === list.scrollTop ? undefined : target
+    destination = target === list.scrollTop ? undefined : { top: target, smooth }
     list.scrollTo({ top: target, behavior: smooth ? 'smooth' : 'instant' })
   }
 
@@ -44,9 +46,9 @@ export function useSpotList(followScroll = true) {
     const card = list?.querySelector<HTMLElement>('[data-spot="' + id + '"]')
     if (!list || !card) return
     if (nearest) {
-      const before = list.scrollTop
-      card.scrollIntoView({ block: 'nearest' })
-      destination = list.scrollTop !== before ? list.scrollTop : undefined
+      card.scrollIntoView({ block: 'nearest', behavior: 'instant' })
+      // A scroll queued before the click can still fire even if the card was already visible.
+      destination = { top: list.scrollTop, smooth: false }
     } else scrollTo(card.offsetTop - 8, true)
   }
 

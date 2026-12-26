@@ -56,6 +56,7 @@ test('桌面发单、手机现场交付、验收与积分到账', async (t) => {
     assert.equal(await page.getByRole('dialog').count(), 0)
     const marker = page.locator(`.trace-pin[title="${name}"]`)
     await marker.locator('.focused').waitFor()
+    assert.equal(await marker.locator('.pin-face').textContent(), '📷')
     const map = await page.locator('.map-body').boundingBox()
     const pin = await marker.boundingBox()
     assert.ok(Math.abs(pin.x + pin.width / 2 - map.x - map.width / 2) < 2)
@@ -71,6 +72,34 @@ test('桌面发单、手机现场交付、验收与积分到账', async (t) => {
   await click(a, '确认发布')
   await a.getByText('等待接单', { exact: true }).first().waitFor()
   await checkPlaceMap(a)
+  // A delayed scroll event must not undo a click on an already visible place.
+  const hall = await browser.newPage({ baseURL: origin, viewport: { width: 1280, height: 840 } })
+  hall.setDefaultTimeout(6000)
+  await hall.route('**/api/v1/visits?*', async (route) => {
+    const response = await route.fetch()
+    const task = (await response.json()).items.find((item) => item.place.id === id)
+    const items = Array.from({ length: 15 }, (_, i) => ({
+      ...task,
+      id: 'test-' + i,
+      place: { ...task.place, name: name + i, lat: task.place.lat + i * 0.001 },
+    }))
+    await route.fulfill({ response, json: { items } })
+  })
+  await hall.goto('/visits')
+  await hall.locator('#visit-test-4').evaluate(async (card) => {
+    const list = card.parentElement
+    const scrolled = new Promise((resolve) => list.addEventListener('scroll', resolve, { once: true }))
+    list.scrollTop = card.previousElementSibling.offsetTop + 5
+    card.querySelector('.v-place').click()
+    await scrolled
+  })
+  await hall.locator('#visit-test-4.picked').waitFor()
+  await hall.locator(`.trace-pin[title="${name}4"] .focused`).waitFor()
+  await hall.locator('#visit-test-7').evaluate((card) => {
+    card.parentElement.scrollTop = card.offsetTop + 5
+  })
+  await hall.locator('#visit-test-7.picked').waitFor()
+  await hall.close()
   await b.goto('/home/discover')
   await b.locator('.modes').waitFor()
   assert.deepEqual(await b.locator('.mobile-switch a').allTextContents(), ['发现', '亲友'])

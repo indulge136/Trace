@@ -13,7 +13,7 @@ import {
   Route,
 } from 'lucide-vue-next'
 import { api, post } from '@/api/client'
-import { type Visit, type Trip, type RoutePage, format, statusLabel } from '@/api/visits'
+import { type Visit, type Trip, type RoutePage, format, statusLabel, visitPin } from '@/api/visits'
 import { useApp } from '@/store'
 import { instant } from '@/time'
 import GeoMap, { type Viewport } from '@/components/GeoMap.vue'
@@ -61,11 +61,7 @@ const positionLabel = computed(() =>
       : place.value?.name || '全部地点',
 )
 const hasFilters = computed(() => !!(at.value || place.value || area.value || trip.value))
-const pins = computed(() =>
-  list.value
-    .filter((t) => t.place.id)
-    .map((t) => ({ id: t.id, name: t.place.name, lat: t.place.lat, lon: t.place.lon })),
-)
+const pins = computed(() => list.value.filter((t) => t.place.id).map(visitPin))
 let seq = 0
 let alive = true
 onBeforeUnmount(() => {

@@ -5,7 +5,7 @@ import { Clock3 } from 'lucide-vue-next'
 import VisitPlace from './VisitPlace.vue'
 import GeoMap from '@/components/GeoMap.vue'
 import { api, mediaUrl } from '@/api/client'
-import { type Visit, type Answer, format, sources, useWrite, statusLabel } from '@/api/visits'
+import { type Visit, type Answer, format, sources, useWrite, statusLabel, visitPin } from '@/api/visits'
 import { useApp } from '@/store'
 const route = useRoute(),
   router = useRouter(),
@@ -72,6 +72,8 @@ async function load(silent = false) {
       outcome.value = item.decision?.outcome || 'unknown'
       checks.value = item.decision?.checks || {}
       mode.value = ''
+    } else if (t.value) {
+      t.value.place_photo_id = item.place_photo_id
     }
     if (!silent) error.value = ''
   } catch (e) {
@@ -141,7 +143,7 @@ function locate() {
           </div>
           <div v-if="mapCenter" class="v-detail-map">
             <GeoMap
-              :points="[{ id: t.id, name: t.place.name, lat: t.place.lat, lon: t.place.lon }]"
+              :points="[visitPin(t)]"
               :active="t.id"
               :center="mapCenter"
               :zoom="16"

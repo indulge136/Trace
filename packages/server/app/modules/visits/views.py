@@ -1,7 +1,10 @@
-from sqlalchemy import select, text
+from sqlalchemy import func, select, text
 
 from app.core import (
+    MediaAsset,
     Place,
+    Record,
+    User,
     blocked,
     blocked_ids,
     descendant_ids,
@@ -84,6 +87,8 @@ def view(db, t, user, detail=True, admin=False):
         "questions": [] if hidden else t.questions,
         "allowed_actions": actions,
     }
+    if detail and not hidden and not admin:
+        attach_place_photos(db, [result], blocked_ids(db, user))
     if hidden or not detail or role == "visitor":
         return result
     if role == "owner":
@@ -141,17 +146,59 @@ def view(db, t, user, detail=True, admin=False):
     return result
 
 
+def attach_place_photos(db, items, blocked_authors):
+    place_ids = {item["place"]["id"] for item in items if item["place"]}
+    if not place_ids:
+        return
+    # Match only the published location, never the author's precise location.
+    photos = (
+        select(
+            Record.display_location_id.label("place_id"),
+            MediaAsset.id.label("photo_id"),
+            func.row_number()
+            .over(
+                partition_by=Record.display_location_id,
+                order_by=(Record.occurred_at.desc(), Record.id.desc()),
+            )
+            .label("rank"),
+        )
+        .select_from(Record)
+        .join(User, User.id == Record.author_id)
+        .join(MediaAsset, MediaAsset.target_id == Record.id)
+        .where(
+            Record.display_location_id.in_(place_ids),
+            Record.status == "active",
+            Record.visibility == "public",
+            User.status == "active",
+            User.id.not_in(blocked_authors),
+            MediaAsset.kind == "record",
+            MediaAsset.owner_id == Record.author_id,
+            MediaAsset.id == Record.media_ids[0].as_string(),
+        )
+        .subquery()
+    )
+    covers = dict(
+        db.execute(
+            select(photos.c.place_id, photos.c.photo_id).where(photos.c.rank == 1)
+        ).all()
+    )
+    for item in items:
+        if photo_id := covers.get(item["place"].get("id")):
+            item["place_photo_id"] = photo_id
+
+
 def listing(
     db, user, scope, place_id, q, at, limit, cursor, near=None, *, route=None, path=None
 ):
     stmt = select(Task).join(Place, Task.place_id == Place.id)
+    blocked_authors = blocked_ids(db, user)
     if scope == "open":
         if not enabled():
             return {"items": [], "next_cursor": None}
         stmt = stmt.where(
             Task.status == "open",
             Task.next_action_at > now(),
-            Task.requester_id.not_in(blocked_ids(db, user)),
+            Task.requester_id.not_in(blocked_authors),
         )
     else:
         if not user:
@@ -216,9 +263,11 @@ def listing(
     if near:
         items.sort(key=lambda row: row["distance_m"])
     search = route or near
-    return page(
+    result = page(
         items,
         cursor,
         limit,
         filters=search.model_dump(exclude={"cursor", "limit"}) if search else None,
     )
+    attach_place_photos(db, result["items"], blocked_authors)
+    return result

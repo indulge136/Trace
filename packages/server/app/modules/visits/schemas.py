@@ -173,6 +173,7 @@ class TaskView(BaseModel):
     reward: dict
     questions: list[Question]
     allowed_actions: list[str]
+    place_photo_id: str | None = None
     distance_m: int | None = None
     private_rule: str | None = None
     max_wait_minutes: int | None = None

@@ -188,7 +188,63 @@ def test_exact_observation_and_reopening_boundaries(setup, monkeypatch):
     assert ok(a.get(BASE + "/" + t["id"]))["status"] == "disputed"
 
 
-def test_wuhan_visit_samples_cover_six_districts_without_duplicates(monkeypatch):
+def test_visit_pins_only_use_visible_public_place_photos(setup):
+    from app.core import Block, MediaAsset, Record
+
+    a, b, c, data = setup
+    ok(write(a, "", data=data))
+    viewer = ok(b.get("/api/v1/me"))["id"]
+    author = ok(c.get("/api/v1/me"))["id"]
+
+    def photo():
+        return ok(b.get(BASE))["items"][0].get("place_photo_id")
+
+    assert photo() is None
+    with SessionLocal.begin() as db:
+        db.add(Place(id="district", name="街区", kind="district"))
+        db.flush()
+        for key, visibility, display in [
+            ("cover", "public", "site"),
+            ("private", "private", "site"),
+            ("coarse", "public", "district"),
+        ]:
+            db.add(
+                Record(
+                    id=key,
+                    author_id=author,
+                    location_id="site",
+                    display_location_id=display,
+                    visibility=visibility,
+                    media_ids=[key],
+                )
+            )
+            db.add(
+                MediaAsset(
+                    id=key,
+                    owner_id=author,
+                    storage_key=key,
+                    width=80,
+                    height=80,
+                    kind="record",
+                    target_id=key,
+                )
+            )
+    assert photo() == "cover"
+    nearby = ok(write(b, "/search", data={"lat": 30.5, "lon": 114.3}))
+    assert nearby["items"][0]["place_photo_id"] == "cover"
+    with SessionLocal.begin() as db:
+        db.get(Record, "cover").visibility = "private"
+    assert photo() is None
+    with SessionLocal.begin() as db:
+        db.get(Record, "cover").visibility = "public"
+        db.add(Block(blocker_id=author, blocked_id=viewer))
+    assert photo() is None
+    assert ok(a.get(BASE))["items"][0]["place_photo_id"] == "cover"
+
+
+def test_wuhan_visit_samples_cover_six_districts_without_duplicates(
+    monkeypatch, client
+):
     from app.modules.visits.models import Entry, Task
     from app.modules.visits.samples import seed
     from app.samples import populate
@@ -219,6 +275,8 @@ def test_wuhan_visit_samples_cover_six_districts_without_duplicates(monkeypatch)
         ]
         orders = set(db.scalars(select(Task.id)))
         entries = set(db.scalars(select(Entry.id)))
+    items = ok(client.get(BASE, params={"limit": 40}))["items"]
+    assert len({item["place_photo_id"] for item in items}) == 23
     with SessionLocal.begin() as db:
         seed(db)
         seed(db, refresh=True)

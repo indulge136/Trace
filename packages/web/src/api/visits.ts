@@ -1,6 +1,6 @@
 import type { components } from '../../../contracts/schema'
 import type { Place } from '@/types'
-import { api, requestKey, ApiError } from './client'
+import { api, mediaUrl, requestKey, ApiError } from './client'
 import { ref } from 'vue'
 import { localInput } from '@/time'
 
@@ -23,6 +23,16 @@ export type Visit = Omit<Schemas['TaskView'], Nested> & {
   decision?: { choice?: string; outcome?: string; checks?: Record<string, string> }
   dispute?: { reason: string; explanation?: string }
   timeline?: { action: string; at: string }[]
+}
+export function visitPin({ id, place, place_photo_id }: Visit) {
+  return {
+    id,
+    name: place.name,
+    lat: place.lat,
+    lon: place.lon,
+    photo: place_photo_id ? mediaUrl(place_photo_id, true) : undefined,
+    symbol: '📷',
+  }
 }
 export const statusLabel: Record<string, string> = {
   open: '等待接单',
