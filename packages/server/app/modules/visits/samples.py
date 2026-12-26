@@ -4,12 +4,12 @@ from datetime import timedelta
 
 from sqlalchemy import select, text
 
-from app.core import Place, User, now, uid
+from app.core import Place, User, blocked, now, uid
 from app.samples import DEMO_ID, _photo, demo_available
 
 from . import schemas as dto
 from . import service as s
-from .models import Task
+from .models import Claim, Task
 
 # Keys also identify the original tasks and their preview accounts across restarts.
 # Place, title, prompt, question type, points, observation minutes, optional demo reply.
@@ -308,6 +308,64 @@ def fill_observer_profiles(db):
         helper.avatar_id = _photo(db, photo, helper.id, "avatar", helper.id)
 
 
+def seed_received_letter(db, visitor):
+    key = "visit-preview-thanks"
+    park = db.get(Task, "visit-preview-9")
+    original = db.get(Task, "visit-preview-4")
+    sender = db.get(User, "observer-visit-preview-4")
+    if (
+        db.get(Task, key)
+        or not park
+        or not original
+        or not sender
+        or sender.password_hash != "!"
+        or sender.handle != "v_visit_preview_4"
+        or sender.status != "active"
+        or original.helper_id != sender.id
+        or original.requester_id != visitor.id
+        or blocked(db, visitor.id, sender.id)
+        or db.scalar(select(Claim.id).filter_by(active_helper=visitor.id))
+    ):
+        return
+    place = db.get(Place, park.place_id)
+    if not place or place.name != SAMPLES[9][0] or place.scope != "public" or place.status != "active" or place.kind != "place":
+        return
+    stamp = now()
+    task = s.publish(
+        db,
+        sender,
+        dto.Publish(
+            place_id=place.id,
+            title="从西门推轮椅到湖边，走哪条路方便？",
+            questions=[dto.Question(id="q1", prompt="有没有能一直走到水边的无台阶路线？", type="facility")],
+            reward=dto.Reward(unit="demo_point", amount=0),
+            starts_at=stamp - timedelta(minutes=1),
+            ends_at=stamp + timedelta(minutes=45),
+            due_at=stamp + timedelta(minutes=75),
+        ),
+        key,
+    )
+    s.take(db, task, visitor.id, dto.ClaimInput(independent=True), stamp)
+    s.check_in(db, task, visitor.id, dto.CheckIn(), stamp)
+    s.deliver(
+        db,
+        task,
+        visitor.id,
+        dto.Delivery(
+            claim_id=s.claim_of(db, task).id,
+            answers=[dto.Answer(
+                question_id="q1",
+                body="西门进去右转就是缓坡。我沿着这条路走到湖边，全程没有台阶。",
+                observed_at=stamp,
+            )],
+        ),
+        stamp,
+        False,
+    )
+    s.finish(db, task, "accepted", sender.id)
+    s.send_thanks(db, task, "原来右边那条小路一直通到水边！这下能推外婆去湖边看鸟了，谢谢你特意走了一趟。", stamp)
+
+
 def seed(db, refresh=False):
     if not demo_available(db):
         return
@@ -398,3 +456,4 @@ def seed(db, refresh=False):
             s.dispute(db, t, "需要核对是否为周末营业公告", stamp, visitor.id)
     if not refresh:
         fill_observer_profiles(db)
+        seed_received_letter(db, visitor)

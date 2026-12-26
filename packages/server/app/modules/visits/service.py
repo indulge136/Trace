@@ -1,10 +1,11 @@
 import os
 from datetime import timedelta
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 
 from app.core import (
     MediaAsset,
+    Notification,
     Place,
     User,
     blocked,
@@ -25,6 +26,7 @@ from .models import Case, Claim, Event, Report, Task
 ACTIVE = {"claimed", "observing", "revision", "submitted"}
 DONE = {"accepted", "expired", "cancelled", "rejected"}
 MIN15 = timedelta(minutes=15)
+THANKS_NOTICE = "收到一封互助回信"
 LABEL = {
     "open": "委托已开放",
     "claimed": "有人接单了",
@@ -330,6 +332,34 @@ def review(db, t, user, data, stamp):
             fail(422, "请选择原题并说明需要补充的细节")
         t.revision = data.model_dump()
         advance(db, t, "revision", stamp + timedelta(hours=2), user)
+
+
+def send_thanks(db, t, body, stamp):
+    if t.status != "accepted" or not t.helper_id:
+        fail(409, "完成验收后才可以回信")
+    if t.thanked_at:
+        fail(409, "这次互助已经回过信了")
+    t.thanks_body = body
+    t.thanked_at = stamp
+    event(db, t, t.requester_id, "thanks")
+    notify(db, t.helper_id, t.requester_id, "visit", t.id, THANKS_NOTICE)
+
+
+def withdraw_thanks(db, t):
+    if t.status != "accepted" or not t.thanks_body:
+        fail(409, "没有可收回的回信")
+    # Retain the timestamp so a one-off acknowledgment cannot become a message channel.
+    t.thanks_body = None
+    event(db, t, t.requester_id, "withdraw-thanks")
+    db.execute(
+        delete(Notification).filter_by(
+            kind="visit",
+            target_id=t.id,
+            actor_id=t.requester_id,
+            recipient_id=t.helper_id,
+            text=THANKS_NOTICE,
+        )
+    )
 
 
 def media_allowed(db, asset, user):

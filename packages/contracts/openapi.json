@@ -968,6 +968,100 @@
         }
       }
     },
+    "/api/v1/visits/{id}/thanks": {
+      "post": {
+        "tags": [
+          "帮我看看"
+        ],
+        "summary": "Visit Thanks",
+        "operationId": "visit_thanks_api_v1_visits__id__thanks_post",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Thanks"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/visits/{id}/withdraw-thanks": {
+      "post": {
+        "tags": [
+          "帮我看看"
+        ],
+        "summary": "Withdraw Visit Thanks",
+        "operationId": "withdraw_visit_thanks_api_v1_visits__id__withdraw_thanks_post",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/visits/{id}/disputes": {
       "post": {
         "tags": [
@@ -14216,6 +14310,29 @@
             ],
             "title": "Decision"
           },
+          "thanks_body": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Thanks Body"
+          },
+          "thanked_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Thanked At"
+          },
           "claim_id": {
             "anyOf": [
               {
@@ -14389,6 +14506,22 @@
           "name"
         ],
         "title": "TemplateInput"
+      },
+      "Thanks": {
+        "properties": {
+          "body": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Body"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "body"
+        ],
+        "title": "Thanks"
       },
       "TimeRange": {
         "properties": {

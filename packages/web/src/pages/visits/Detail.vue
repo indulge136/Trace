@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
+import { ref, computed, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ClipboardCheck, Coins, HeartHandshake, LockKeyhole, MapPinned } from 'lucide-vue-next'
 import VisitPlace from './VisitPlace.vue'
 import VisitSchedule from './VisitSchedule.vue'
+import VisitThanks from './VisitThanks.vue'
 import { zoneLabel } from './timing'
 import GeoMap from '@/components/GeoMap.vue'
 import { api, mediaUrl } from '@/api/client'
@@ -41,6 +42,8 @@ const outcomes: Record<string, string> = {
 const labels: Record<string, string> = {
   ...statusLabel,
   decision: '已反馈',
+  thanks: '寄出回信',
+  'withdraw-thanks': '已收回回信',
   assign: '已分派',
   escalate: '已提醒管理员',
   release: '已重新开放',
@@ -105,6 +108,11 @@ async function send(action: string, data: unknown = {}) {
   if (!app.requireLogin()) return
   if (['cancel', 'release'].includes(action) && !(await app.confirm('确认放弃本次委托？此操作不能撤销。')))
     return
+  if (
+    action === 'withdraw-thanks' &&
+    !(await app.confirm('收回后，双方都无法再查看这封信，也无法再次寄出。确认收回吗？'))
+  )
+    return
   const result = await write(url + '/' + action, data, t.value, action === 'decision' ? 'PUT' : 'POST')
   if (!result) return
   if (admin) {
@@ -118,6 +126,12 @@ async function send(action: string, data: unknown = {}) {
   reason.value = ''
   selected.value = []
   if (action === 'decision') app.toast('已保存行程反馈')
+  if (action === 'thanks') app.toast('回信已寄出')
+  if (action === 'withdraw-thanks') app.toast('回信已收回')
+  if (action === 'review' && result.status === 'accepted') {
+    await nextTick()
+    document.getElementById('visit-thanks')?.scrollIntoView({ block: 'nearest' })
+  }
 }
 function locate() {
   if (!navigator.geolocation) {
@@ -178,6 +192,14 @@ function locate() {
           24 小时无异议自动验收。
         </p>
       </div>
+      <VisitThanks
+        v-if="t.thanks_body || can('thanks')"
+        :task="t"
+        :error="error"
+        :busy="busy"
+        @send="send('thanks', { body: $event })"
+        @withdraw="send('withdraw-thanks')"
+      />
       <div v-if="t.questions.length" class="card stack v-checklist">
         <h2><ClipboardCheck :size="18" /> 现场清单</h2>
         <div v-for="(q, index) in order" :key="q.id" class="check-item">

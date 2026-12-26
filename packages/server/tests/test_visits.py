@@ -274,10 +274,14 @@ def test_wuhan_visit_samples_cover_six_districts_without_duplicates(
         assert len({p.parent_id for p in places}) == 6
         assert sorted(db.scalars(select(Task.status).where(Task.status != "open"))) == [
             "accepted",
+            "accepted",
             "claimed",
             "disputed",
             "submitted",
         ]
+        letter = db.get(Task, "visit-preview-thanks")
+        assert letter.amount == 0 and letter.thanks_body and letter.thanked_at
+        assert letter.helper_id == db.get(Task, "visit-preview-5").requester_id
         orders = set(db.scalars(select(Task.id)))
         entries = set(db.scalars(select(Entry.id)))
         observer = db.get(User, "observer-visit-preview-6")
@@ -425,6 +429,64 @@ def test_private_delivery_and_settlement(setup):
         )
     assert ok(b.get(BASE + "/wallet"))["available"] == 108
     assert ok(a.get(BASE + "/wallet"))["reserved"] == 0
+
+
+def test_private_thanks_only_after_acceptance_and_revocable(setup):
+    a, b, c, data = setup
+    t = started(a, b, data)
+    t = ok(act(b, t, "reports", answer(t)))
+    note = {"body": "多亏你，我换了个入口。"}
+    assert act(a, t, "thanks", note).status_code == 409
+    t = ok(act(a, t, "review", {"action": "accept"}))
+    assert "thanks" in t["allowed_actions"]
+    assert act(a, t, "thanks", {"body": "  "}).status_code == 422
+    assert act(b, t, "thanks", note).status_code == 403
+    assert act(c, t, "thanks", note).status_code == 404
+    sent = ok(act(a, t, "thanks", note, key="same"))
+    retry = ok(act(a, t, "thanks", note, key="same"))
+    assert sent["version"] == retry["version"]
+    assert "withdraw-thanks" in sent["allowed_actions"]
+    assert act(a, sent, "thanks", note).status_code == 409
+    assert act(b, sent, "withdraw-thanks").status_code == 403
+    path = BASE + "/" + sent["id"]
+    assert c.get(path).status_code == 404
+    received = ok(b.get(path))
+    assert received["thanks_body"] == note["body"] and "private_rule" not in received
+    assert "withdraw-thanks" not in received["allowed_actions"]
+    personal = ok(b.get(BASE + "?scope=taken"))["items"][0]
+    assert personal["thanked_at"] and "thanks_body" not in personal
+    notices_url = "/api/v1/notifications?kind=visit"
+    notices = ok(b.get(notices_url))["items"]
+    assert len([x for x in notices if "回信" in x["text"]]) == 1
+    assert note["body"] not in str(notices)
+    updated = ok(act(a, sent, "decision", {"choice": "change"}, method="PUT"))
+    assert "decision" not in ok(b.get(path))
+    assert act(a, sent, "withdraw-thanks").status_code == 412
+    removed = ok(act(a, updated, "withdraw-thanks"))
+    assert note["body"] not in str(removed) and "thanks" not in removed["allowed_actions"]
+    assert "thanks_body" not in ok(b.get(path))
+    assert "回信" not in str(ok(b.get(notices_url))["items"])
+    assert act(a, removed, "thanks", note).status_code == 409
+    assert "thanks_body" not in ok(act(a, t, "thanks", note, key="same"))
+    assert ok(b.get(BASE + "/wallet"))["available"] == 108
+
+
+def test_one_thanks_for_concurrent_submissions_and_block_hides_note(setup):
+    from app.core import Block
+
+    a, b, _, data = setup
+    data["reward"]["amount"] = 0
+    t = started(a, b, data)
+    t = ok(act(b, t, "reports", answer(t)))
+    t = ok(act(a, t, "review", {"action": "accept"}))
+    with ThreadPoolExecutor(2) as pool:
+        results = list(pool.map(lambda msg: act(a, t, "thanks", {"body": msg}), ["谢谢你！", "少绕路了！"]))
+    assert sorted(r.status_code for r in results) == [200, 412]
+    with SessionLocal.begin() as db:
+        db.add(Block(blocker_id=ok(b.get("/api/v1/me"))["id"], blocked_id=ok(a.get("/api/v1/me"))["id"]))
+    for person in (a, b):
+        hidden = ok(person.get(BASE + "/" + t["id"]))
+        assert hidden["restricted"] and "thanks_body" not in hidden and "thanked_at" not in hidden
 
 
 def test_race_and_idempotency(setup):

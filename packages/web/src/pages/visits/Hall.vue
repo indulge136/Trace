@@ -8,6 +8,7 @@ import {
   Coins,
   Search,
   ClipboardList,
+  Mail,
   X,
   LocateFixed,
   Route,
@@ -420,7 +421,10 @@ function deadline(t: Visit) {
             <span class="v-tag" :data-status="t.status">{{ statusLabel[t.status] }}</span>
             <span v-if="t.place.sample_poi">高德地点 · 示例单</span>
             <span v-else-if="t.place.description?.endsWith('（示例地点）')">示例地点</span>
-            <span>{{ t.questions.length }} 个问题</span>
+            <span v-if="t.thanked_at" class="reply-mark"
+              ><Mail :size="13" /> {{ t.role === 'helper' ? '收到回信' : '已回信' }}</span
+            >
+            <span v-else>{{ t.questions.length }} 个问题</span>
             <span v-if="['open', 'claimed', 'observing'].includes(t.status)">{{ deadline(t) }}</span>
           </div>
           <strong v-if="!t.reward.amount" class="v-tag">免费互助</strong>
@@ -595,6 +599,10 @@ function deadline(t: Visit) {
 }
 .v-task .small {
   font-size: 12px;
+}
+.reply-mark {
+  color: #86591c;
+  font-weight: 650;
 }
 .v-task .v-tag {
   white-space: nowrap;
