@@ -280,6 +280,9 @@ def test_wuhan_visit_samples_cover_six_districts_without_duplicates(
         ]
         orders = set(db.scalars(select(Task.id)))
         entries = set(db.scalars(select(Entry.id)))
+        observer = db.get(User, "observer-visit-preview-6")
+        avatar_id = observer.avatar_id
+        assert avatar_id and observer.bio and not observer.display_name.startswith("武汉体验员")
     items = ok(client.get(BASE, params={"limit": 40}))["items"]
     assert len({item["place_photo_id"] for item in items}) == 23
     from app.modules.visits import preview
@@ -306,6 +309,7 @@ def test_wuhan_visit_samples_cover_six_districts_without_duplicates(
         db.flush()
         assert set(db.scalars(select(Task.id))) == orders
         assert set(db.scalars(select(Entry.id))) == entries
+        assert db.get(User, "observer-visit-preview-6").avatar_id == avatar_id
 
 
 def test_sample_refresh_preserves_previous_orders(setup, monkeypatch):

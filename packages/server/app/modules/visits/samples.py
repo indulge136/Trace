@@ -5,7 +5,7 @@ from datetime import timedelta
 from sqlalchemy import select, text
 
 from app.core import Place, User, now, uid
-from app.samples import DEMO_ID, demo_available
+from app.samples import DEMO_ID, _photo, demo_available
 
 from . import schemas as dto
 from . import service as s
@@ -260,6 +260,54 @@ SAMPLES = {
 }
 
 
+# Profiles correspond to the stable visit-preview slots above. Only the original
+# non-login preview accounts are eligible for the one-time avatar upgrade.
+OBSERVERS = [
+    ("江汉路遛娃人", 15, "周末带娃出门，一直在收集有坡道的小店。"),
+    ("薄荷美式", 75, "在武汉找一家能安静剪片子的咖啡馆。"),
+    ("给月亮写信", 126, "逛书店的时候会多带一个布袋。"),
+    ("可颂边边", 51, "早八之前能吃上热面包就好。"),
+    ("栗子不放糖", 9, "经常路过万松园，看到排队就换一家。"),
+    ("江边换挡", 172, "夜骑一般在桥下折返。"),
+    ("一只小满", 4, "在家剪照片，在外面拍猫。"),
+    ("木棉慢走", 114, "喜欢跟家里人一起散步。"),
+    ("莲藕要粉的", 48, "学我妈煨汤第三次，还在练。"),
+    ("南湖风筝", 13, "绕湖走半圈，找块草地坐一坐。"),
+    ("盐汽水冰一点", 160, "朋友聚会的常驻摄影。"),
+    ("北岸有风", 131, "做设计，电脑跟着我到处跑。"),
+    ("早起十分钟", 167, "偶尔晨跑，经常起晚。"),
+    ("柚子卷", 57, "喜欢奶油少一点、草莓多一点。"),
+    ("蓝色颜料", 156, "周末逛展，回家画两笔。"),
+    ("小鹿买票了", 162, "第三排靠过道。"),
+    ("阿棠", 199, "晚饭后在汉口散步。"),
+    ("河边晒背", 97, "今天的日落在几点？"),
+    ("焦糖小排", 42, "烤肉要配凉面。"),
+    ("林十七", 21, "早起就是为了过早。"),
+    ("捡到一格胶片", 165, "喜欢老放映机的声音。"),
+    ("一盆葱", 109, "在阳台种点能吃的。"),
+    ("巷口过早", 25, "嗦粉吃面不挑。"),
+    ("饭团没捏好", 37, "下班后在家研究两人餐。"),
+    ("晚班电台", 147, "歌单里一半是现场版。"),
+    ("风里转弯", 174, "慢骑，看见好风景就停车。"),
+    ("柠檬海盐", 61, "两球起步，脆筒优先。"),
+]
+
+
+def fill_observer_profiles(db):
+    slots = {f"observer-visit-preview-{i}": i for i in range(len(OBSERVERS))}
+    originals = select(User).where(User.id.in_(slots)).filter_by(
+        password_hash="!", avatar_id=None, status="active", role="user"
+    )
+    for helper in db.scalars(originals):
+        i = slots[helper.id]
+        if helper.handle != f"v_visit_preview_{i}" or helper.display_name != f"武汉体验员{i + 1}" or helper.bio:
+            continue
+        name, photo, bio = OBSERVERS[i]
+        helper.display_name = name
+        helper.bio = bio
+        helper.avatar_id = _photo(db, photo, helper.id, "avatar", helper.id)
+
+
 def seed(db, refresh=False):
     if not demo_available(db):
         return
@@ -348,3 +396,5 @@ def seed(db, refresh=False):
             s.finish(db, t, "accepted", visitor.id)
         if i == 6:
             s.dispute(db, t, "需要核对是否为周末营业公告", stamp, visitor.id)
+    if not refresh:
+        fill_observer_profiles(db)

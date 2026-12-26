@@ -551,6 +551,12 @@ def test_record_engagement_retries_pagination_and_discovery(client, make_user):
     notices = owner.get(API + "/notifications").json()["items"]
     assert {n["kind"] for n in notices} == {"record_comment", "record_like"} and len(notices) == 2
     assert any(n["path"] == "/records/" + review["id"] + "#comments" for n in notices)
+    assert all(n["subject"] == review["body"] for n in notices)
+    read = owner.put(API + "/notifications/read", json={"ids": [notices[0]["id"]]})
+    assert read.json()["unread_count"] == 1
+    remaining = owner.get(API + "/notifications?only_unread=true").json()
+    assert remaining["unread_count"] == 1 and remaining["items"] == notices[1:]
+    assert len(owner.get(API + "/notifications").json()["items"]) == 2
     top = create(reader, "/discovery/feed", sort="hot")["items"][0]
     assert top["id"] == review["id"] and top["favorited"] and top["liked"]
     assert top["like_count"] == top["favorite_count"] == top["comment_count"] == 1

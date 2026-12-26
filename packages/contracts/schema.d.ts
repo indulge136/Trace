@@ -6107,6 +6107,7 @@ export interface operations {
                 kind?: string | null;
                 cursor?: string | null;
                 limit?: number;
+                only_unread?: boolean;
             };
             header?: never;
             path?: never;

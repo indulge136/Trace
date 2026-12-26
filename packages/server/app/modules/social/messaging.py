@@ -1,3 +1,5 @@
+from typing import NamedTuple
+
 from fastapi import APIRouter, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select, update
@@ -48,38 +50,44 @@ def chat_for(db, cid, actor):
     return chat
 
 
-def notification_path(db, actor, item):
+class NotificationTarget(NamedTuple):
+    path: str
+    subject: str | None = None
+
+
+def notification_target(db, actor, item) -> NotificationTarget | None:
+    # Resolve the preview and link together, using the current grant even for old notifications.
     target = item.target_id
     kind = item.kind
     if kind == "atlas":
         from app.modules.atlas.access import visible
         from app.modules.atlas.models import Atlas
         if visible(db, db.get(Atlas, target), actor):
-            return "/me/atlas?space=" + target
+            return NotificationTarget("/me/atlas?space=" + target)
         return None
     if kind == "visit_admin" and actor.role == "admin":
-        return "/admin/visits"
+        return NotificationTarget("/admin/visits")
     if kind == "visit":
         from app.modules.visits.models import Task
         task = db.get(Task, target)
         if task and actor.id in (task.requester_id, task.helper_id):
-            return "/visits/" + target
+            return NotificationTarget("/visits/" + target, task.title)
         return None
     if kind in ("friend", "contact"):
         row = db.get(FriendRequest if kind == "friend" else ContactRequest, target)
         if not row or actor.id not in (row.sender_id, row.recipient_id):
             return None
         if row.status == "pending":
-            return "/inbox?tab=requests"
+            return NotificationTarget("/inbox?tab=requests")
         if row.status != "accepted":
             return None
         if kind == "friend":
-            return f"/users/{item.actor_id}"
-        return f"/conversations/{row.conversation_id}"
+            return NotificationTarget(f"/users/{item.actor_id}")
+        return NotificationTarget(f"/conversations/{row.conversation_id}")
     if kind == "message":
         chat = db.get(Conversation, target)
         if chat and actor.id in (chat.user_low, chat.user_high):
-            return f"/conversations/{target}"
+            return NotificationTarget(f"/conversations/{target}")
     if kind in ("record", "reaction", "record_like", "record_comment"):
         from app.modules.record_engagement import RecordComment
         from app.modules.records import can_read
@@ -91,10 +99,10 @@ def notification_path(db, actor, item):
         if kind == "record_comment":
             if not comment or comment.status != "active" or comment.visibility != row.current_visibility:
                 return None
-            return f"/records/{row.id}#comments"
+            return NotificationTarget(f"/records/{row.id}#comments", row.body)
         if kind in ("reaction", "record_like") and not can_read(db, row, db.get(User, item.actor_id)):
             return None
-        return f"/records/{row.id}"
+        return NotificationTarget(f"/records/{row.id}", row.body)
     if kind in ("answer", "question"):
         from app.modules.places import Answer, Question, question_dict
 
@@ -109,8 +117,8 @@ def notification_path(db, actor, item):
                 return None
             if item.actor_id == row.asker_id and not answer.helpful_at:
                 return None
-            return f"/questions/{question_id}#answer-{answer.id}"
-        return f"/questions/{question_id}"
+            return NotificationTarget(f"/questions/{question_id}#answer-{answer.id}", row.body)
+        return NotificationTarget(f"/questions/{question_id}", row.body)
     if kind in ("reply", "mate"):
         from app.modules.mates import MatePost, MateReply, mate_dict
 
@@ -125,8 +133,8 @@ def notification_path(db, actor, item):
                 return None
             if db.get(User, root.author_id).status != "active" or blocked(db, actor.id, root.author_id):
                 return None
-            return f"/mates/{post_id}#reply-{root.id}"
-        return f"/mates/{post_id}"
+            return NotificationTarget(f"/mates/{post_id}#reply-{root.id}", row.title or row.body)
+        return NotificationTarget(f"/mates/{post_id}", row.title or row.body)
     return None
 
 
@@ -143,15 +151,16 @@ def notifications_for(db, actor, *, only_unread=False, kind=None):
         sender = db.get(User, row.actor_id) if row.actor_id else None
         if sender and sender.status != "active":
             continue
-        path = notification_path(db, actor, row)
-        if path:
+        target = notification_target(db, actor, row)
+        if target:
             yield {
                 "id": row.id,
                 "kind": row.kind,
                 "actor": public_user(sender) if sender else None,
                 "target_id": row.target_id,
                 "text": row.text,
-                "path": path,
+                "path": target.path,
+                "subject": target.subject[:64] if target.subject else None,
                 "read_at": row.read_at,
                 "created_at": utc(row.created_at),
             }
@@ -162,8 +171,15 @@ def unread_total(db, actor):
 
 
 @router.get("/notifications")
-def notifications(db: DB, actor: Actor, kind: str | None = None, cursor: str | None = None, limit: int = 20):
-    items = list(notifications_for(db, actor, kind=kind))
+def notifications(
+    db: DB,
+    actor: Actor,
+    kind: str | None = None,
+    cursor: str | None = None,
+    limit: int = 20,
+    only_unread: bool = False,
+):
+    items = list(notifications_for(db, actor, kind=kind, only_unread=only_unread))
     return {**page(items, cursor, limit), "unread_count": sum(row["read_at"] is None for row in items)}
 
 

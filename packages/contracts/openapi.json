@@ -2490,6 +2490,16 @@
               "default": 20,
               "title": "Limit"
             }
+          },
+          {
+            "name": "only_unread",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Only Unread"
+            }
           }
         ],
         "responses": {
