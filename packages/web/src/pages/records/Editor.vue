@@ -17,7 +17,7 @@ import {
 import { api, mediaUrl, requestKey } from '@/api/client'
 import { useApp } from '@/store'
 import type { Audience, FeedRecord, Group, Place, Topic, User } from '@/types'
-import { isDay, localZone, localInput, instant } from '@/time'
+import { isDay, localZone, localInput, instant, zoneLabel } from '@/time'
 import { allPages, localTime, permissions, type Draft } from './shared'
 import { choices, contentFields, durations, fieldKeys, quickRecord, type RecordField } from './quickRecord'
 import PhotoInput from '@/components/PhotoInput.vue'
@@ -490,7 +490,7 @@ async function submit(saveDraft = false, confirmed = false) {
             :max="localInput(new Date(), timezone)"
             required
           />
-          <small v-if="timezone !== localZone" class="muted">原记录时区 · {{ timezone }}</small>
+          <small v-if="timezone !== localZone" class="muted">原记录按{{ zoneLabel(timezone) }}显示</small>
         </div>
         <button
           v-if="visible('topics')"

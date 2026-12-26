@@ -6,7 +6,7 @@ import { api, ApiError, requestKey, serverNow } from '@/api/client'
 import Modal from '@/components/Modal.vue'
 import PlacePicker from '@/components/PlacePicker.vue'
 import type { Place } from '@/types'
-import { instant, localInput, localZone, shiftDay } from '@/time'
+import { instant, localInput, localZone, shiftDay, zoneLabel } from '@/time'
 import { useApp } from '@/store'
 import { mealHours, type MealType } from '../mates/mates'
 import MealPicker from '../mates/MealPicker.vue'
@@ -127,7 +127,7 @@ async function send() {
         <label>日期<input type="date" v-model="date" :min="today" required /></label>
         <label>时间<input type="time" v-model="clock" required /></label>
       </div>
-      <small v-if="zone !== localZone">按 {{ zone }} 时间填写</small>
+      <small v-if="zone !== localZone">按{{ zoneLabel(zone) }}填写</small>
       <div>
         <label for="meal-venue">在哪儿见</label>
         <div class="where">

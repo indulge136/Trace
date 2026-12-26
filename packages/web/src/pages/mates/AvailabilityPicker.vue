@@ -1,6 +1,8 @@
 <script setup lang="ts">
+import TimeZoneField from '@/components/TimeZoneField.vue'
 import { computed, ref } from 'vue'
 import { CalendarClock, Check, Plus, X } from 'lucide-vue-next'
+import { zoneLabel } from '@/time'
 import type { Availability, MealType } from './mates'
 import { instant, localInput, localZone, mealHours, weekNames, windowLabel } from './mates'
 
@@ -14,7 +16,6 @@ const to = ref('21:00')
 const validFrom = ref('')
 const validUntil = ref('')
 const zone = ref(props.timezone || localZone)
-const zones = Intl.supportedValuesOf('timeZone')
 const fold = ref<'auto' | '0' | '1'>('auto')
 const start = ref('')
 const end = ref('')
@@ -208,9 +209,8 @@ defineExpose({ commit })
         <label class="field">结束时间<input v-model="end" type="datetime-local" /></label>
       </template>
       <details>
-        <summary>时区 · {{ zone }}</summary>
-        <label class="field">当地时区<input v-model.trim="zone" list="mate-timezones" /></label>
-        <datalist id="mate-timezones"><option v-for="tz in zones" :key="tz" :value="tz" /></datalist>
+        <summary>时区 · {{ zoneLabel(zone) }}</summary>
+        <TimeZoneField v-model="zone" label="当地时区" />
         <label class="field"
           >夏令时结束时的重复时刻
           <select v-model="fold">

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import TimeZoneField from '@/components/TimeZoneField.vue'
 import { ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Camera, Check, Download, LogOut, ShieldCheck, Trash2 } from 'lucide-vue-next'
@@ -253,16 +254,7 @@ function unblock(id: string) {
           <div class="soc-label">
             常驻地（仅自己可见）<PlacePicker v-model="home" placeholder="选择常驻地" />
           </div>
-          <label class="soc-label"
-            >时区<input v-model="profile.timezone" class="soc-field" list="timezones" required
-          /></label>
-          <datalist id="timezones">
-            <option
-              v-for="zone in ['Asia/Shanghai', 'Asia/Tokyo', 'America/New_York', 'Europe/London', 'UTC']"
-              :key="zone"
-              :value="zone"
-            />
-          </datalist>
+          <TimeZoneField v-model="profile.timezone" label="时区" />
         </section>
         <template v-else-if="tab === 'privacy'">
           <section class="soc-list soc-card">

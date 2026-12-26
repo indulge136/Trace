@@ -5,7 +5,7 @@ import { Clock3, LockKeyhole, Mail, MailOpen, MapPin, PenLine, Trash2 } from 'lu
 import type { components } from '../../../../contracts/schema'
 import { api, post } from '@/api/client'
 import { useApp } from '@/store'
-import { instant, localInput, localZone } from '@/time'
+import { instant, localInput, localZone, zoneLabel } from '@/time'
 import type { Place } from '@/types'
 import PlacePicker from '@/components/PlacePicker.vue'
 import Modal from '@/components/Modal.vue'
@@ -162,7 +162,7 @@ async function discard(c: Envelope) {
         </button>
       </div>
       <label v-if="byDate" class="stack"
-        >开启时间 · {{ localZone }}<input v-model="when" type="datetime-local" required
+        >开启时间 · {{ zoneLabel(localZone) }}<input v-model="when" type="datetime-local" required
       /></label>
       <p v-else class="small muted">下次在同一地点新记一条足迹即可开启。私密足迹也可以，无需后台定位。</p>
       <div class="row">

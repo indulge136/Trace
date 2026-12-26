@@ -1,3 +1,4 @@
+import { localZone, zoneLabel } from '@/time'
 import { api } from '@/api/client'
 import type { FeedRecord, Page } from '@/types'
 export const permissions = {
@@ -25,9 +26,7 @@ export interface Draft {
 }
 export function recordTime(item: FeedRecord) {
   const display = item.occurred_at.slice(0, 16).replace('T', ' ')
-  return item.timezone && item.timezone !== Intl.DateTimeFormat().resolvedOptions().timeZone
-    ? display + ' · ' + item.timezone
-    : display
+  return item.timezone && item.timezone !== localZone ? display + ' · ' + zoneLabel(item.timezone) : display
 }
 export function recordPreview(
   item: Partial<Pick<FeedRecord, 'body' | 'media_ids' | 'voice_ms'>>,

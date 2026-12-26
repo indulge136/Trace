@@ -1,23 +1,5 @@
 import { instant, localInput, shiftDay } from '@/time'
 
-export const zoneNames: Record<string, string> = {
-  'Asia/Shanghai': '北京时间',
-  'Asia/Tokyo': '东京时间',
-  'Asia/Seoul': '首尔时间',
-  'Asia/Bangkok': '曼谷时间',
-  'Asia/Singapore': '新加坡时间',
-  'Australia/Sydney': '悉尼时间',
-  'Europe/London': '伦敦时间',
-  'Europe/Paris': '巴黎时间',
-  'America/New_York': '纽约时间',
-  'America/Los_Angeles': '洛杉矶时间',
-  UTC: '协调世界时',
-}
-
-export function zoneLabel(zone: string) {
-  return Object.hasOwn(zoneNames, zone) ? zoneNames[zone] : zone
-}
-
 export function quickSlots(zone: string, now: Date) {
   const local = localInput(now, zone)
   const today = local.slice(0, 10)

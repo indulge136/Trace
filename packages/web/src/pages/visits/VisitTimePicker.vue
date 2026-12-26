@@ -1,12 +1,12 @@
 <script setup lang="ts">
+import TimeZoneField from '@/components/TimeZoneField.vue'
 import { computed, ref, onBeforeUnmount, onMounted } from 'vue'
 import { ChevronDown, SlidersHorizontal, LockKeyhole } from 'lucide-vue-next'
-import { quickSlots, quickTiming, zoneNames, type Timing } from './timing'
+import { quickSlots, quickTiming, type Timing } from './timing'
 import VisitSchedule from './VisitSchedule.vue'
 
 const timing = defineModel<Timing>({ required: true })
 const now = ref(new Date())
-const zoneChoice = ref(Object.hasOwn(zoneNames, timing.value.zone) ? timing.value.zone : 'other')
 const advanced = ref(!!timing.value.planned || timing.value.zone !== 'Asia/Shanghai')
 const slots = computed(() => {
   try {
@@ -28,7 +28,6 @@ function preset(start = '', minutes = timing.value.minutes) {
   timing.value = { ...timing.value, ...quickTiming(timing.value.zone, minutes, start) }
 }
 function changeZone() {
-  if (zoneChoice.value !== 'other') timing.value.zone = zoneChoice.value
   if (!slots.value.length || timing.value.mode === 'custom') return
   const time = timing.value.start.slice(11)
   const slot = slots.value.find((s) => s.start.endsWith(time))
@@ -89,17 +88,7 @@ function changeZone() {
       <span>目的地时区与计划到访</span><ChevronDown :size="16" />
     </button>
     <div v-if="advanced || !slots.length" class="v-grid">
-      <label
-        >目的地时区
-        <select v-model="zoneChoice" @change="changeZone">
-          <option v-for="(name, key) in zoneNames" :value="key" :key="key">{{ name }}</option>
-          <option value="other">其他时区</option>
-        </select>
-      </label>
-      <label v-if="zoneChoice === 'other'"
-        >时区名称
-        <input v-model.trim="timing.zone" placeholder="例如 Asia/Dubai" required @change="changeZone" />
-      </label>
+      <TimeZoneField v-model="timing.zone" label="目的地时区" @change="changeZone" />
       <label
         ><span><LockKeyhole :size="13" /> 计划到访 · 仅自己可见</span>
         <input v-model="timing.planned" type="datetime-local" />

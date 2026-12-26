@@ -1,4 +1,4 @@
-import { instant, localInput, localZone, shiftDay } from '@/time'
+import { instant, localInput, localZone, shiftDay, zoneLabel } from '@/time'
 export { instant, localInput, localZone } from '@/time'
 import type { FeedRecord, Place, Topic, User } from '@/types'
 
@@ -166,11 +166,11 @@ export function spanLabel(span: Span, timezone = localZone) {
   const from = start.slice(5).replace('-', '/').replace('T', ' ')
   const until =
     start.slice(0, 10) === end.slice(0, 10) ? end.slice(11) : end.slice(5).replace('-', '/').replace('T', ' ')
-  return from + '–' + until + (timezone === localZone ? '' : ' · ' + timezone)
+  return from + '–' + until + (timezone === localZone ? '' : ' · ' + zoneLabel(timezone))
 }
 
 export function windowLabel(window: Availability, repeated?: string): string {
-  const zone = window.timezone === localZone ? '' : ' · ' + window.timezone
+  const zone = window.timezone === localZone ? '' : ' · ' + zoneLabel(window.timezone)
   if (window.kind === 'once') {
     const date = wholeDay([window])
     if (date) return date.replaceAll('-', '/') + ' 全天' + zone

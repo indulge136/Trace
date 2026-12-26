@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { Clock3 } from 'lucide-vue-next'
-import { isDay, shiftDay } from '@/time'
-import { zoneLabel } from './timing'
+import { isDay, shiftDay, zoneLabel } from '@/time'
 
 const props = defineProps<{
   start: string

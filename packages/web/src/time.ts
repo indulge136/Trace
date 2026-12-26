@@ -1,5 +1,32 @@
 export const localZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Shanghai'
 
+export const zoneNames: Record<string, string> = {
+  'Asia/Shanghai': '北京时间',
+  'Asia/Hong_Kong': '香港时间',
+  'Asia/Taipei': '台北时间',
+  'Asia/Tokyo': '东京时间',
+  'Asia/Seoul': '首尔时间',
+  'Asia/Bangkok': '曼谷时间',
+  'Asia/Singapore': '新加坡时间',
+  'Asia/Dubai': '迪拜时间',
+  'Asia/Kuala_Lumpur': '吉隆坡时间',
+  'Australia/Sydney': '悉尼时间',
+  'Pacific/Auckland': '奥克兰时间',
+  'Europe/Berlin': '柏林时间',
+  'Europe/London': '伦敦时间',
+  'Europe/Paris': '巴黎时间',
+  'America/Toronto': '多伦多时间',
+  'America/Vancouver': '温哥华时间',
+  'America/Chicago': '芝加哥时间',
+  'America/New_York': '纽约时间',
+  'America/Los_Angeles': '洛杉矶时间',
+  UTC: '协调世界时',
+}
+
+export function zoneLabel(zone: string = localZone) {
+  return Object.hasOwn(zoneNames, zone) ? zoneNames[zone] : zone
+}
+
 export function isDay(value: unknown): value is string {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value) || value.startsWith('0000'))
     return false

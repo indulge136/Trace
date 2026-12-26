@@ -3,10 +3,9 @@ import { ref, onMounted, computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '@/api/client'
 import { type Visit, type Answer, useWrite, sources, format } from '@/api/visits'
-import { localInput, instant } from '@/time'
+import { localInput, instant, zoneLabel } from '@/time'
 import { useApp } from '@/store'
 import PhotoInput from '@/components/PhotoInput.vue'
-import { zoneLabel } from './timing'
 const app = useApp(),
   route = useRoute(),
   router = useRouter(),

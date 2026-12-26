@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import { CalendarPlus, Check, ChevronRight, MapPin, Soup } from 'lucide-vue-next'
 import { calendarText, calendarUTC, downloadCalendar } from '@/calendar'
-import { localInput, localZone } from '@/time'
+import { localInput, localZone, zoneLabel } from '@/time'
 import { useApp } from '@/store'
 import type { MealDecision, MealPlan } from './common'
 
@@ -57,7 +57,7 @@ function save() {
       <time :datetime="plan.starts_at"
         ><strong>{{ clock }}</strong> {{ day }}</time
       >
-      <small v-if="zone !== localZone">{{ zone }}</small>
+      <small v-if="zone !== localZone">{{ zoneLabel(zone) }}</small>
       <component
         :is="plan.place_id ? 'RouterLink' : 'span'"
         class="meeting"

@@ -16,7 +16,7 @@ import {
 import type { components } from '../../../../contracts/schema'
 import { api, post, ApiError, serverNow } from '@/api/client'
 import { useApp } from '@/store'
-import { localInput } from '@/time'
+import { localInput, zoneLabel } from '@/time'
 import { reactions } from './shared'
 import { useExpiry } from './expiry'
 import PairLane from './PairLane.vue'
@@ -286,7 +286,7 @@ onBeforeUnmount(() => {
         <button v-if="replay.previous" class="btn" @click="choose(replay.previous)">上一次足迹</button>
         <RouterLink class="btn primary" to="/record">记一条足迹</RouterLink>
       </div>
-      <small class="policy">我的全部足迹和好友分享给我的足迹 · {{ me.timezone }}</small>
+      <small class="policy">我的足迹和好友分享的足迹 · {{ zoneLabel(me.timezone) }}</small>
     </template>
     <div v-else class="empty" role="status">正在读取足迹…</div>
   </section>

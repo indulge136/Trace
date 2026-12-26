@@ -5,7 +5,7 @@ import { ClipboardCheck, Coins, HeartHandshake, LockKeyhole, MapPinned } from 'l
 import VisitPlace from './VisitPlace.vue'
 import VisitSchedule from './VisitSchedule.vue'
 import VisitThanks from './VisitThanks.vue'
-import { zoneLabel } from './timing'
+import { zoneLabel } from '@/time'
 import GeoMap from '@/components/GeoMap.vue'
 import { api } from '@/api/client'
 import Photos from '../places/Photos.vue'

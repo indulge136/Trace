@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { CalendarDays, ChevronRight } from 'lucide-vue-next'
 import type { components } from '../../../../contracts/schema'
+import { zoneLabel } from '@/time'
 import { api } from '@/api/client'
 import Modal from '@/components/Modal.vue'
 import { localZone, mealTypes, weekNames, type Once, type MealType } from './mates'
@@ -72,7 +73,7 @@ function choose(day?: Day, meal: MealType = '不限餐次') {
     <div v-else class="week-body">
       <p v-if="empty">按当前条件，未来七天还没有定好时间的饭约。</p>
       <p v-else>点数字看这一餐，点日期看当天全部饭约。</p>
-      <small v-if="timezone !== localZone" class="muted">按 {{ timezone }} 时间显示</small>
+      <small v-if="timezone !== localZone" class="muted">按{{ zoneLabel(timezone) }}显示</small>
       <table v-if="!empty" aria-label="未来七天可约的饭约数">
         <thead>
           <tr>
