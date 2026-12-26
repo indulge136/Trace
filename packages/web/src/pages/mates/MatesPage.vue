@@ -7,6 +7,7 @@ import {
   Plus,
   Search,
   SlidersHorizontal,
+  Smile,
   UsersRound,
   X,
 } from 'lucide-vue-next'
@@ -353,41 +354,44 @@ onMounted(async () => {
 
 <template>
   <section class="page stack mates">
-    <header class="page-title between wrap">
-      <h1>{{ mine ? '我的搭子帖' : '找搭子' }}</h1>
-      <div class="row">
-        <RouterLink v-if="!mine && app.me" class="mine-link" to="/me/mates">我的帖子</RouterLink>
-        <RouterLink v-else-if="mine" class="mine-link" to="/mates">找搭子</RouterLink>
-        <button class="btn primary" @click="creation"><Plus :size="18" />发帖</button>
+    <div class="card stack search-panel">
+      <header class="between wrap">
+        <h1 class="row">
+          {{ mine ? '我的搭子帖' : '找搭子' }}
+          <span class="faces" aria-hidden="true"><Smile /><Smile /></span>
+        </h1>
+        <div class="row">
+          <RouterLink v-if="!mine && app.me" class="mine-link" to="/me/mates">我的帖子</RouterLink>
+          <RouterLink v-else-if="mine" class="mine-link" to="/mates">找搭子</RouterLink>
+          <button class="btn primary" @click="creation"><Plus :size="18" />发帖</button>
+        </div>
+      </header>
+      <div v-if="mine" class="tabs">
+        <button
+          :class="{ active: scope === 'created' }"
+          @click="
+            () => {
+              scope = 'created'
+              applyRoute()
+            }
+          "
+        >
+          我发的
+        </button>
+        <button
+          :class="{ active: scope === 'replied' }"
+          @click="
+            () => {
+              scope = 'replied'
+              applyRoute()
+            }
+          "
+        >
+          我回应的
+        </button>
       </div>
-    </header>
-    <div v-if="mine" class="tabs">
-      <button
-        :class="{ active: scope === 'created' }"
-        @click="
-          () => {
-            scope = 'created'
-            applyRoute()
-          }
-        "
-      >
-        我发的
-      </button>
-      <button
-        :class="{ active: scope === 'replied' }"
-        @click="
-          () => {
-            scope = 'replied'
-            applyRoute()
-          }
-        "
-      >
-        我回应的
-      </button>
-    </div>
-    <template v-else>
-      <div class="card stack search-panel">
-        <form class="row" @submit.prevent="applyRoute">
+      <template v-else>
+        <form class="row mate-search" @submit.prevent="applyRoute">
           <div class="search-field grow">
             <Search :size="19" /><input
               v-model="q"
@@ -404,6 +408,7 @@ onMounted(async () => {
             <button
               v-for="key in modes"
               :key="key"
+              :aria-pressed="mode === key"
               :class="{ active: mode === key }"
               @click="
                 () => {
@@ -415,7 +420,7 @@ onMounted(async () => {
               {{ modeLabel[key] }}
             </button>
           </div>
-          <div class="row wrap">
+          <div class="row filters">
             <IntentButton :text="q" @apply="openFilters" />
             <button class="btn sm" @click="openFilters()">
               <SlidersHorizontal :size="16" />筛选{{ selected.length ? ' · ' + selected.length : '' }}
@@ -438,24 +443,24 @@ onMounted(async () => {
           </button>
           <button class="reset" @click="clear">清空</button>
         </div>
-        <div v-else-if="topics.length" class="row wrap chips">
+        <div v-else-if="topics.length" class="row chips suggestions">
           <button class="chip" v-for="t in topics" :key="t.id" @click="pickTopic(t)"># {{ t.name }}</button>
         </div>
         <p v-if="mode === 'all' && (applied.place || applied.nearby)" class="muted small">
           线上不限地域，线下按所选范围查找。
         </p>
-      </div>
-      <div class="between sorting">
-        <div class="row"><Compass :size="19" />正在招募</div>
-        <label
-          ><select v-model="sort" aria-label="排序方式" @change="applyRoute">
-            <option value="recommended">推荐排序</option>
-            <option value="latest">最新发布</option>
-            <option v-if="applied.nearby" value="distance">距离优先</option></select
-          ><ChevronDown :size="15"
-        /></label>
-      </div>
-    </template>
+      </template>
+    </div>
+    <div v-if="!mine" class="between sorting">
+      <div class="row"><Compass :size="19" />正在招募</div>
+      <label
+        ><select v-model="sort" aria-label="排序方式" @change="applyRoute">
+          <option value="recommended">推荐排序</option>
+          <option value="latest">最新发布</option>
+          <option v-if="applied.nearby" value="distance">距离优先</option></select
+        ><ChevronDown :size="15"
+      /></label>
+    </div>
     <article v-if="error" role="alert" class="card stack">
       <div class="error">{{ error }}</div>
       <div class="row">
@@ -486,7 +491,9 @@ onMounted(async () => {
         </button>
       </div>
     </div>
-    <MateCard v-for="entry in results" :key="entry.id" :entry="entry" />
+    <div v-if="results.length" class="mate-feed">
+      <MateCard v-for="entry in results" :key="entry.id" :entry="entry" />
+    </div>
     <p v-if="loading" class="muted small" role="status">正在查找…</p>
     <button v-else-if="next" class="btn" @click="load(true)">加载更多</button>
 
@@ -583,36 +590,79 @@ onMounted(async () => {
 
 <style scoped>
 .mates {
-  align-content: start;
+  max-width: 1100px;
 }
-.mates h1,
-.mates h2 {
-  margin: 0;
+.search-panel {
+  gap: 14px;
+  background: linear-gradient(120deg, var(--soft), #f2fbeb 75%, #fff9db);
+  border-color: color-mix(in srgb, var(--leaf) 18%, white);
+}
+.faces {
+  display: inline-flex;
+}
+.faces svg {
+  width: 1.2em;
+  height: 1.2em;
+  color: var(--brand-strong);
+  fill: var(--sun);
+  transform: rotate(-15deg);
+}
+.faces svg + svg {
+  color: var(--brand);
+  fill: white;
+  transform: rotate(14deg);
+  margin: 0.14em 0 0 -0.31em;
 }
 .mine-link {
-  color: var(--brand);
+  color: var(--brand-strong);
   font-size: 14px;
+  font-weight: 600;
   white-space: nowrap;
-  text-decoration: none;
+  padding: 10px 4px;
+}
+.mine-link:hover {
+  text-decoration: underline;
+}
+.mate-search {
+  padding: 4px;
+  border-radius: 99px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+.mate-search:focus-within {
+  border-color: var(--leaf);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--leaf) 14%, transparent);
 }
 .search-field {
-  position: relative;
-  min-width: 0;
-}
-.search-field svg {
-  position: absolute;
-  top: 50%;
-  transform: translateY(-50%);
-  left: 14px;
-  color: var(--muted);
+  display: flex;
+  align-items: center;
+  padding-left: 12px;
+  color: var(--brand);
 }
 .search-field input {
-  width: 100%;
-  padding-left: 42px;
-  min-width: 0;
+  padding: 6px 0 6px 10px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  outline: none;
+  box-shadow: none;
+  min-height: 40px;
 }
-.search-panel .btn {
+.mate-search .btn {
+  border-radius: 99px;
+  min-height: 40px;
+  padding-inline: 21px;
   flex-shrink: 0;
+}
+.controls .tabs {
+  border: none;
+}
+.controls .tabs button {
+  padding: 8px 12px;
+  min-height: 40px;
+}
+.filters {
+  margin-left: auto;
 }
 .chips {
   gap: 8px;
@@ -623,19 +673,41 @@ onMounted(async () => {
   white-space: normal;
   font-size: 13px;
 }
+.suggestions {
+  overflow-x: auto;
+  padding-block: 4px;
+  margin-block: -4px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+}
+.suggestions .chip {
+  flex: none;
+  background: #ffffffce;
+  border-color: transparent;
+  color: var(--brand-strong);
+}
+.suggestions .chip:hover {
+  border-color: var(--leaf);
+}
 .reset {
-  background: transparent;
-  border: 0;
   color: var(--brand);
-  cursor: pointer;
+  padding-block: 8px;
+}
+.mate-feed {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(auto-fit, minmax(min(390px, 100%), 1fr));
 }
 .sorting {
-  margin-top: 5px;
-  color: var(--ink);
-  font-weight: 600;
+  margin-block: 0 -6px;
+  font-size: 18px;
+  font-weight: 750;
 }
 .sorting .row svg {
   color: var(--brand);
+  fill: var(--soft);
+  width: 23px;
+  height: 23px;
 }
 .sorting label {
   position: relative;
@@ -685,17 +757,48 @@ onMounted(async () => {
   cursor: pointer;
 }
 @media (max-width: 500px) {
-  .mates .page-title > .row {
-    gap: 8px;
-  }
-  .controls {
-    gap: 8px;
-  }
   .search-panel {
+    gap: 10px;
     padding: 14px;
   }
-  .search-field input {
-    font-size: 14px;
+  .search-panel header,
+  .search-panel header .row,
+  .controls,
+  .filters {
+    gap: 6px;
+  }
+  .search-panel header h1 {
+    font-size: 21px;
+  }
+  .search-panel header .btn {
+    min-height: 40px;
+    padding-inline: 12px;
+  }
+  .controls .tabs {
+    gap: 2px;
+  }
+  .controls .tabs button,
+  .filters .btn {
+    padding-inline: 6px;
+    font-size: 13px;
+  }
+  .mate-feed {
+    gap: 12px;
+  }
+}
+@media (max-width: 374px) {
+  .faces {
+    display: none;
+  }
+  .controls .tabs {
+    width: 100%;
+  }
+  .controls .tabs button {
+    flex: 1;
+  }
+  .filters {
+    width: 100%;
+    justify-content: space-between;
   }
 }
 </style>

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { MapPin, PenLine, Trash2, CalendarDays, Footprints, ChevronLeft } from 'lucide-vue-next'
+import { MapPin, PenLine, Trash2, CalendarDays, Footprints, ChevronLeft, NotebookPen } from 'lucide-vue-next'
 import type { FeedRecord } from '@/types'
 import { api, mediaUrl, post } from '@/api/client'
 import { useApp } from '@/store'
@@ -96,8 +96,8 @@ onBeforeUnmount(() => {
     <div v-if="error" class="empty card">{{ error }}<RouterLink to="/" class="btn">回到首页</RouterLink></div>
     <article v-else-if="item" class="card stack">
       <header class="between">
-        <RouterLink :to="'/users/' + item.author.id" class="row"
-          ><Avatar :user="item.author" /><span
+        <RouterLink :to="'/users/' + item.author.id" class="row author"
+          ><Avatar :user="item.author" :size="44" /><span
             ><b>{{ item.author.display_name }}</b
             ><small class="muted">{{ recordTime(item) }} · {{ permissions[item.visibility] }}</small></span
           ></RouterLink
@@ -106,7 +106,14 @@ onBeforeUnmount(() => {
           <PostKind :kind="item.kind" /><ReportButton v-if="!mine" kind="record" :id="item.id" />
         </div>
       </header>
-      <div v-if="item.media_ids.length" class="gallery" :class="{ single: item.media_ids.length === 1 }">
+      <div
+        v-if="item.media_ids.length"
+        class="gallery"
+        :class="{
+          single: item.media_ids.length === 1,
+          pair: item.media_ids.length === 2 || item.media_ids.length === 4,
+        }"
+      >
         <button v-for="mid in item.media_ids" :key="mid" @click="photo = mid">
           <img :src="mediaUrl(mid, item.media_ids.length > 1)" alt="查看足迹照片" />
         </button>
@@ -114,7 +121,7 @@ onBeforeUnmount(() => {
       <p class="body-text">{{ item.body }}</p>
       <div v-if="item.kind === 'review'" class="experience">
         <div class="row wrap">
-          <b>地点体验</b
+          <b><NotebookPen :size="16" /> 地点体验</b
           ><span v-if="item.experience.cost_minor != null">人均 ¥{{ item.experience.cost_minor / 100 }}</span
           ><span v-if="item.experience.wait_min != null">等候 {{ item.experience.wait_min }} 分钟</span>
         </div>
@@ -143,6 +150,7 @@ onBeforeUnmount(() => {
           :key="key"
           class="chip"
           :class="{ active: item.my_reaction === key }"
+          :aria-pressed="item.my_reaction === key"
           @click="act('reaction', String(key))"
         >
           {{ item.my_reaction === key ? '已回应 · ' : '' }}{{ name }}
@@ -179,24 +187,49 @@ onBeforeUnmount(() => {
 .entry small {
   display: block;
 }
+.author b {
+  font-size: 16px;
+}
+.author:hover b {
+  color: var(--brand);
+}
 .body-text {
   white-space: pre-wrap;
   font-size: 17px;
-  line-height: 1.9;
+  line-height: 1.8;
 }
 .body-text:empty {
   display: none;
 }
 .gallery {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 7px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  border-radius: 16px;
+  overflow: hidden;
+}
+.gallery button {
+  border-radius: 7px;
+  overflow: hidden;
+  cursor: zoom-in;
+  outline-offset: -4px;
+}
+.gallery button:focus-visible {
+  outline: 3px solid var(--sun);
+}
+.gallery.pair {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 .gallery img {
   width: 100%;
   aspect-ratio: 1;
   object-fit: cover;
-  border-radius: 13px;
+  transition: transform 0.24s ease;
+}
+@media (hover: hover) {
+  .gallery:not(.single) button:hover img {
+    transform: scale(1.03);
+  }
 }
 .gallery.single {
   grid-template-columns: 1fr;
@@ -205,7 +238,7 @@ onBeforeUnmount(() => {
   aspect-ratio: auto;
   max-height: 510px;
   object-fit: contain;
-  background: #f6f8f7;
+  background: var(--bg);
 }
 .controls {
   padding-top: 18px;
@@ -216,14 +249,21 @@ onBeforeUnmount(() => {
   color: var(--danger);
 }
 .experience {
-  background: var(--bg);
+  background: #fff8e6;
   padding: 15px;
-  border-radius: 12px;
+  border-radius: 16px;
   font-size: 14px;
+  color: #85471d;
+}
+.experience .row {
+  gap: 5px 14px;
+}
+.experience b {
+  margin-right: auto;
 }
 .experience p {
   margin-top: 6px;
-  color: var(--muted);
+  color: #665240;
 }
 @media (max-width: 899px) {
   .desktop-back,
@@ -245,6 +285,17 @@ onBeforeUnmount(() => {
   }
   .entry small {
     font-size: 12px;
+  }
+  .controls {
+    gap: 5px;
+    padding-top: 12px;
+  }
+  .controls .btn {
+    padding-inline: 9px;
+    gap: 4px;
+  }
+  .body-text {
+    font-size: 16px;
   }
 }
 </style>

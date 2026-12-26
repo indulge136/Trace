@@ -4,11 +4,13 @@ import {
   CalendarDays,
   ChevronLeft,
   ChevronRight,
+  Flame,
   Footprints,
   List,
   MapPin,
   Plus,
   RotateCw,
+  Route,
 } from 'lucide-vue-next'
 import { api, ApiError, mediaUrl } from '@/api/client'
 import { useApp } from '@/store'
@@ -29,6 +31,7 @@ const days = ref(30)
 const currentDay = () => localInput(new Date(), app.me?.timezone).slice(0, 10)
 const today = ref(currentDay())
 const latestDay = ref('')
+const modeIcons = { today: MapPin, frequent: Flame, all: Route }
 const modes = computed(() => ({
   today: latestDay.value && latestDay.value !== today.value ? '最近一天' : '今日足迹',
   frequent: '高频路线',
@@ -179,7 +182,7 @@ onBeforeUnmount(() => {
         :aria-pressed="mode === key"
         @click="mode = key"
       >
-        {{ name }}
+        <component :is="modeIcons[key]" :size="16" />{{ name }}
       </button>
     </div>
     <div v-if="mode !== 'today'" class="period" role="group" aria-label="足迹日期范围">
@@ -309,7 +312,7 @@ onBeforeUnmount(() => {
 }
 .heading {
   gap: 10px;
-  padding: 5px var(--gutter) 3px;
+  padding: 6px var(--gutter) 4px;
 }
 .heading h2 a {
   display: flex;
@@ -320,12 +323,19 @@ onBeforeUnmount(() => {
 .heading h2 {
   gap: 6px;
   flex: none;
+  font-size: 18px;
 }
-.heading svg,
+.heading h2 svg {
+  width: 28px;
+  height: 28px;
+  padding: 5px;
+  border-radius: 50%;
+  color: white;
+  background: var(--leaf);
+  transform: rotate(-18deg);
+}
 .records-link {
   color: var(--brand);
-}
-.records-link {
   margin-left: auto;
   min-height: 44px;
   gap: 4px;
@@ -337,38 +347,46 @@ onBeforeUnmount(() => {
 .legend,
 .excerpt,
 time {
-  color: var(--soc-muted, #60756e);
+  color: var(--muted);
   font-size: 12px;
 }
 .totals {
+  font-family: var(--display);
+  font-weight: 600;
   white-space: nowrap;
   text-overflow: ellipsis;
   overflow: hidden;
 }
 .modes {
-  margin: 0 var(--gutter) 13px;
+  margin: 0 var(--gutter) 12px;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   padding: 3px;
-  border-radius: 13px;
-  background: #f0f4f2;
+  border-radius: 99px;
+  background: var(--bg);
 }
 .modes button {
-  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-radius: inherit;
   min-height: 38px;
   font-size: 14px;
-  color: #4f6b63;
-  font-weight: 550;
+  color: var(--muted);
+  font-weight: 600;
   transition:
     background 0.2s,
     color 0.2s,
     box-shadow 0.2s;
 }
+.modes button:hover {
+  color: var(--brand);
+}
 .modes button[aria-pressed='true'] {
   background: var(--brand);
   color: white;
-  font-weight: 650;
-  box-shadow: 0 2px 5px #0e695125;
+  box-shadow: 0 3px 6px #14783d22;
 }
 .period {
   margin: -7px var(--gutter) 6px;
@@ -382,8 +400,8 @@ time {
   font-size: 13px;
   flex: 1;
   white-space: nowrap;
-  color: var(--soc-muted, #60756e);
-  border-radius: 10px;
+  color: var(--muted);
+  border-radius: 30px;
 }
 .period button[aria-pressed='true'],
 .period .dates {
@@ -401,12 +419,13 @@ time {
   position: relative;
   isolation: isolate;
   height: 340px;
-  background: #edf2ee;
+  background: var(--bg);
   overflow: hidden;
 }
 .canvas.vacant {
   height: 136px;
-  background: var(--bg);
+  background-image: radial-gradient(var(--line) 1px, transparent 1px);
+  background-size: 14px 14px;
 }
 .vacant .placeholder {
   max-width: calc(100% - 20px);
@@ -432,7 +451,7 @@ time {
   font-size: 14px;
 }
 .placeholder.loading {
-  color: var(--soc-muted, #60756e);
+  color: var(--muted);
   box-shadow: none;
   background: none;
 }
@@ -447,7 +466,7 @@ time {
   padding-block: 6px;
   gap: 3px;
   flex-wrap: wrap;
-  background: #f7faf8;
+  background: var(--bg);
 }
 .scale {
   gap: 9px;
@@ -477,9 +496,9 @@ time {
 }
 .preview img,
 .pin {
-  width: 44px;
-  height: 44px;
-  border-radius: 12px;
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
   flex: none;
   object-fit: cover;
 }
@@ -506,21 +525,32 @@ time {
 }
 time {
   flex: none;
+  font-family: var(--display);
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 .excerpt {
   font-size: 13px;
+}
+.stepper {
+  gap: 4px;
 }
 .stepper button {
   display: grid;
   place-items: center;
   width: 44px;
   height: 44px;
-  border-radius: 12px;
+  border-radius: 50%;
   color: var(--brand);
+  background: var(--bg);
+  transition: background 0.16s;
 }
 .stepper button:enabled {
-  background: var(--bg);
+  background: var(--soft);
+}
+.stepper button:enabled:hover {
+  color: white;
+  background: var(--brand);
 }
 .stepper button:disabled {
   opacity: 0.3;
@@ -565,6 +595,7 @@ time {
   }
   .stepper button {
     width: 40px;
+    height: 40px;
   }
   .preview img,
   .pin {
@@ -587,11 +618,14 @@ time {
     width: 10px;
   }
 }
-@media (max-width: 359px) {
+@media (max-width: 389px) {
   .records-link svg:first-child,
+  .modes svg,
   .heading h2 svg {
     display: none;
   }
+}
+@media (max-width: 359px) {
   .footprint-map {
     --gutter: 9px;
   }

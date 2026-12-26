@@ -363,7 +363,9 @@ function deadline(t: Visit) {
         <Route :size="16" />{{ trip ? '修改路线' : '顺路接单' }}
       </button>
       <div class="row">
-        <RouterLink v-if="app.me" class="v-link" to="/visits/wallet"><Coins :size="16" />积分</RouterLink>
+        <RouterLink v-if="app.me" class="v-link wallet-link" to="/visits/wallet"
+          ><Coins :size="16" />积分</RouterLink
+        >
         <RouterLink v-if="app.config.visits_enabled" class="btn primary sm" to="/visits/new"
           ><Plus :size="16" />发需求</RouterLink
         >
@@ -381,14 +383,15 @@ function deadline(t: Visit) {
         :key="t.id"
         class="card v-task"
         :class="{ picked: selected === t.id }"
+        :aria-current="selected === t.id ? 'true' : undefined"
       >
         <div class="between">
           <div class="row wrap small muted">
-            <span class="v-tag">{{ statusLabel[t.status] }}</span>
+            <span class="v-tag" :data-status="t.status">{{ statusLabel[t.status] }}</span>
             <span>{{ t.questions.length }} 个问题</span>
-            <span v-if="['open', 'claimed', 'observing'].includes(t.status)">· {{ deadline(t) }}</span>
+            <span v-if="['open', 'claimed', 'observing'].includes(t.status)">{{ deadline(t) }}</span>
           </div>
-          <strong class="v-amount">{{ t.reward.amount }} <small>模拟积分</small></strong>
+          <strong class="v-amount"><Coins :size="15" />{{ t.reward.amount }} <small>模拟积分</small></strong>
         </div>
         <h2>
           <RouterLink :to="'/visits/' + t.id" @click="remember">{{ t.title }}</RouterLink>
@@ -398,7 +401,7 @@ function deadline(t: Visit) {
           {{ t.timezone === 'Asia/Shanghai' ? '北京时间' : t.timezone }}
           <span v-if="t.questions.some((x) => x.evidence === 'photo_or_detail')"> · 需图或说明</span>
         </p>
-        <div class="between">
+        <div class="between visit-foot">
           <VisitPlace
             :place="t.place"
             :distance="t.distance_m"
@@ -468,14 +471,16 @@ function deadline(t: Visit) {
   color: var(--muted);
   background: var(--bg);
   border: 1px solid var(--line);
-  border-radius: 14px;
+  border-radius: 99px;
   height: 46px;
 }
 .visit-search:focus-within {
-  border-color: var(--brand);
+  border-color: var(--leaf);
+  box-shadow: 0 0 0 3px var(--soft);
 }
 .visit-search button {
-  padding: 0 9px 0 12px;
+  color: var(--brand);
+  padding: 0 10px 0 14px;
   height: 100%;
 }
 .visit-search input {
@@ -488,9 +493,21 @@ function deadline(t: Visit) {
   font-size: 14px;
   color: var(--ink);
   outline: none;
+  box-shadow: none;
 }
 .visit-actions {
   padding: 14px 16px 0;
+}
+.visit-actions .btn {
+  min-height: 38px;
+  border-radius: 99px;
+}
+.wallet-link {
+  padding: 8px 4px;
+  color: #83510d;
+}
+.wallet-link svg {
+  fill: var(--sun);
 }
 .trip-btn,
 .trip-chip {
@@ -514,30 +531,35 @@ function deadline(t: Visit) {
   margin-bottom: 8px;
 }
 .v-task {
-  padding: 12px 14px;
-  margin-bottom: 10px;
-  gap: 6px;
-  border-radius: 15px;
+  padding: 14px;
+  margin-bottom: 12px;
+  gap: 8px;
+  border-radius: 18px;
   overflow-wrap: anywhere;
 }
 .v-task h2 {
-  font-size: 15px;
+  font-size: 16px;
   line-height: 1.5;
 }
 .v-task .row {
-  gap: 6px;
+  gap: 4px 8px;
 }
 .v-task .small {
   font-size: 12px;
 }
 .v-task .v-amount {
-  font-size: 16px;
+  font-size: 15px;
+  padding: 3px 8px;
 }
 .v-task .v-amount small {
   font-size: 12px;
 }
+.visit-foot {
+  padding-top: 10px;
+  border-top: 1px dashed color-mix(in srgb, var(--leaf) 20%, var(--line));
+}
 .visit-cta {
-  color: var(--brand);
+  color: var(--brand-strong);
   white-space: nowrap;
   font-size: 13px;
   font-weight: 600;
@@ -553,13 +575,33 @@ function deadline(t: Visit) {
     font-size: 13px;
   }
   .v-task {
-    padding: 10px 11px;
+    padding: 11px 12px;
+    gap: 6px;
   }
   .v-task h2 {
-    font-size: 14px;
+    font-size: 15px;
   }
   .v-empty {
     padding: 16px 4px;
+  }
+}
+@media (max-width: 349px), (min-width: 540px) and (max-width: 699px) and (max-height: 520px) {
+  .visit-actions,
+  .visit-actions .row {
+    gap: 5px;
+  }
+  .visit-actions {
+    padding: 4px 8px;
+    white-space: nowrap;
+  }
+  .visit-actions .btn,
+  .visit-actions .v-link {
+    font-size: 13px;
+    gap: 4px;
+    padding-inline: 7px;
+  }
+  .visit-search button {
+    padding-inline: 8px 5px;
   }
 }
 </style>

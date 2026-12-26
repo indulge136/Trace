@@ -178,7 +178,8 @@ function example() {
 .endpoints {
   background: var(--bg);
   padding: 4px 12px;
-  border-radius: 14px;
+  border-radius: 18px;
+  border: 1px solid var(--line);
 }
 .endpoints label {
   font-weight: 600;
@@ -197,20 +198,24 @@ function example() {
   font-weight: 400;
 }
 .endpoints i {
-  width: 10px;
-  height: 10px;
+  flex: none;
+  width: 12px;
+  height: 12px;
   border-radius: 50%;
-  border: 3px solid #1765c4;
+  border: 3px solid var(--brand);
 }
 .endpoints .end {
-  border-color: #b54b20;
+  border-color: var(--accent);
+  border-radius: 4px;
 }
 .results {
   max-height: 24dvh;
   overflow: auto;
 }
 .results button {
-  padding: 8px;
+  padding: 10px;
+  border-radius: 12px;
+  min-height: 44px;
   width: 100%;
   text-align: left;
   overflow-wrap: anywhere;

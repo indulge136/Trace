@@ -1,6 +1,18 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { Check, Copy, Link, Pencil, Plus, Search, Trash2, UserPlus, UsersRound } from 'lucide-vue-next'
+import {
+  Check,
+  Copy,
+  ChevronRight,
+  Footprints,
+  Link,
+  Pencil,
+  Plus,
+  Search,
+  Trash2,
+  UserPlus,
+  UsersRound,
+} from 'lucide-vue-next'
 import { api, post } from '@/api/client'
 import Avatar from '@/components/Avatar.vue'
 import Modal from '@/components/Modal.vue'
@@ -99,17 +111,17 @@ async function copyLink() {
       ><button class="soc-btn primary" @click="add = true"><UserPlus />加好友</button></template
     >
     <div class="soc-stack">
-      <RouterLink to="/inbox?tab=requests" class="soc-row soc-card"
-        ><UserPlus :size="19" /><span class="soc-grow">好友与联系申请</span
-        ><span class="soc-muted">查看申请</span></RouterLink
-      >
-      <div class="soc-rail">
-        <button class="soc-tag" :class="{ active: !tab }" @click="tab = ''">全部 {{ friends.length }}</button>
+      <RouterLink to="/inbox?tab=requests" class="soc-row soc-card requests">
+        <UserPlus :size="20" /><span class="soc-grow">好友与联系申请</span>
+        <span class="soc-muted">查看申请</span><ChevronRight :size="17" />
+      </RouterLink>
+      <div class="soc-rail" role="group" aria-label="按分组筛选好友">
+        <button class="soc-tag" :aria-pressed="!tab" @click="tab = ''">全部 {{ friends.length }}</button>
         <button
           v-for="g in groups"
           :key="g.id"
           class="soc-tag"
-          :class="{ active: tab === g.id }"
+          :aria-pressed="tab === g.id"
           @click="tab = g.id"
         >
           {{ g.name }} {{ g.member_ids.length }}
@@ -130,12 +142,12 @@ async function copyLink() {
         </div>
         <div v-else class="soc-list">
           <RouterLink v-for="u in shown" :key="u.id" :to="'/users/' + u.id" class="soc-row">
-            <Avatar :user="u" />
+            <Avatar :user="u" :size="48" />
             <div class="soc-grow">
               <h3>{{ u.display_name }}</h3>
               <p class="soc-muted">@{{ u.handle }}</p>
             </div>
-            <span class="soc-btn ghost">看足迹</span>
+            <span class="soc-tag"><Footprints :size="15" />看足迹</span>
           </RouterLink>
         </div>
       </section>
@@ -148,6 +160,7 @@ async function copyLink() {
             v-model="query"
             class="soc-field soc-grow"
             placeholder="用户号或可搜索的昵称"
+            aria-label="用户号或可搜索的昵称"
             @input="
               () => {
                 searched = false
@@ -215,3 +228,19 @@ async function copyLink() {
     </Modal>
   </Panel>
 </template>
+
+<style scoped>
+.requests {
+  background: var(--soft);
+  border-color: #d6ecdc;
+  font-weight: 650;
+  gap: 6px;
+}
+.requests .soc-muted {
+  color: var(--brand-strong);
+}
+.soc-list .soc-tag {
+  padding: 8px 12px;
+  cursor: pointer;
+}
+</style>

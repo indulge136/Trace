@@ -22,7 +22,7 @@ export interface Trail {
 }
 
 export const frequencyColors = ['#097c86', '#7253bf', '#cf571e']
-const dayColors = ['#0a8174', '#7854bf', '#c85e24', '#2266ac', '#ba4678', '#648328', '#88622f']
+const dayColors = ['#168545', '#7854bf', '#c85e24', '#2266ac', '#ba4678', '#648328', '#88622f']
 
 export function buildTrail(data: Pick<FootprintData, 'points' | 'segments'>, mode: RouteMode): Trail {
   const days = new Map<string, Set<string>>()
@@ -67,7 +67,7 @@ export function buildTrail(data: Pick<FootprintData, 'points' | 'segments'>, mod
         from,
         to: point,
         count: 1,
-        color: mode === 'all' ? dayColors[dayIndex % dayColors.length] : '#00765d',
+        color: mode === 'all' ? dayColors[dayIndex % dayColors.length] : '#168545',
         width: mode === 'all' ? 1.65 : 3.6,
         lane: 0,
         lanes: 1,

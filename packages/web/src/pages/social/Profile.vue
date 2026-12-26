@@ -308,7 +308,7 @@ function count(n: number) {
 .profile {
   --pad: 28px;
   --bar: calc(64px + env(safe-area-inset-top));
-  --overlap: 24px;
+  --overlap: 28px;
   max-width: 1120px;
   padding: 20px 24px 48px;
 }
@@ -348,7 +348,7 @@ function count(n: number) {
   display: grid;
   place-items: center;
   border-radius: 50%;
-  background: #10201f66;
+  background: #092d1b80;
   backdrop-filter: blur(12px);
 }
 .bar-actions {
@@ -357,8 +357,9 @@ function count(n: number) {
 }
 .sign-in {
   padding: 7px 15px;
+  min-height: 44px;
   border-radius: 99px;
-  background: #16212277;
+  background: #092d1b80;
   font-size: 14px;
 }
 .compact {
@@ -382,8 +383,10 @@ function count(n: number) {
   position: relative;
   isolation: isolate;
   overflow: hidden;
-  border-radius: 24px 24px 0 0;
-  background: linear-gradient(115deg, #254653, #45776f 65%, #c6a483);
+  border-radius: var(--overlap) var(--overlap) 0 0;
+  background:
+    radial-gradient(circle at 86% 18%, var(--sun) 0 42px, transparent 43px),
+    linear-gradient(115deg, var(--brand-strong), var(--leaf) 65%, #93dd97);
   min-height: 278px;
   padding: calc(var(--bar) + 16px) var(--pad) calc(var(--overlap) + 20px);
   display: flex;
@@ -410,7 +413,7 @@ function count(n: number) {
 .cover::after {
   content: '';
   background:
-    linear-gradient(90deg, #0b1d25a6, #10262c11 86%), linear-gradient(0deg, #051820bb, transparent 86%);
+    linear-gradient(90deg, #061c12bd, #0c251511 86%), linear-gradient(0deg, #041b11b3, transparent 86%);
 }
 .identity {
   gap: 18px;
@@ -418,8 +421,9 @@ function count(n: number) {
 .identity :deep(.user-pic) {
   box-shadow:
     0 0 0 3px white,
-    0 4px 18px #091a2429;
-  margin: 3px;
+    0 0 0 6px #ffffff38,
+    0 4px 18px #09241340;
+  margin: 5px;
 }
 .names {
   min-width: 0;
@@ -428,8 +432,8 @@ function count(n: number) {
   gap: 10px;
 }
 .name-line h1 {
-  font-size: 30px;
-  font-weight: 750;
+  font-size: 32px;
+  font-weight: 800;
   letter-spacing: 0;
   line-height: 1.25;
   overflow-wrap: anywhere;
@@ -437,10 +441,10 @@ function count(n: number) {
 .relation {
   flex: none;
   max-width: 108px;
-  background: #effff7;
-  color: #0e6b57;
+  background: var(--soft);
+  color: var(--brand-strong);
   border-radius: 20px;
-  padding: 2px 9px;
+  padding: 3px 10px;
   gap: 4px;
   text-shadow: none;
   font-size: 12px;
@@ -452,8 +456,8 @@ function count(n: number) {
   overflow: hidden;
 }
 .partner {
-  background: #ffecf0;
-  color: #bf3857;
+  background: #ffe8ee;
+  color: #a82546;
 }
 .handle {
   font-size: 14px;
@@ -490,15 +494,17 @@ function count(n: number) {
   font-size: 12px;
 }
 .interests span {
-  background: #ffffff21;
+  background: #102c1d54;
+  border: 1px solid #ffffff45;
   backdrop-filter: blur(12px);
   padding: 3px 10px;
-  border-radius: 7px;
+  border-radius: 18px;
 }
 .sheet {
   position: relative;
-  background: white;
+  background: var(--surface);
   border-radius: var(--overlap);
+  box-shadow: var(--shadow);
   margin-top: calc(-1 * var(--overlap));
   padding: 0 var(--pad) 28px;
 }
@@ -530,8 +536,9 @@ dt {
 }
 dd {
   margin: 0;
-  font-size: 21px;
-  font-weight: 730;
+  font-family: var(--display);
+  font-size: 23px;
+  font-weight: 800;
   font-variant-numeric: tabular-nums;
 }
 .actions {
@@ -539,7 +546,7 @@ dd {
   margin-left: auto;
 }
 .actions :deep(:is(.soc-btn, .btn)) {
-  min-height: 42px;
+  min-height: 44px;
   font-size: 14px;
   border-radius: 28px;
   padding: 8px 19px;
@@ -567,19 +574,19 @@ dd {
   font-weight: 550;
 }
 .post-tabs button[aria-pressed='true'] {
-  color: var(--ink);
-  font-weight: 700;
+  color: var(--brand-strong);
+  font-weight: 750;
 }
 .post-tabs button[aria-pressed='true']::after {
   content: '';
   position: absolute;
   bottom: 0;
   left: 50%;
-  width: 28px;
-  height: 3px;
-  transform: translateX(-50%);
-  border-radius: 6px;
-  background: var(--brand);
+  width: 36px;
+  height: 5px;
+  transform: translateX(-50%) rotate(-4deg);
+  border-radius: 68% 28% 62% 35%;
+  background: var(--leaf);
 }
 .more-posts {
   margin: 20px auto 0;
@@ -648,7 +655,7 @@ dd {
 @media (max-width: 899px) {
   .profile {
     --bar: calc(56px + env(safe-area-inset-top));
-    --overlap: 20px;
+    --overlap: 24px;
     --pad: 15px;
     padding: 0;
   }
@@ -662,7 +669,7 @@ dd {
     gap: 9px;
   }
   .cover::after {
-    background: linear-gradient(0deg, #071b24de, #0c1f2a91 55%, #09162112);
+    background: linear-gradient(0deg, #061d11e0, #0c2a1699 55%, #09211312);
   }
   .identity {
     gap: 13px;
@@ -703,7 +710,6 @@ dd {
   }
   .actions :deep(:is(.soc-btn, .btn)) {
     padding-inline: 14px;
-    min-height: 42px;
   }
   .actions {
     gap: 6px;

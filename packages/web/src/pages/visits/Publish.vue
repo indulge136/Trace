@@ -113,11 +113,17 @@ async function next() {
   <form class="page visits stack" @submit.prevent="next">
     <RouterLink class="v-link" to="/visits">‹ 探店大厅</RouterLink>
     <h1>发起探店需求</h1>
-    <div class="v-steps">
-      <span v-for="(s, i) in ['地点与时间', '现场问题', '预览与积分']" :key="s" :class="{ on: step >= i + 1 }"
-        >{{ i + 1 }} · {{ s }}</span
+    <ol class="v-steps" aria-label="发布进度">
+      <li
+        v-for="(s, i) in ['地点与时间', '现场问题', '预览与积分']"
+        :key="s"
+        :class="{ on: step >= i + 1 }"
+        :aria-current="step === i + 1 ? 'step' : undefined"
       >
-    </div>
+        <b>{{ i + 1 }}</b
+        >{{ s }}
+      </li>
+    </ol>
     <div v-if="step === 1" class="card stack">
       <h2>请人去哪里看看？</h2>
       <PlacePicker v-model="place" public-only placeholder="选择门店或景点" />
@@ -218,7 +224,7 @@ async function next() {
           placeholder="例如超过 20 分钟就换店" /></label
     ></template>
     <template v-if="step === 3">
-      <div class="card stack">
+      <div class="card stack v-summary">
         <span class="v-tag">公开预览</span>
         <h2>{{ title }}</h2>
         <b>{{ place?.name }}</b>

@@ -24,7 +24,7 @@ const reasons = computed(() => {
   <article class="mate-card card" :class="{ detail }">
     <header class="between">
       <RouterLink :to="'/users/' + entry.author.id" class="row by">
-        <Avatar :user="entry.author" :size="36" />
+        <Avatar :user="entry.author" :size="40" />
         <div>
           <strong>{{ entry.author.display_name }}</strong>
           <div class="small muted">
@@ -46,7 +46,7 @@ const reasons = computed(() => {
       </component>
       <p v-if="description" class="desc">{{ description }}</p>
       <div class="meta row wrap">
-        <span
+        <span class="mode" :class="{ online: entry.mode === 'online' }"
           ><Wifi v-if="entry.mode === 'online'" :size="15" /><CircleDot v-else :size="15" />{{
             modeLabel[entry.mode]
           }}</span
@@ -83,7 +83,11 @@ const reasons = computed(() => {
       <span class="hint small">{{
         reasons.join(' · ') || (entry.my_root_id ? '你回应过这条帖子' : '')
       }}</span>
-      <RouterLink class="answer" :to="'/mates/' + entry.id">
+      <RouterLink
+        class="answer"
+        :class="{ invite: !entry.responder_count && entry.status === 'open' && !entry.can_manage }"
+        :to="'/mates/' + entry.id"
+      >
         <MessageCircle :size="17" />{{
           entry.responder_count
             ? entry.responder_count + ' 人回应'
@@ -101,6 +105,8 @@ const reasons = computed(() => {
 .mate-card {
   position: relative;
   min-width: 0;
+  display: flex;
+  flex-direction: column;
   overflow-wrap: anywhere;
 }
 .mate-card:not(.detail) {
@@ -110,15 +116,15 @@ const reasons = computed(() => {
 }
 .mate-card:not(.detail):hover,
 .mate-card:not(.detail):focus-within {
-  border-color: color-mix(in srgb, var(--brand) 35%, var(--line));
-  box-shadow: 0 5px 16px #16282008;
+  border-color: color-mix(in srgb, var(--leaf) 55%, var(--line));
+  box-shadow: var(--shadow);
 }
 .by {
   min-width: 0;
   color: var(--ink);
 }
 .by strong {
-  font-size: 14px;
+  font-size: 15px;
 }
 .by .small {
   font-size: 12px;
@@ -129,14 +135,27 @@ const reasons = computed(() => {
   color: var(--muted);
   flex-shrink: 0;
 }
-.open,
-.hint {
+.open {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   color: var(--brand);
+  font-weight: 600;
+}
+.open::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  background: var(--leaf);
+  border-radius: 50%;
 }
 .main {
   display: grid;
-  gap: 11px;
-  margin-top: 16px;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 10px;
+  margin-top: 14px;
 }
 .intent,
 .desc {
@@ -146,8 +165,9 @@ const reasons = computed(() => {
   line-height: 1.55;
 }
 .intent {
+  font-family: var(--display);
   font-size: 19px;
-  font-weight: 700;
+  font-weight: 750;
 }
 .detail .intent {
   font-size: 23px;
@@ -160,7 +180,7 @@ const reasons = computed(() => {
   position: absolute;
   content: '';
   inset: 0;
-  border-radius: 18px;
+  border-radius: var(--radius);
 }
 .by,
 .status,
@@ -174,6 +194,7 @@ const reasons = computed(() => {
 .desc {
   font-size: 15px;
   line-height: 1.7;
+  color: color-mix(in srgb, var(--ink) 75%, var(--muted));
 }
 .mate-card:not(.detail) .desc {
   display: -webkit-box;
@@ -183,7 +204,7 @@ const reasons = computed(() => {
 }
 .meta,
 .times {
-  font-size: 14px;
+  font-size: 13px;
   color: var(--muted);
 }
 .times {
@@ -206,7 +227,18 @@ const reasons = computed(() => {
   color: var(--brand);
 }
 .meta {
-  column-gap: 17px;
+  gap: 8px 13px;
+}
+.mode {
+  color: var(--brand-strong);
+  background: var(--soft);
+  padding: 3px 9px;
+  font-weight: 600;
+  border-radius: 99px;
+}
+.mode.online {
+  color: #28598d;
+  background: #e9f4ff;
 }
 .meta svg,
 .times svg,
@@ -214,16 +246,17 @@ const reasons = computed(() => {
   flex-shrink: 0;
 }
 .topics {
-  gap: 7px;
+  gap: 6px 12px;
 }
 .topics > span {
-  padding: 5px 10px;
   color: var(--brand);
-  background: var(--soft);
-  border-radius: 7px;
+  font-weight: 600;
   font-size: 13px;
 }
 .topics .preference {
+  font-weight: 500;
+  border-radius: 9px;
+  padding: 3px 8px;
   background: var(--bg);
   color: var(--muted);
 }
@@ -247,18 +280,32 @@ const reasons = computed(() => {
   text-overflow: ellipsis;
 }
 footer {
-  border-top: 1px solid var(--line);
-  padding-top: 13px;
-  margin-top: 16px;
+  border-top: 1px dashed color-mix(in srgb, var(--leaf) 24%, var(--line));
+  padding-top: 10px;
+  margin-top: 14px;
   gap: 10px;
 }
 .answer {
   font-size: 14px;
   font-weight: 600;
-  color: var(--brand);
+  color: var(--brand-strong);
   flex-shrink: 0;
+  padding: 8px 10px 8px 14px;
+  min-height: 40px;
+  border-radius: 99px;
+  background: var(--soft);
+  transition: background-color 0.18s;
+}
+.answer.invite {
+  background: var(--sun);
+  color: var(--ink);
+}
+.answer:hover {
+  color: white;
+  background: var(--brand);
 }
 .hint {
+  color: var(--brand);
   line-height: 1.5;
 }
 @media (max-width: 530px) {
@@ -267,10 +314,6 @@ footer {
   }
   .intent {
     font-size: 18px;
-  }
-  .meta,
-  .times {
-    font-size: 13px;
   }
 }
 </style>

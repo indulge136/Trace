@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useRoute, useRouter } from 'vue-router'
-import { UserPlus } from 'lucide-vue-next'
+import { Route, UserPlus } from 'lucide-vue-next'
 import { post } from '@/api/client'
 import { useApp } from '@/store'
 import { useAction } from './common'
@@ -20,10 +20,21 @@ function redeem() {
 </script>
 <template>
   <Panel title="好友邀请" :error="error">
-    <div class="soc-card soc-blank">
+    <div class="soc-card soc-blank soc-ticket">
+      <Route class="soc-trail" aria-hidden="true" />
       <UserPlus />
       <p>{{ token ? '确认后将向邀请人发出好友申请。' : '邀请链接不完整' }}</p>
       <button class="soc-btn primary" :disabled="busy || !token" @click="redeem">确认申请</button>
     </div>
   </Panel>
 </template>
+
+<style scoped>
+.soc-ticket {
+  padding-block: 42px;
+  color: var(--brand-strong);
+}
+.soc-ticket .lucide-user-plus {
+  background: var(--surface);
+}
+</style>

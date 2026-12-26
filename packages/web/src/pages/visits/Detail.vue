@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Clock3 } from 'lucide-vue-next'
+import { Clock3, Coins } from 'lucide-vue-next'
 import VisitPlace from './VisitPlace.vue'
 import GeoMap from '@/components/GeoMap.vue'
 import { api, mediaUrl } from '@/api/client'
@@ -127,10 +127,12 @@ function locate() {
       ><button class="v-link" @click="load()">刷新</button>
     </div>
     <template v-if="t">
-      <div class="card stack">
-        <div class="between">
-          <span class="v-tag">{{ statusLabel[t.status] }}</span
-          ><strong class="v-amount">{{ t.reward.amount }} 积分 · {{ points[t.reward.status] }}</strong>
+      <div class="card stack v-summary">
+        <div class="between wrap">
+          <span class="v-tag" :data-status="t.status">{{ statusLabel[t.status] }}</span
+          ><strong class="v-amount"
+            ><Coins :size="16" />{{ t.reward.amount }} 积分 · {{ points[t.reward.status] }}</strong
+          >
         </div>
         <h1>{{ t.title }}</h1>
         <p v-if="t.restricted">
@@ -142,13 +144,7 @@ function locate() {
             <button v-if="mapCenter" class="v-link" @click="mapCenter = undefined">收起地图</button>
           </div>
           <div v-if="mapCenter" class="v-detail-map">
-            <GeoMap
-              :points="[visitPin(t)]"
-              :active="t.id"
-              :center="mapCenter"
-              :zoom="16"
-              instant-zoom
-            />
+            <GeoMap :points="[visitPin(t)]" :active="t.id" :center="mapCenter" :zoom="16" instant-zoom />
           </div>
           <RouterLink v-if="mapCenter" class="v-link" :to="'/places/' + t.place.id">查看地点详情</RouterLink>
         </template>

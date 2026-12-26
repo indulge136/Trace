@@ -191,11 +191,18 @@ onBeforeUnmount(() => {
 }
 h2 {
   font-size: 18px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 h2 span {
-  color: var(--muted);
-  font-size: 14px;
-  font-weight: 500;
+  color: var(--brand);
+  background: var(--soft);
+  padding: 1px 8px;
+  border-radius: 20px;
+  font-size: 13px;
+  font-family: var(--display);
+  font-weight: 700;
 }
 form {
   display: flex;
@@ -209,29 +216,37 @@ form textarea {
   resize: vertical;
   field-sizing: content;
   flex: 1;
-  font-size: 15px;
+  font-size: 16px;
+  background: var(--bg);
 }
 form textarea:focus {
   height: 82px;
+  background: var(--surface);
 }
 form button {
   min-height: 46px;
   flex-shrink: 0;
 }
 .comment {
-  border-top: 1px solid var(--line);
-  padding-top: 9px;
+  padding-top: 5px;
   display: flex;
-  gap: 10px;
+  gap: 1px 10px;
   align-items: center;
   flex-wrap: wrap;
   animation: commentIn 0.19s ease-out;
+}
+.comment + .comment {
+  border-top: 1px solid var(--line);
+  padding-top: 11px;
 }
 .author {
   display: flex;
   align-items: center;
   gap: 9px;
   font-size: 14px;
+}
+.author:hover {
+  color: var(--brand);
 }
 .options {
   display: flex;
@@ -241,6 +256,7 @@ form button {
 .comment time {
   font-size: 12px;
   color: var(--muted);
+  font-variant-numeric: tabular-nums;
 }
 .comment p {
   width: 100%;

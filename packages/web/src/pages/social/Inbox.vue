@@ -31,7 +31,11 @@ const app = useApp()
 const route = useRoute()
 const router = useRouter()
 const { busy, error, run } = useAction()
-const tabs: Record<string, string> = { alerts: '通知', requests: '申请', chats: '私信' }
+const tabs = {
+  alerts: { title: '通知', icon: Bell },
+  requests: { title: '申请', icon: UserRoundPlus },
+  chats: { title: '私信', icon: MessagesSquare },
+}
 const tab = computed(() =>
   Object.hasOwn(tabs, String(route.query.tab)) ? String(route.query.tab) : 'alerts',
 )
@@ -134,15 +138,17 @@ onUnmounted(() => {
       ><RouterLink to="/me/settings?tab=alerts" class="soc-icon" aria-label="通知设置"
         ><Settings /></RouterLink
     ></template>
-    <nav class="soc-tabs">
+    <nav class="soc-tabs" aria-label="消息分类">
       <RouterLink
-        v-for="(title, k) in tabs"
+        v-for="(item, k) in tabs"
         :key="k"
         :to="{ path: '/inbox', query: { tab: k } }"
-        :class="{ chosen: k === tab }"
-        >{{ title
-        }}<span v-if="k === 'alerts' && app.unread" class="soc-count">{{ app.unread }}</span></RouterLink
+        :aria-current-value="k === tab ? 'page' : 'false'"
       >
+        <component :is="item.icon" :size="17" aria-hidden="true" />
+        {{ item.title }}
+        <span v-if="k === 'alerts' && app.unread" class="soc-count">{{ app.unread }}</span>
+      </RouterLink>
     </nav>
     <section v-if="tab === 'alerts'" class="soc-stack">
       <div class="soc-row">
@@ -158,13 +164,18 @@ onUnmounted(() => {
       </div>
       <div v-else class="soc-card soc-list">
         <button v-for="row in notices" :key="row.id" class="soc-row notice-row" @click="mark(row)">
-          <Avatar v-if="row.actor" :user="row.actor" />
+          <span class="sender">
+            <Avatar v-if="row.actor" :user="row.actor" :size="44" />
+            <Bell v-else class="system" :size="44" />
+            <span v-if="!row.read_at" class="unread" role="img" aria-label="未读" />
+          </span>
           <div class="soc-grow">
-            <h3>{{ row.actor?.display_name || '系统通知' }}</h3>
+            <div class="summary">
+              <h3 class="soc-ell">{{ row.actor?.display_name || '系统通知' }}</h3>
+              <time :datetime="row.created_at">{{ dateTime(row.created_at) }}</time>
+            </div>
             <p>{{ row.text }}</p>
           </div>
-          <time class="soc-muted">{{ dateTime(row.created_at) }}</time
-          ><span v-if="!row.read_at" class="unread" aria-label="未读" />
         </button>
       </div>
       <button v-if="cursor" class="soc-btn" @click="run(() => load(true))">更多通知</button>
@@ -208,15 +219,21 @@ onUnmounted(() => {
         <RouterLink class="soc-btn" to="/mates">去找搭子</RouterLink>
       </div>
       <RouterLink v-for="chat in chats" :key="chat.id" class="soc-row" :to="'/conversations/' + chat.id">
-        <Avatar :user="chat.user" />
+        <Avatar :user="chat.user" :size="46" />
         <div class="soc-grow">
-          <h3>{{ chat.user.display_name }}</h3>
-          <p class="soc-ell soc-muted">
-            {{ chat.status === 'ended' ? '[已结束] ' : '' }}{{ chat.latest?.body || '可以开始聊天了' }}
-          </p>
+          <div class="summary">
+            <h3 class="soc-ell">{{ chat.user.display_name }}</h3>
+            <time :datetime="chat.latest?.created_at || chat.created_at">{{
+              dateTime(chat.latest?.created_at || chat.created_at)
+            }}</time>
+          </div>
+          <div class="summary">
+            <p class="soc-ell soc-muted">
+              {{ chat.status === 'ended' ? '[已结束] ' : '' }}{{ chat.latest?.body || '可以开始聊天了' }}
+            </p>
+            <span v-if="chat.unread_count" class="soc-count">{{ chat.unread_count }}</span>
+          </div>
         </div>
-        <time class="soc-muted">{{ dateTime(chat.latest?.created_at || chat.created_at) }}</time
-        ><span v-if="chat.unread_count" class="soc-count">{{ chat.unread_count }}</span>
       </RouterLink>
     </section>
   </Panel>
@@ -224,6 +241,7 @@ onUnmounted(() => {
 <style scoped>
 .notice-row {
   cursor: pointer;
+  align-items: flex-start;
   color: inherit;
   background: none;
   width: 100%;
@@ -232,22 +250,48 @@ onUnmounted(() => {
   border-radius: 0;
   font: inherit;
 }
+.summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.summary time {
+  font-size: 12px;
+  color: var(--muted);
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
 .notice-row p {
   color: var(--muted);
   font-size: 14px;
 }
+.sender {
+  position: relative;
+  display: flex;
+}
+.system {
+  border-radius: 50%;
+  padding: 11px;
+  background: var(--soft);
+  color: var(--brand);
+}
 .unread {
-  width: 8px;
-  height: 8px;
+  position: absolute;
+  right: -1px;
+  top: -1px;
+  width: 13px;
+  height: 13px;
+  border: 2px solid var(--surface);
   border-radius: 50%;
   background: var(--accent);
 }
-.soc-tabs a.chosen {
-  color: var(--brand);
-  font-weight: 700;
-  border-bottom: 3px solid currentColor;
+.notice-row:has(.unread) p {
+  color: var(--ink);
 }
-.soc-tabs .soc-count {
-  margin-left: 6px;
+@media (hover: hover) {
+  .notice-row:hover h3 {
+    color: var(--brand);
+  }
 }
 </style>

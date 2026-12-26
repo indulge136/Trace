@@ -7,6 +7,7 @@ import {
   Globe2,
   Check,
   FilePenLine,
+  Hash,
   ChevronDown,
   MapPin,
   NotebookPen,
@@ -279,7 +280,7 @@ const choices: { key: Audience; icon: typeof LockKeyhole }[] = [
     <div v-if="loading" class="empty">加载中…</div>
     <p v-else-if="fatal" class="error">{{ fatal }}</p>
     <form v-else class="stack" @submit.prevent="submit()">
-      <div class="card stack">
+      <div class="card stack compose">
         <textarea
           v-model="form.body"
           maxlength="3000"
@@ -299,12 +300,15 @@ const choices: { key: Audience; icon: typeof LockKeyhole }[] = [
           />
           <small v-if="timezone !== localZone" class="muted">原记录时区 · {{ timezone }}</small>
         </div>
-        <button type="button" class="between extra" @click="more = !more">
-          <span>{{ form.topics.length ? '已选 ' + form.topics.length + ' 个主题' : '添加主题' }}</span
-          ><ChevronDown :size="17" />
+        <button type="button" class="between extra" :aria-expanded="more" @click="more = !more">
+          <span
+            ><Hash :size="18" />{{
+              form.topics.length ? '已选 ' + form.topics.length + ' 个主题' : '添加主题'
+            }}</span
+          ><ChevronDown :size="18" />
         </button>
         <TopicInput v-if="more" v-model="form.topics" />
-        <label class="between extra"
+        <label class="between extra review"
           ><span><NotebookPen :size="18" /> 补充探店或体验信息</span
           ><input type="checkbox" v-model="form.review"
         /></label>
@@ -327,15 +331,16 @@ const choices: { key: Audience; icon: typeof LockKeyhole }[] = [
             placeholder="出发前需要注意什么？"
         /></template>
       </div>
-      <section class="card stack">
+      <section class="card stack audience">
         <h2>谁可以看</h2>
-        <div class="row wrap">
+        <div class="row scopes">
           <button
             v-for="c in choices"
             :key="c.key"
             type="button"
             class="chip scope"
             :class="{ active: form.visibility === c.key }"
+            :aria-pressed="form.visibility === c.key"
             @click="chooseVisibility(c.key)"
           >
             <component :is="c.icon" :size="16" />{{ permissions[c.key] }}
@@ -348,6 +353,7 @@ const choices: { key: Audience; icon: typeof LockKeyhole }[] = [
             :key="p.id"
             class="person row"
             :class="{ chosen: form.visibility === 'selected' && form.recipients.includes(p.id) }"
+            :aria-pressed="form.visibility === 'selected' && form.recipients.includes(p.id)"
             @click="toggle([p.id])"
           >
             <Avatar :user="p" :size="27" />{{ p.display_name
@@ -417,12 +423,21 @@ const choices: { key: Audience; icon: typeof LockKeyhole }[] = [
 .editor {
   max-width: 740px;
 }
-.body {
+.compose .body {
+  background: repeating-linear-gradient(transparent 0 33px, var(--line) 33px 34px);
   font-size: 17px;
-  min-height: 100px;
+  line-height: 34px;
+  min-height: 111px;
   border: 0;
-  outline: 0;
-  padding: 4px;
+  border-radius: 0;
+  padding: 0 3px 8px;
+  caret-color: var(--brand);
+  background-attachment: local;
+}
+.compose .body:focus {
+  outline: 2px solid var(--leaf);
+  outline-offset: 3px;
+  box-shadow: none;
 }
 .two {
   display: grid;
@@ -431,14 +446,86 @@ const choices: { key: Audience; icon: typeof LockKeyhole }[] = [
 }
 .extra {
   border-top: 1px solid var(--line);
-  padding-top: 14px;
-  font-weight: 550;
+  padding-top: 12px;
+  min-height: 44px;
+  font-weight: 600;
   cursor: pointer;
 }
+.extra span {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.extra span svg {
+  color: var(--brand);
+  width: 32px;
+  height: 32px;
+  padding: 7px;
+  border-radius: 11px;
+  background: var(--soft);
+}
+.review span svg {
+  color: #995022;
+  background: #fff1df;
+}
+.extra > svg {
+  color: var(--muted);
+  transition: transform 0.2s ease;
+}
+.extra[aria-expanded='true'] > svg {
+  transform: rotate(180deg);
+}
+.review input {
+  appearance: none;
+  display: grid;
+  align-items: center;
+  width: 42px;
+  height: 25px;
+  border: 1px solid var(--muted);
+  border-radius: 18px;
+  cursor: pointer;
+}
+.review input::before {
+  content: '';
+  height: 17px;
+  width: 17px;
+  margin-left: 3px;
+  border-radius: 50%;
+  background: var(--muted);
+  transition: transform 0.18s ease;
+}
+.review input:checked {
+  background: var(--brand);
+  border-color: var(--brand);
+}
+.review input:checked::before {
+  background: white;
+  transform: translateX(17px);
+}
+@media (forced-colors: active) {
+  .review input {
+    appearance: auto;
+  }
+  .review input::before {
+    display: none;
+  }
+}
+.audience h2 {
+  font-size: 17px;
+}
+.scopes {
+  gap: 6px;
+}
 .scope {
-  min-height: 40px;
+  min-height: 44px;
+  border-radius: 14px;
   flex: 1;
   white-space: nowrap;
+}
+.scope.active {
+  background: var(--brand);
+  border-color: var(--brand);
+  color: white;
 }
 .person {
   border: 1px solid var(--line);
@@ -450,7 +537,10 @@ const choices: { key: Audience; icon: typeof LockKeyhole }[] = [
 .person.chosen {
   background: var(--soft);
   color: var(--brand);
-  border-color: #9dcec0;
+  border-color: var(--leaf);
+}
+.person:hover {
+  border-color: var(--leaf);
 }
 .actions .btn {
   min-height: 50px;
@@ -470,14 +560,15 @@ const choices: { key: Audience; icon: typeof LockKeyhole }[] = [
     grid-template-columns: 100%;
   }
   .scope {
-    padding: 5px 8px;
-    font-size: 12px;
+    gap: 4px;
+    padding: 5px 3px;
+    font-size: 13px;
   }
-  .actions {
-    position: sticky;
-    bottom: calc(68px + env(safe-area-inset-bottom));
-    padding: 10px 0;
-    background: var(--bg);
+}
+@media (max-width: 359px) {
+  .scope {
+    flex-direction: column;
+    font-size: 12px;
   }
 }
 </style>

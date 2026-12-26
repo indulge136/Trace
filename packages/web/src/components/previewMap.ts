@@ -22,18 +22,18 @@ export async function previewMap(map: L.Map, signal: AbortSignal) {
   const renderer = L.canvas({ pane: 'preview', padding: 0.25 }).addTo(map)
   const options = { renderer, pane: 'preview', interactive: false }
   for (const [areas, color] of [
-    [data.parks, '#c4e1bf'],
-    [data.water, '#a8d6ea'],
+    [data.parks, '#bce7b4'],
+    [data.water, '#a4dce9'],
   ] as const) {
     L.polygon(
       areas.map((ring) => [ring]),
       { ...options, stroke: false, fillColor: color, fillOpacity: 1 },
     ).addTo(map)
   }
-  L.polyline(data.rail, { ...options, color: '#bfc7c9', weight: 1.2, dashArray: '3,4' }).addTo(map)
+  L.polyline(data.rail, { ...options, color: '#c6d3c9', weight: 1.2, dashArray: '3,4' }).addTo(map)
   L.polyline(data.minor, { ...options, color: '#ffffff', weight: 2.5 }).addTo(map)
-  L.polyline(data.main, { ...options, color: '#e8cf9e', weight: 4.6 }).addTo(map)
-  L.polyline(data.main, { ...options, color: '#fff3cc', weight: 2.8 }).addTo(map)
+  L.polyline(data.main, { ...options, color: '#edce91', weight: 4.6 }).addTo(map)
+  L.polyline(data.main, { ...options, color: '#fff3c7', weight: 2.8 }).addTo(map)
   const captions = L.layerGroup()
   for (const [name, lat, lon] of data.labels) {
     const label = document.createElement('span')

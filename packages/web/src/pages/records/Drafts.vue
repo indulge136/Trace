@@ -30,7 +30,7 @@ onMounted(async () => {
   <section class="page">
     <header class="page-title">
       <h1>草稿箱</h1>
-      <RouterLink class="btn" to="/record">写新足迹</RouterLink>
+      <RouterLink class="btn primary" to="/record"><FilePenLine :size="17" />写新足迹</RouterLink>
     </header>
     <div class="stack">
       <article v-for="d in items" :key="d.id" class="card row">
@@ -56,8 +56,39 @@ onMounted(async () => {
   </section>
 </template>
 <style scoped>
+.page {
+  max-width: 740px;
+}
+article {
+  gap: 6px;
+}
+article .row {
+  gap: 14px;
+}
+article b {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  margin-bottom: 3px;
+}
+article a:hover b {
+  color: var(--brand);
+}
+article .icon-btn:hover {
+  color: var(--danger);
+}
+article a > svg,
 img {
+  width: 64px;
+  height: 64px;
+  flex: none;
   object-fit: cover;
-  border-radius: 9px;
+  border-radius: 15px;
+}
+article a > svg {
+  color: var(--brand);
+  background: var(--soft);
+  padding: 19px;
 }
 </style>

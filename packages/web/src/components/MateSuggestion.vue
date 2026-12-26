@@ -29,7 +29,7 @@ const topic = computed(() => suggestedInterest(props.record, props.place, props.
   align-items: center;
   gap: 6px;
   justify-self: start;
-  min-height: 32px;
+  min-height: 38px;
   min-width: 0;
   font-size: 13px;
   color: var(--muted);
@@ -38,8 +38,11 @@ const topic = computed(() => suggestedInterest(props.record, props.place, props.
 }
 .suggestion b {
   color: var(--brand);
-  font-weight: 600;
+  font-weight: 700;
   margin-inline: 0.16em;
+}
+.suggestion svg:first-child {
+  color: var(--brand);
 }
 .suggestion svg {
   flex: none;

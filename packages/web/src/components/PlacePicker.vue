@@ -399,10 +399,13 @@ async function create() {
   min-width: 0;
   width: 100%;
   padding: 12px;
-  border-radius: 12px;
+  border-radius: 15px;
   border: 1px solid var(--line);
   background: var(--surface);
   font-weight: 500;
+}
+.pick-button:hover {
+  border-color: var(--leaf);
 }
 .pick-button svg {
   color: var(--brand);
@@ -415,6 +418,7 @@ async function create() {
 .result {
   border: none;
   padding: 10px 8px;
+  border-radius: 12px;
 }
 .result:hover {
   background: var(--soft);
@@ -442,12 +446,12 @@ async function create() {
   gap: 4px;
   background: var(--bg);
   padding: 4px;
-  border-radius: 13px;
+  border-radius: 24px;
 }
 .type-options button {
   flex: 1;
   padding: 7px;
-  border-radius: 10px;
+  border-radius: 20px;
   color: var(--muted);
 }
 .type-options button[aria-pressed='true'] {
@@ -478,7 +482,7 @@ async function create() {
 .mini-map {
   height: 190px;
   overflow: hidden;
-  border-radius: 14px;
+  border-radius: var(--radius);
 }
 .error {
   margin-top: 12px;

@@ -28,7 +28,7 @@ const distance = computed(() => {
   >
     <header>
       <RouterLink :to="'/users/' + record.author.id" class="author">
-        <Avatar :user="record.author" :size="compact ? 25 : 32" />
+        <Avatar :user="record.author" :size="compact ? 28 : 34" />
         <b>{{ record.author.display_name }}</b>
       </RouterLink>
       <time :title="time">{{ compact && record.kind !== 'question' ? time.slice(5, 16) : time }}</time>
@@ -83,7 +83,7 @@ const distance = computed(() => {
   position: relative;
   isolation: isolate;
   overflow-wrap: anywhere;
-  padding: 16px 18px 8px;
+  padding: 18px 18px 8px;
   transition:
     border-color 0.18s,
     box-shadow 0.18s,
@@ -91,13 +91,15 @@ const distance = computed(() => {
   cursor: pointer;
 }
 .record-card:hover {
-  border-color: #b4d3c8;
+  border-color: #b1d5bd;
+  box-shadow: 0 6px 20px #224d3110;
 }
 .record-card.selected {
-  border-color: #419982;
+  border-color: var(--leaf);
   box-shadow:
-    0 0 0 1px #419982,
-    0 3px 12px #2055480c;
+    0 0 0 1px var(--leaf),
+    0 5px 18px #26955116;
+  background: linear-gradient(110deg, #f1fcf3, white 70%);
 }
 header,
 footer,
@@ -145,6 +147,7 @@ time {
 time,
 .answer {
   font-size: 12px;
+  font-weight: 550;
 }
 .audience,
 .location,
@@ -161,8 +164,12 @@ time {
 }
 .location,
 .answer {
-  gap: 3px;
-  min-height: 35px;
+  gap: 4px;
+  min-height: 36px;
+}
+.location svg {
+  color: var(--brand);
+  fill: var(--soft);
 }
 .location small {
   margin-left: 3px;
@@ -175,13 +182,13 @@ time {
   content: '';
   position: absolute;
   inset: 0;
-  border-radius: 15px;
+  border-radius: var(--radius);
 }
 .summary:focus-visible {
   outline: none;
 }
 .summary:focus-visible::after {
-  outline: 3px solid #36aa8890;
+  outline: 3px solid #33aa5da6;
   outline-offset: 2px;
 }
 .summary p {
@@ -208,7 +215,7 @@ p + .thumbs {
   min-width: 0;
   object-fit: cover;
   aspect-ratio: 1;
-  border-radius: 12px;
+  border-radius: 15px;
 }
 .thumbs.solo img {
   aspect-ratio: 2;
@@ -238,13 +245,13 @@ footer > :last-child {
   flex: none;
 }
 .compact {
-  padding: 12px 14px 4px;
-  gap: 6px;
-  border-radius: 16px;
+  padding: 14px 14px 4px;
+  gap: 7px;
+  border-radius: var(--radius);
 }
 .compact .summary p {
   font-size: 15px;
-  line-height: 1.5;
+  line-height: 1.55;
   -webkit-line-clamp: 2;
   white-space: normal;
 }
@@ -254,32 +261,32 @@ header,
   margin-right: var(--offset);
 }
 .compact.illustrated {
-  --thumb: 94px;
+  --thumb: 96px;
   --offset: calc(var(--thumb) + 12px);
 }
 .illustrated .summary {
-  min-height: calc(var(--thumb) - 31px);
+  min-height: calc(var(--thumb) - 35px);
 }
 .compact.illustrated .thumbs {
   position: absolute;
-  top: 12px;
+  top: 14px;
   right: 14px;
   width: var(--thumb);
   height: var(--thumb);
   margin: 0;
 }
 .compact time {
-  font-size: 11px;
+  font-size: 12px;
 }
 .compact .thumbs img {
   height: 100%;
-  border-radius: 11px;
+  border-radius: 14px;
 }
 .compact:not(.illustrated) .thumbs {
   height: 145px;
 }
 .compact .author {
-  font-size: 13px;
+  font-size: 14px;
   flex-shrink: 0;
   max-width: 56%;
 }
@@ -287,13 +294,13 @@ header,
   .record-card {
     gap: 6px;
     padding: 11px 12px 4px;
-    border-radius: 15px;
+    border-radius: 18px;
   }
   .record-card:has(.summary:active) {
     transform: scale(0.985);
   }
   .record-card.illustrated {
-    --thumb: clamp(72px, 22vw, 92px);
+    --thumb: clamp(72px, 22vw, 94px);
     --offset: calc(var(--thumb) + 10px);
   }
   .record-card.illustrated .thumbs {
@@ -307,7 +314,7 @@ header,
   .record-card .thumbs img {
     width: 100%;
     height: 100%;
-    border-radius: 10px;
+    border-radius: 13px;
   }
   .thumbs img:not(:first-child) {
     display: none;
@@ -325,9 +332,9 @@ header,
   footer {
     gap: 5px;
   }
-  .author {
+  .record-card .author {
     font-size: 13px;
-    max-width: 54%;
+    max-width: 52%;
   }
   time {
     font-size: 11px;
@@ -344,6 +351,23 @@ header,
     display: none;
   }
   .author {
+    margin-right: auto;
+  }
+}
+@media (max-width: 349px) {
+  .illustrated .audience {
+    font-size: 0;
+    gap: 0;
+  }
+}
+@media (min-width: 540px) and (max-width: 899px) and (max-height: 520px) {
+  .compact.illustrated {
+    --thumb: 65px;
+  }
+  .compact time {
+    display: none;
+  }
+  .compact .author {
     margin-right: auto;
   }
 }

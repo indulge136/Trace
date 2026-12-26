@@ -92,7 +92,7 @@ async function submit() {
       <h1>提个问题</h1>
       <RouterLink to="/me/questions" class="btn sm">我的问答</RouterLink>
     </header>
-    <div class="card stack">
+    <div class="card stack ask">
       <div class="field">
         想了解哪里？<PlacePicker v-model="place" public-only placeholder="搜地点、区域或城市" />
       </div>
@@ -128,6 +128,18 @@ async function submit() {
 </template>
 
 <style scoped>
+.ask {
+  background: linear-gradient(170deg, var(--soft), white 24%);
+}
+.ask .field {
+  font-weight: 600;
+}
+.ask :is(input, textarea) {
+  font-weight: 400;
+}
+.ask textarea {
+  font-size: 16px;
+}
 .related {
   display: grid;
   gap: 8px;

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { ArrowRight, Eye, EyeOff, MapPinned, UserRound } from 'lucide-vue-next'
+import { ArrowRight, Eye, EyeOff, Route, UserRound } from 'lucide-vue-next'
 import { useRoute, useRouter } from 'vue-router'
 import { post } from '@/api/client'
 import { useApp } from '@/store'
@@ -43,13 +43,16 @@ function submit(demo = false) {
 <template>
   <div class="soc-view auth">
     <section class="soc-card auth-box">
-      <div class="marker"><MapPinned :size="26" /></div>
-      <h1>{{ registering ? '创建账号' : '登录 Trace' }}</h1>
-      <p class="soc-muted">
-        {{ registering ? '好友可以通过用户号找到你。' : '继续记录足迹，查看亲友近况。' }}
-      </p>
+      <header class="soc-ticket">
+        <Route class="soc-trail" aria-hidden="true" />
+        <h1>
+          <img src="../../icon.svg" width="50" height="50" alt="" />
+          {{ registering ? '创建账号' : '登录 Trace' }}
+        </h1>
+        <p>{{ registering ? '好友可以通过用户号找到你。' : '继续记录足迹，查看亲友近况。' }}</p>
+      </header>
       <div v-if="app.config.demo_enabled && !registering" class="quick-demo">
-        <button class="btn" type="button" :disabled="busy" @click="submit(true)">
+        <button class="soc-btn" type="button" :disabled="busy" @click="submit(true)">
           <UserRound :size="17" />一键登录展示账号
         </button>
         <small class="muted">共用账号，已准备好亲友动态和个人足迹。</small>
@@ -119,32 +122,41 @@ function submit(demo = false) {
 
 <style scoped>
 .auth {
-  max-width: 476px;
+  max-width: 498px;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-items: center;
-  min-height: min(78dvh, 760px);
+  min-height: min(90dvh, 840px);
 }
 .auth-box {
-  padding: clamp(22px, 6vw, 36px);
-  border-radius: 24px;
-  box-shadow: 0 20px 64px #19352f0c;
+  --inset: clamp(18px, 6vw, 34px);
+  padding: 0 var(--inset) 22px;
+  border-radius: 28px;
+  overflow: hidden;
+  box-shadow: 0 18px 50px #19352f0d;
 }
-.marker {
-  display: grid;
-  place-items: center;
-  background: var(--soc-soft);
-  color: var(--brand);
-  width: 52px;
-  height: 52px;
-  border-radius: 18px;
-  margin-bottom: 20px;
+.soc-ticket {
+  margin-inline: calc(-1 * var(--inset));
+  padding: 28px var(--inset) 23px;
+  color: var(--brand-strong);
+  font-size: 14px;
 }
 .auth-box h1 {
-  margin-bottom: 6px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--ink);
+  font-size: 28px;
+  margin-bottom: 10px;
+}
+.auth-box h1 img {
+  border-radius: 50%;
+  box-shadow: 0 0 0 3px white;
+  transform: rotate(-7deg);
 }
 .auth-form {
-  margin: 26px 0 20px;
-  gap: 18px;
+  margin: 20px 0 16px;
+  gap: 16px;
 }
 .auth-form .primary {
   height: 48px;
@@ -153,14 +165,14 @@ function submit(demo = false) {
 }
 .quick-demo {
   display: grid;
-  gap: 6px;
-  margin-top: 18px;
+  gap: 8px;
+  margin-top: 22px;
   text-align: center;
 }
-.quick-demo .btn {
-  background: var(--soft);
-  color: var(--brand);
-  border: 1px solid #c4e2d8;
+.quick-demo .soc-btn {
+  border: 1px solid #bee7cd;
+  color: var(--brand-strong);
+  font-size: 15px;
 }
 .passfield {
   position: relative;
@@ -184,5 +196,25 @@ function submit(demo = false) {
   color: var(--brand);
   font-weight: 650;
   text-decoration: none;
+}
+@media (max-width: 899px) {
+  .auth {
+    min-height: calc(100svh - 130px);
+    padding-block: 16px;
+  }
+  .soc-ticket {
+    padding-block: 20px 16px;
+  }
+  .auth-box h1 {
+    font-size: 24px;
+  }
+  .auth-box h1 img {
+    width: 42px;
+    height: 42px;
+  }
+  .auth-form {
+    gap: 12px;
+    margin-block: 16px;
+  }
 }
 </style>

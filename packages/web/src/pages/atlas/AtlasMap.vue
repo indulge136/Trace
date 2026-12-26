@@ -16,6 +16,7 @@ watch(
     }
   },
 )
+const symbols = { wish: '♥', planned: '▤', saved: '⚑', visited: '✓' }
 const filters = ['全部', '都想去', '我想去', '对方想去', '已排期', '去过', '留给下次']
 const rows = computed(() =>
   a.state.places
@@ -49,7 +50,15 @@ const pins = computed(() =>
     .map(({ p, photo, keep, queued, visits }) => ({
       ...p,
       photo: photo ? mediaUrl(photo, true) : undefined,
-      symbol: visits.length ? '✓' : keep ? '⚑' : queued ? '▤' : p.wishes.length ? '♥' : '•',
+      symbol: visits.length
+        ? symbols.visited
+        : keep
+          ? symbols.saved
+          : queued
+            ? symbols.planned
+            : p.wishes.length
+              ? symbols.wish
+              : '•',
     })),
 )
 const lines = computed(() => {
@@ -156,7 +165,17 @@ watch(
     </div>
     <div class="between map-key small">
       <span v-if="a.trip">{{ planned ? '虚线 · 计划顺序' : '实线 · 到访顺序' }} · 每天分别连线</span>
-      <span v-else>♥ 想去　▤ 已排期　⚑ 留给下次</span>
+      <span v-else class="key-items">
+        <span
+          ><b>{{ symbols.wish }}</b> 想去</span
+        >
+        <span
+          ><b>{{ symbols.planned }}</b> 已排期</span
+        >
+        <span
+          ><b>{{ symbols.saved }}</b> 留给下次</span
+        >
+      </span>
       <button
         class="chip"
         @click="
@@ -206,7 +225,7 @@ watch(
             a.send(a.root + '/places/' + p.id + '/interest', { wanted: !p.wishes.includes(a.uid) }, 'PUT')
           "
         >
-          <Heart :size="18" :fill="p.wishes.includes(a.uid) ? '#ce6159' : 'none'" color="#ce6159" />
+          <Heart :size="18" :fill="p.wishes.includes(a.uid) ? 'currentColor' : 'none'" />
         </button>
         <button class="chip" @click="a.open('plan', { place: p })">安排</button>
       </div>

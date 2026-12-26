@@ -80,6 +80,10 @@ function add(t?: Topic) {
   </div>
 </template>
 <style scoped>
+.icon-btn {
+  color: var(--brand);
+  background: var(--soft);
+}
 .suggestions {
   margin-top: 10px;
 }

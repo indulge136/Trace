@@ -471,7 +471,7 @@ onBeforeUnmount(() => {
   display: block;
   height: 144px;
   border-radius: 18px;
-  background: var(--bg);
+  background: var(--surface);
   margin-bottom: 18px;
 }
 

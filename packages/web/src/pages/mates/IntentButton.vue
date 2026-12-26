@@ -97,8 +97,15 @@ function confirm() {
   gap: 5px;
   font-size: 13px;
   white-space: nowrap;
-  color: var(--brand);
-  font-weight: 550;
+  color: #724805;
+  background: #fff4ce;
+  border-radius: 99px;
+  padding: 6px 10px;
+  min-height: 36px;
+  font-weight: 600;
+}
+.intent-trigger:hover {
+  background: #ffea9e;
 }
 .actions {
   justify-content: flex-end;

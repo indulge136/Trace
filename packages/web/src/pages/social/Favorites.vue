@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
-import { Bookmark, X } from 'lucide-vue-next'
+import { ref, watch, type Component } from 'vue'
+import { Bookmark, Footprints, MapPin, MessageCircleQuestion, UsersRound, X } from 'lucide-vue-next'
 import { api } from '@/api/client'
 import { useApp } from '@/store'
 import Panel from './Panel.vue'
@@ -14,6 +14,12 @@ type Item = {
 const app = useApp()
 const tab = ref('favorites')
 const tabs: Record<string, string> = { favorites: '收藏', subscriptions: '关注的地点' }
+const icons: Record<string, Component> = {
+  place: MapPin,
+  question: MessageCircleQuestion,
+  mate: UsersRound,
+  record: Footprints,
+}
 const links: Record<string, string> = {
   place: 'places',
   question: 'questions',
@@ -80,9 +86,10 @@ async function remove(row: Item) {
         <RouterLink class="soc-btn" to="/home/discover">探索附近</RouterLink>
       </div>
       <div class="soc-row" v-for="row in list" :key="row.kind + row.target_id">
+        <span class="kind" :class="row.kind"><component :is="icons[row.kind] || Bookmark" :size="20" /></span>
         <RouterLink v-if="row.target" :to="'/' + links[row.kind] + '/' + row.target_id" class="soc-grow">
-          <p class="soc-muted">{{ targetLabels[row.kind] }} · {{ dateTime(row.created_at) }}</p>
           <h3 class="soc-ell">{{ row.target.name || row.target.title || row.target.body || '图片记录' }}</h3>
+          <p class="soc-muted">{{ targetLabels[row.kind] }} · {{ dateTime(row.created_at) }}</p>
         </RouterLink>
         <span v-else class="soc-grow soc-muted">内容暂时无法查看</span>
         <button class="soc-icon" :disabled="busy" @click="remove(row)" aria-label="移除"><X /></button>
@@ -91,3 +98,26 @@ async function remove(row: Item) {
     <button v-if="cursor" class="soc-btn" :disabled="busy" @click="run(() => load(true))">加载更多</button>
   </Panel>
 </template>
+
+<style scoped>
+.kind {
+  width: 42px;
+  height: 42px;
+  border-radius: 15px;
+  display: grid;
+  place-items: center;
+  background: var(--soft);
+  color: var(--brand);
+}
+.place {
+  background: #fff1be;
+  color: #875411;
+}
+.mate {
+  background: #ffe4d6;
+  color: #af4522;
+}
+.soc-list + .soc-btn {
+  margin: 16px auto;
+}
+</style>

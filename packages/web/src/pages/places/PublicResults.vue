@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref, watch } from 'vue'
-import { ChevronRight, Image, ListFilter, MapPin, X } from 'lucide-vue-next'
+import { ChevronRight, Image, ListFilter, MapPin, Map as MapIcon, X } from 'lucide-vue-next'
 import { api } from '@/api/client'
 import { useApp } from '@/store'
 import type { FeedRecord, Place, Topic, User } from '@/types'
@@ -114,7 +114,7 @@ onUnmounted(() => seq++)
           >
         </RouterLink>
         <RouterLink :to="{ path: '/home/discover', query: { node_id: item.id } }" class="chip"
-          >地图</RouterLink
+          ><MapIcon :size="15" />地图</RouterLink
         >
       </div>
     </template>
@@ -178,10 +178,21 @@ onUnmounted(() => seq++)
 .results {
   overflow-wrap: anywhere;
 }
+.result-place {
+  padding: 14px 16px;
+  transition: border-color 0.18s;
+}
+.result-place:hover,
+a.card:hover {
+  border-color: #a4cfae;
+}
+.result-place .grow:hover {
+  color: var(--brand);
+}
 .result-place small {
   display: block;
   color: var(--muted);
-  margin-top: 5px;
+  margin-top: 2px;
 }
 .result-place a {
   min-width: 0;
@@ -197,6 +208,6 @@ onUnmounted(() => seq++)
   color: var(--brand);
   width: 44px;
   height: 44px;
-  border-radius: 14px;
+  border-radius: 50% 50% 50% 26%;
 }
 </style>

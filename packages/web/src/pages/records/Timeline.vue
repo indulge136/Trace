@@ -1,7 +1,16 @@
 <script setup lang="ts">
 import { computed, ref, onMounted, watch, onBeforeUnmount } from 'vue'
 import { useRoute } from 'vue-router'
-import { CalendarDays, ChevronRight, Footprints, Map, Plus, Search, UsersRound } from 'lucide-vue-next'
+import {
+  BookHeart,
+  CalendarDays,
+  ChevronRight,
+  Footprints,
+  Map,
+  Plus,
+  Search,
+  UsersRound,
+} from 'lucide-vue-next'
 import { useApp } from '@/store'
 import { api } from '@/api/client'
 import type { User, Group, FeedRecord } from '@/types'
@@ -132,9 +141,11 @@ onBeforeUnmount(() => {
   <section class="page timeline">
     <header class="page-title">
       <h1>{{ mine ? '我的足迹' : '亲友动态' }}</h1>
-      <div class="row wrap">
-        <RouterLink v-if="!mine" class="btn sm" to="/me/atlas">我们的地图册</RouterLink>
-        <RouterLink v-if="mine" class="btn sm" to="/me/journey">本次行程</RouterLink
+      <div class="row wrap shortcuts">
+        <RouterLink v-if="!mine" class="btn sm atlas-link" to="/me/atlas"
+          ><BookHeart :size="17" />我们的地图册</RouterLink
+        >
+        <RouterLink v-if="mine" class="btn sm" to="/me/journey"><Map :size="17" />本次行程</RouterLink
         ><RouterLink class="btn sm" :to="mine ? '/record' : '/me/friends'"
           ><component :is="mine ? Plus : UsersRound" :size="17" />{{
             mine ? '记一条' : '好友与分组'
@@ -143,24 +154,33 @@ onBeforeUnmount(() => {
       </div>
     </header>
     <div class="stack">
-      <div class="card stack">
+      <div class="card stack finder">
         <div v-if="!mine" class="faces row">
-          <button class="face" :class="{ current: !author }" @click="author = ''">
-            <span class="everyone"><UsersRound :size="20" /></span>全部
+          <button class="face" :class="{ current: !author }" :aria-pressed="!author" @click="author = ''">
+            <span class="everyone"><UsersRound :size="22" /></span>全部
           </button>
           <button
             v-for="p in people"
             :key="p.id"
             class="face"
             :class="{ current: author === p.id }"
+            :aria-pressed="author === p.id"
             @click="author = p.id"
           >
-            <Avatar :user="p" :size="40" />{{ p.display_name }}
+            <Avatar :user="p" :size="46" /><span class="name">{{ p.display_name }}</span>
           </button>
         </div>
         <div class="row wrap filters">
-          <button class="chip" :class="{ active: !date }" @click="date = ''">全部日期</button
-          ><button class="chip" :class="{ active: date === today }" @click="date = today">今天</button>
+          <button class="chip" :class="{ active: !date }" :aria-pressed="!date" @click="date = ''">
+            全部日期</button
+          ><button
+            class="chip"
+            :class="{ active: date === today }"
+            :aria-pressed="date === today"
+            @click="date = today"
+          >
+            今天
+          </button>
           <input type="date" v-model="date" :max="today" aria-label="选择日期" />
           <select v-if="mine" v-model="visibility" aria-label="可见范围">
             <option value="">所有范围</option>
@@ -174,6 +194,7 @@ onBeforeUnmount(() => {
         <div class="row keyword">
           <Search :size="18" /><input
             type="search"
+            aria-label="搜索文字、地点和主题"
             placeholder="搜索文字、地点和主题"
             v-model.trim="search"
           /><button class="btn sm" @click="reset">重置</button>
@@ -225,7 +246,9 @@ onBeforeUnmount(() => {
             }
           "
         >
-          <CalendarDays :size="15" /> {{ r.occurred_at.slice(0, 16).replace('T', ' ') }} · 查看这一天
+          <CalendarDays :size="15" />
+          <time :datetime="r.occurred_at">{{ r.occurred_at.slice(0, 16).replace('T', ' ') }}</time> 查看这一天
+          <ChevronRight :size="14" />
         </button>
         <RecordCard :record="r" />
       </div>
@@ -236,44 +259,76 @@ onBeforeUnmount(() => {
 .timeline {
   max-width: 760px;
 }
+.shortcuts .atlas-link {
+  color: var(--brand);
+  background: var(--soft);
+  border-color: transparent;
+}
+.shortcuts .atlas-link:hover {
+  border-color: var(--leaf);
+}
+.finder {
+  gap: 12px;
+}
 .filters input,
 .filters select {
   width: auto;
   flex: 1;
-  min-height: 36px;
-  padding: 6px 10px;
-  min-width: 120px;
+  min-height: 40px;
+  padding: 6px 9px;
+  min-width: 125px;
   font-size: 14px;
 }
 .faces {
   overflow-x: auto;
-  padding-bottom: 5px;
-  gap: 22px;
+  gap: 14px;
+  scrollbar-width: thin;
 }
 .face {
   display: grid;
-  gap: 4px;
+  gap: 7px;
   justify-items: center;
   flex-shrink: 0;
+  min-width: 62px;
   font-size: 13px;
   color: var(--muted);
-  padding: 5px;
+  padding: 6px 3px;
+  border-radius: 14px;
+}
+.face .name {
+  max-width: 6em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .face.current {
   font-weight: 700;
   color: var(--brand);
 }
-.face.current > span {
-  outline: 2px solid var(--brand);
-  outline-offset: 2px;
+.face > span:first-child {
+  box-shadow:
+    0 0 0 2px var(--surface),
+    0 0 0 3px var(--line);
+  transition: box-shadow 0.18s ease;
+}
+.face:hover > span:first-child,
+.face.current > span:first-child {
+  box-shadow:
+    0 0 0 2px var(--surface),
+    0 0 0 5px var(--leaf);
 }
 .everyone {
-  width: 40px;
-  height: 40px;
+  width: 46px;
+  height: 46px;
   border-radius: 50%;
   display: grid;
   place-items: center;
+  color: var(--brand);
   background: var(--soft);
+}
+.current .everyone {
+  background: var(--brand);
+  color: white;
 }
 .profile-link {
   display: flex;
@@ -287,7 +342,7 @@ onBeforeUnmount(() => {
 }
 .map-wrap {
   height: 280px;
-  border-radius: 17px;
+  border-radius: var(--radius);
   overflow: hidden;
   position: relative;
 }
@@ -298,37 +353,87 @@ onBeforeUnmount(() => {
   background: white;
 }
 .day-link {
-  margin: 8px 0 9px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 38px;
+  margin-left: 6px;
   color: var(--brand);
   font-size: 13px;
+}
+.day-link time {
+  color: var(--muted);
+  font-family: var(--display);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  margin-right: 5px;
+}
+.day-link:hover {
+  text-decoration: underline;
 }
 .timeline-item {
   min-width: 0;
 }
+.keyword {
+  position: relative;
+  gap: 7px;
+}
+.keyword svg {
+  position: absolute;
+  left: 11px;
+  color: var(--muted);
+  pointer-events: none;
+}
 .keyword input {
   flex: 1;
+  padding-left: 37px;
+  background: var(--bg);
 }
 .keyword .btn {
   flex: none;
   white-space: nowrap;
+  min-height: 40px;
 }
 @media (max-width: 899px) {
   .timeline .page-title {
     margin-bottom: 14px;
+    gap: 10px;
   }
-  .timeline .card.stack {
+  .timeline .finder {
     gap: 10px;
     padding: 12px;
   }
   .faces {
-    gap: 12px;
-    padding-bottom: 0;
+    gap: 7px;
   }
-  .face {
-    padding-block: 5px;
+  .shortcuts {
+    gap: 6px;
+    margin-left: auto;
   }
-  .day-link {
-    margin: 4px 0 7px;
+  .shortcuts .btn {
+    gap: 4px;
+    padding-inline: 9px;
+    font-size: 12px;
+  }
+}
+@media (max-width: 499px) {
+  .filters {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 7px;
+  }
+  .filters input:last-child {
+    grid-column: 1 / -1;
+  }
+  .filters input,
+  .filters select {
+    width: 100%;
+    min-width: 0;
+  }
+}
+@media (max-width: 379px) {
+  .shortcuts svg {
+    display: none;
   }
 }
 </style>

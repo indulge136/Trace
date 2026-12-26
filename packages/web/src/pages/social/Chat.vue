@@ -129,6 +129,7 @@ async function close() {
           v-model="input"
           maxlength="2000"
           placeholder="输入消息"
+          aria-label="输入消息"
           @keydown.ctrl.enter.prevent="send"
         />
         <button class="soc-btn primary" :disabled="!input.trim() || busy"><Send />发送</button>
@@ -141,13 +142,16 @@ async function close() {
 .chat {
   display: flex;
   flex-direction: column;
-  height: clamp(292px, calc(100dvh - 255px), 720px);
+  height: clamp(292px, calc(100dvh - 130px), 780px);
   padding: 0;
+  overflow: hidden;
 }
 .history {
   overflow-y: auto;
   flex: 1;
-  padding: 16px;
+  padding: clamp(12px, 3vw, 22px);
+  background: radial-gradient(#16593214 1px, transparent 1px) 0 0 / 16px 16px #f0f7ef;
+  overscroll-behavior: contain;
 }
 .line {
   display: flex;
@@ -163,20 +167,22 @@ async function close() {
   min-width: 0;
 }
 .bubble p {
-  background: var(--bg);
-  border-radius: 4px 16px 16px;
+  background: var(--surface);
+  box-shadow: 0 2px 6px #2038230d;
+  border-radius: 4px 20px 20px;
   padding: 10px 14px;
 }
 .mine .bubble p {
   color: white;
   background: var(--brand);
-  border-radius: 16px 4px 16px 16px;
+  border-radius: 20px 4px 20px 20px;
 }
 .bubble time {
   display: block;
   margin: 4px;
-  font-size: 11px;
-  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: #52695b;
 }
 .mine time {
   text-align: right;
@@ -187,5 +193,20 @@ async function close() {
 .composer {
   border-top: 1px solid var(--line);
   padding: 14px;
+}
+.composer textarea {
+  max-height: 30dvh;
+}
+@media (max-width: 899px) {
+  .chat {
+    height: clamp(
+      252px,
+      calc(100dvh - 246px - env(safe-area-inset-bottom) - env(safe-area-inset-top)),
+      740px
+    );
+  }
+  .composer {
+    padding: 10px;
+  }
 }
 </style>

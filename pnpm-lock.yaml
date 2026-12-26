@@ -20,6 +20,9 @@ importers:
 
   packages/web:
     dependencies:
+      '@fontsource-variable/nunito':
+        specifier: ^6.0.0
+        version: 6.0.0
       leaflet:
         specifier: ^1.9.4
         version: 1.9.4
@@ -233,6 +236,9 @@ packages:
     engines: {node: '>=18'}
     cpu: [x64]
     os: [win32]
+
+  '@fontsource-variable/nunito@6.0.0':
+    resolution: {integrity: sha512-qByJzvwLcMfSxFI0w32xCHpchUTwcvzn2eKBpR7zz33fpDF6VX828xUqrl7JS0dA+IOEKbXHlmZM9Rszb5kpkg==}
 
   '@jridgewell/sourcemap-codec@1.6.0':
     resolution: {integrity: sha512-T7jf+5zgsZHwNJ4lvQ7/aezbyk0nNX+zJVWpmHA7VYsEx7a7qr5Rg5IbtJFqkgze5Y2sruq1RUY8Q837Od7iFw==}
@@ -879,6 +885,8 @@ snapshots:
 
   '@esbuild/win32-x64@0.28.2':
     optional: true
+
+  '@fontsource-variable/nunito@6.0.0': {}
 
   '@jridgewell/sourcemap-codec@1.6.0': {}
 

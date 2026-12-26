@@ -93,9 +93,13 @@ const photoCount = computed(() => a.trips.reduce((n, t) => n + photos(t).length,
           <TripEditor v-if="a.trip" :trip="a.trip" :key="a.trip.id" />
           <template v-else>
             <div class="row totals">
-              <span><MapPin /> {{ new Set(a.stopList.map((x) => x.s.place_id)).size }} 个地点</span
-              ><span><Heart /> {{ a.stopList.length }} 次到访</span
-              ><span><ImageIcon /> {{ photoCount }} 张照片</span>
+              <span
+                ><MapPin /> <b>{{ new Set(a.stopList.map((x) => x.s.place_id)).size }}</b> 个地点</span
+              ><span
+                ><Heart /> <b>{{ a.stopList.length }}</b> 次到访</span
+              ><span
+                ><ImageIcon /> <b>{{ photoCount }}</b> 张照片</span
+              >
             </div>
             <button v-if="recent" class="hero" @click="a.go(recent, recent.finished)">
               <img v-if="recent.cover" :src="mediaUrl(recent.cover, true)" alt="" />

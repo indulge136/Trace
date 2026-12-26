@@ -215,8 +215,12 @@ defineExpose({ commit })
 .selected {
   font-size: 14px;
   color: var(--brand);
-  border-bottom: 1px solid var(--line);
-  padding-block: 3px;
+  background: var(--soft);
+  padding-left: 12px;
+  border-radius: 12px;
+}
+.selected + .selected {
+  margin-top: 6px;
 }
 .selected svg {
   flex-shrink: 0;
@@ -229,8 +233,14 @@ defineExpose({ commit })
 }
 .days .chip {
   padding: 8px 0;
+  min-height: 40px;
+  border-radius: 12px;
   justify-content: center;
   font-size: 13px;
+}
+.days .chip.active {
+  background: var(--brand);
+  color: white;
 }
 .pair {
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -244,14 +254,15 @@ defineExpose({ commit })
 }
 .presets button {
   cursor: pointer;
-  padding: 3px 0;
+  min-height: 36px;
+  padding: 3px 4px;
   background: transparent;
   border: none;
   color: var(--brand);
   font-size: 13px;
 }
 .presets {
-  gap: 16px;
+  gap: 4px 8px;
 }
 .actions {
   justify-content: flex-end;

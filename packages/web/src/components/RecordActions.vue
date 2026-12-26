@@ -115,16 +115,17 @@ function comment() {
   font-variant-numeric: tabular-nums;
 }
 button {
-  font-size: 12px;
+  font-size: 13px;
+  font-weight: 600;
   line-height: 1.2;
-  min-height: 36px;
-  min-width: 40px;
+  min-height: 38px;
+  min-width: 42px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 4px;
   padding: 0 6px;
-  border-radius: 9px;
+  border-radius: 20px;
   transition:
     color 0.15s,
     background 0.15s,
@@ -138,10 +139,10 @@ button:disabled {
   opacity: 1;
 }
 .liked {
-  color: #d7455c;
+  color: #d13751;
 }
 .favorited {
-  color: #c07a10;
+  color: #a96609;
 }
 button[aria-pressed='true'] svg {
   animation: pop 0.28s ease-out;
@@ -151,7 +152,7 @@ button[aria-pressed='true'] svg {
   margin: 0;
   justify-content: space-around;
   gap: 5px;
-  color: #465e57;
+  color: #40554a;
   border-top: 1px solid var(--line);
   padding-top: 8px;
 }
@@ -163,11 +164,11 @@ button[aria-pressed='true'] svg {
 }
 @media (hover: hover) {
   button:hover {
-    background: var(--bg);
+    background: var(--soft);
     color: var(--brand);
   }
   button.liked:hover {
-    color: #d7455c;
+    color: #d13751;
   }
 }
 @media (max-width: 370px) {

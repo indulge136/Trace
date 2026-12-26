@@ -212,7 +212,7 @@ onMounted(load)
     </div>
     <form v-else class="stack" @submit.prevent="submit">
       <div class="card stack">
-        <div class="row wrap" v-if="templates.length">
+        <div class="row wrap templates" v-if="templates.length">
           <span class="small muted">套用模板</span>
           <button
             v-for="item in templates"
@@ -330,12 +330,28 @@ onMounted(load)
   min-height: 115px;
   line-height: 1.7;
 }
+.templates .chip {
+  background: var(--soft);
+  border-color: transparent;
+  color: var(--brand-strong);
+}
+.templates .chip:hover {
+  border-color: var(--leaf);
+}
 .choices {
   gap: 8px;
 }
 .choices .chip {
+  min-height: 44px;
+  flex: 1;
+  border-radius: 14px;
   gap: 6px;
   white-space: nowrap;
+}
+.choices .chip.active {
+  background: var(--brand);
+  border-color: var(--brand);
+  color: white;
 }
 .widen {
   justify-self: start;
@@ -351,6 +367,9 @@ onMounted(load)
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+.extras[open] summary {
+  color: var(--brand);
 }
 .extras summary {
   cursor: pointer;
@@ -382,7 +401,7 @@ onMounted(load)
 }
 @media (max-width: 500px) {
   .choices .chip {
-    padding: 8px 11px;
+    padding: 8px 6px;
     font-size: 13px;
   }
   .choices .chip svg {

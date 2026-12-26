@@ -52,7 +52,8 @@ onUnmounted(() => clearTimeout(timer))
         <button class="btn sm" @click="choose"><Plus :size="16" />补录地点</button>
       </div>
     </header>
-    <form class="row" @submit.prevent="submit()">
+    <form class="row search-box" @submit.prevent="submit()">
+      <Search :size="20" />
       <input
         type="search"
         class="grow"
@@ -63,13 +64,14 @@ onUnmounted(() => clearTimeout(timer))
         aria-label="搜索关键词"
         autofocus
       />
-      <button class="btn primary" aria-label="搜索"><Search :size="19" />搜索</button>
+      <button class="btn primary" aria-label="搜索">搜索</button>
     </form>
     <nav class="row wrap" aria-label="搜索范围">
       <button
         v-for="tab in tabs"
         :key="tab.id"
         class="chip"
+        :aria-pressed="active.id === tab.id"
         :class="{ active: active.id === tab.id }"
         @click="submit(tab.id)"
       >
@@ -103,11 +105,65 @@ onUnmounted(() => clearTimeout(timer))
 </template>
 
 <style scoped>
-form input {
-  min-width: 0;
-  flex: 1;
+.page-title {
+  margin-bottom: 4px;
 }
-form button {
+.search-box {
+  gap: 8px;
+  padding: 4px 4px 4px 16px;
+  background: white;
+  color: var(--brand);
+  border-radius: 36px;
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow);
+}
+.search-box:focus-within {
+  border-color: var(--leaf);
+  box-shadow: 0 0 0 3px #33aa5d24;
+}
+.search-box input {
+  color: var(--ink);
+  border: none;
+  padding-inline: 0;
+  min-height: 40px;
+  box-shadow: none;
+  border-radius: 0;
+  background: transparent;
+}
+.search-box button {
   flex: none;
+  padding: 0 22px;
+}
+nav .chip {
+  min-height: 38px;
+  padding-inline: 20px;
+}
+nav .active {
+  background: var(--brand);
+  color: white;
+  border-color: transparent;
+}
+@media (max-width: 620px) {
+  nav {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 5px;
+  }
+  nav .chip {
+    padding-inline: 0;
+    min-height: 34px;
+  }
+}
+@media (max-width: 359px) {
+  .search-box {
+    padding-left: 12px;
+    gap: 6px;
+  }
+  .search-box input {
+    font-size: 14px;
+  }
+  .search-box button {
+    padding-inline: 15px;
+  }
 }
 </style>

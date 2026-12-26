@@ -38,7 +38,7 @@ const center = computed<[number, number] | undefined>(() => {
   overflow-wrap: anywhere;
 }
 button.v-place {
-  min-height: 38px;
+  min-height: 40px;
   margin: -8px -6px;
   padding: 0 6px;
   border-radius: 9px;
@@ -49,5 +49,17 @@ button.v-place:is(:hover, :focus-visible, :active) {
 }
 small {
   white-space: nowrap;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+@media (max-width: 370px) {
+  button.v-place {
+    flex-wrap: wrap;
+    gap: 2px 5px;
+  }
+  button.v-place span {
+    max-width: calc(100% - 20px);
+  }
 }
 </style>

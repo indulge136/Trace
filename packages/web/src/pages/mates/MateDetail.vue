@@ -314,7 +314,7 @@ onBeforeUnmount(() => {
   align-content: start;
 }
 .tools {
-  border-top: 1px solid var(--line);
+  border-top: 1px dashed var(--line);
   padding-top: 16px;
   margin-top: 18px;
   gap: 9px;
@@ -328,9 +328,17 @@ h2 {
   font-size: 19px;
 }
 h2 span {
-  font-size: 16px;
-  color: var(--muted);
+  display: inline-block;
+  font-size: 14px;
+  line-height: 24px;
+  min-width: 24px;
+  text-align: center;
   margin-left: 4px;
+  padding-inline: 6px;
+  color: var(--brand-strong);
+  background: var(--soft);
+  border-radius: 99px;
+  vertical-align: 2px;
 }
 .person {
   color: inherit;
@@ -351,7 +359,10 @@ h2 span {
 }
 .author-tag {
   margin-left: 8px;
-  font-size: 13px;
+  font-size: 12px;
+  padding: 2px 7px;
+  background: var(--soft);
+  border-radius: 99px;
 }
 .topic {
   margin-right: 8px;
@@ -363,11 +374,16 @@ h2 span {
 }
 .subreply,
 .excerpt {
-  border-radius: 12px;
+  border-radius: 4px 16px 16px;
+  margin-left: clamp(10px, 5vw, 44px);
   background: var(--bg);
   padding: 12px 15px;
   margin-top: 12px;
   font-size: 14px;
+}
+.excerpt {
+  margin-left: 0;
+  border-left: 3px solid var(--leaf);
 }
 .continue {
   margin-top: 14px;

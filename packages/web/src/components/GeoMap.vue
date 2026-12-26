@@ -51,7 +51,7 @@ const localMap = ref(false)
 const mapReady = ref(false)
 const grouped = ref<Located[]>([])
 const cluster = ref<Located[]>([])
-const bubble = ref<{ left: string; top: string; width: string }>()
+const bubble = ref<{ compact: boolean; style: { left: string; top: string; width: string } }>()
 const showPin = ref(true)
 const focusedArea = ref(false)
 const frequentStops = computed(() =>
@@ -91,11 +91,23 @@ function positionBubble() {
     bubble.value = undefined
     return
   }
-  const width = Math.min(255, size.x - 124)
-  const left = Math.max(62, Math.min(size.x - width - 62, point.x - width / 2))
+  const gutter = Math.min(62, Math.max(8, (size.x - 182) / 2))
+  const width = Math.min(264, size.x - 2 * gutter)
+  const left = Math.max(gutter, Math.min(size.x - width - gutter, point.x - width / 2))
   const minTop = props.moving ? 62 : 5
-  const top = point.y >= minTop + 158 ? point.y - 158 : Math.min(point.y + 6, size.y - 117)
-  bubble.value = { left: left + 'px', top: Math.max(minTop, top) + 'px', width: width + 'px' }
+  // Reserve the pin above its anchor and leave space for the map credits below.
+  const compact = size.y < 350
+  const bubbleHeight = compact ? 65 : 90
+  const above = point.y - 76 - minTop
+  const below = size.y - 39 - point.y
+  const top =
+    above >= bubbleHeight || above > below
+      ? point.y - 76 - bubbleHeight
+      : Math.min(point.y + 6, size.y - 33 - bubbleHeight)
+  bubble.value = {
+    compact,
+    style: { left: left + 'px', top: Math.max(minTop, top) + 'px', width: width + 'px' },
+  }
 }
 function viewChanged() {
   if (!map || fitting || props.frame == null) return
@@ -145,10 +157,11 @@ function draw() {
     if (points.length < 2) continue
     L.polyline(points, { color: '#fff', weight: 7, interactive: false }).addTo(pins)
     L.polyline(points, {
-      color: planned ? '#bf652d' : '#087960',
+      color: planned ? '#bf652d' : '#158346',
       className: planned ? 'atlas-planned' : 'atlas-actual',
       dashArray: planned ? '7 7' : undefined,
-      weight: 4, interactive: false,
+      weight: 4,
+      interactive: false,
     }).addTo(pins)
   }
   if (path && path.length > 1) {
@@ -348,7 +361,7 @@ onMounted(() => {
     picked = L.circleMarker(latlng, {
       color: '#fff',
       weight: 3,
-      fillColor: '#087960',
+      fillColor: '#158346',
       fillOpacity: 1,
       radius: 12,
     }).addTo(map)
@@ -394,7 +407,11 @@ watch(
       // Following a result must not start a new area search or move a pending one.
       fitting = true
       try {
-        map.panInside(coords(target), { paddingTopLeft: [72, 70], paddingBottomRight: [72, 28], animate: false })
+        map.panInside(coords(target), {
+          paddingTopLeft: [72, 70],
+          paddingBottomRight: [72, 28],
+          animate: false,
+        })
       } finally {
         fitting = false
       }
@@ -421,7 +438,8 @@ onBeforeUnmount(() => {
       v-if="showPin && selected && selected.author && bubble && !grouped.length"
       :key="selected.id"
       class="pin-preview"
-      :style="bubble"
+      :class="{ compact: bubble.compact }"
+      :style="bubble.style"
     >
       <div class="pin-title">
         <PostKind :kind="selected.kind ?? 'note'" />
@@ -519,10 +537,10 @@ onBeforeUnmount(() => {
   padding-inline: 5px;
 }
 .map-body.local {
-  background: #edf0ea;
+  background: #eff3e9;
 }
 :deep(.area-name) {
-  color: #58736c;
+  color: #4f715d;
   font-size: 15px;
   font-weight: 600;
   text-align: center;
@@ -540,12 +558,12 @@ onBeforeUnmount(() => {
   z-index: 1;
   overflow: hidden;
   background: #fffffff5;
-  border-radius: 13px;
+  border-radius: 20px;
   box-shadow: 0 4px 16px #213c3420;
 }
 .geo-controls {
-  bottom: 32px;
   right: 18px;
+  top: 16px;
   flex-direction: column;
 }
 .geo-controls button {
@@ -607,7 +625,7 @@ onBeforeUnmount(() => {
   z-index: 1;
   top: 12px;
   left: 12px;
-  border-radius: 12px;
+  border-radius: 22px;
   display: flex;
   align-items: center;
   gap: 5px;
@@ -676,14 +694,14 @@ onBeforeUnmount(() => {
   top: -6px;
   right: -10px;
   bottom: auto;
-  background: #254d45;
+  background: var(--ink);
   padding: 0 3px;
 }
 :deep(.stop-face time) {
   position: absolute;
   top: calc(100% + 7px);
   font-size: 11px;
-  color: #154b3e;
+  color: var(--brand-strong);
   padding: 1px 5px;
   background: white;
   border-radius: 6px;
@@ -704,7 +722,7 @@ onBeforeUnmount(() => {
   width: 9px;
   height: 9px;
   border-width: 1.5px;
-  background: #214b44;
+  background: var(--ink);
 }
 :deep(.stop-face.all.focused) {
   width: 12px;
@@ -722,83 +740,79 @@ onBeforeUnmount(() => {
   background: var(--brand);
 }
 :deep(.pin-face) {
-  width: 48px;
-  height: 48px;
+  --pin: var(--leaf);
+  --badge: var(--brand);
+  position: relative;
   display: grid;
   place-items: center;
-  border-radius: 17px;
-  background: var(--brand);
-  color: white;
-  font-weight: 700;
-  font-size: 18px;
-  position: relative;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
   border: 3px solid white;
+  background: var(--badge);
+  color: white;
+  font-size: 18px;
+  font-weight: 800;
   box-shadow:
-    0 4px 13px #0e443644,
-    0 0 1px #164638;
-  transition: transform 0.15s;
+    0 0 0 2px var(--pin),
+    0 5px 12px #19382545;
+  transition:
+    transform 0.18s ease-out,
+    box-shadow 0.18s ease-out;
 }
 :deep(.pin-face img) {
   width: 100%;
   height: 100%;
-  border-radius: 14px;
+  border-radius: 50%;
   object-fit: cover;
-  overflow: hidden;
   min-height: 0;
+  min-width: 0;
 }
 :deep(.pin-face:after) {
   content: '';
   position: absolute;
-  bottom: -9px;
+  bottom: -11px;
   width: 0;
   height: 0;
   border: 7px solid transparent;
-  border-top-color: #fff;
+  border-top: 8px solid var(--pin);
   border-bottom-width: 0;
 }
 :deep(.pin-face.review) {
-  --pin: #d67c42;
-}
-:deep(.pin-face.note) {
-  --pin: #0a967c;
+  --pin: var(--accent);
+  --badge: #c0511a;
 }
 :deep(.pin-face.question) {
-  --pin: #816cc1;
-}
-:deep(.pin-face:is(.review, .note, .question)) {
-  border-color: var(--pin);
-  background: var(--pin);
-}
-:deep(.pin-face:is(.review, .note, .question):after) {
-  border-top-color: var(--pin);
+  --pin: #8a72d6;
+  --badge: #6c4eb2;
 }
 :deep(.pin-face.focused),
 :deep(.pin-face:hover) {
-  transform: translateY(-5px) scale(1.16);
-  border-color: var(--pin, var(--brand));
-  background: var(--pin, var(--brand));
+  transform: translateY(-5px) scale(1.15);
   box-shadow:
-    0 0 0 3px white,
-    0 5px 18px #13372d4d;
+    0 0 0 4px var(--pin),
+    0 0 0 7px white,
+    0 7px 18px #213e2c59;
 }
-:deep(.pin-face.focused:after),
-:deep(.pin-face:hover:after) {
-  border-top-color: var(--pin, var(--brand));
+:deep(.pin-face.focused:after) {
+  bottom: -14px;
 }
 :deep(.pin-face b) {
   position: absolute;
-  top: -8px;
-  right: -8px;
-  background: var(--pin, var(--brand));
+  top: -7px;
+  right: -7px;
+  background: var(--badge);
   border: 2px solid white;
   border-radius: 20px;
-  font-size: 12px;
+  font-size: 13px;
+  font-weight: 900;
   min-width: 23px;
+  padding-inline: 3px;
   text-align: center;
   line-height: 19px;
 }
 :deep(.place-tag) {
-  background: #113c33;
+  background: var(--ink);
   color: white;
   font-size: 13px;
   line-height: 1.45;
@@ -809,11 +823,7 @@ onBeforeUnmount(() => {
   font-weight: 600;
 }
 :deep(.leaflet-tooltip-top:before) {
-  border-top-color: #113c33;
-}
-.geo-controls {
-  top: 16px;
-  bottom: auto;
+  border-top-color: var(--ink);
 }
 :deep(.place-tag) {
   width: max-content;
@@ -824,18 +834,18 @@ onBeforeUnmount(() => {
 }
 @media (max-width: 899px) {
   :deep(.pin-face:not(.focused)) {
-    transform: translateY(4px) scale(0.83);
+    transform: translateY(4px) scale(0.79);
   }
   :deep(.pin-face.focused) {
-    transform: translateY(-2px) scale(1.04);
+    transform: translateY(-3px) scale(1.03);
   }
   .geo-controls {
     right: 12px;
     top: 12px;
   }
   .geo-controls button {
-    width: 36px;
-    height: 35px;
+    width: 38px;
+    height: 38px;
   }
 }
 .pin-preview {
@@ -845,11 +855,11 @@ onBeforeUnmount(() => {
   box-shadow:
     0 6px 22px #1838302b,
     0 1px 5px #13372920;
-  border-radius: 15px;
+  border-radius: 19px;
   animation: appear 0.17s ease-out;
   display: grid;
   gap: 4px;
-  padding: 9px 11px;
+  padding: 10px 12px;
   grid-template-columns: minmax(0, 1fr);
 }
 .pin-title,
@@ -906,18 +916,39 @@ onBeforeUnmount(() => {
 .group-list button + button {
   border-top: 1px solid var(--line);
 }
-.pin-preview:has(.cluster) .pin-author {
-  padding-right: 62px;
+.pin-preview.compact {
+  padding: 9px 10px;
+  border-radius: 16px;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.compact .pin-author {
+  grid-row: 1;
+  grid-column: 2;
+  gap: 4px;
+  max-width: 5.2em;
+}
+.compact .post-link {
+  grid-column: 1 / -1;
+}
+.compact .cluster {
+  padding-block: 2px;
+  bottom: 6px;
+}
+.pin-preview:not(.compact):has(.cluster) .pin-author,
+.pin-preview.compact:has(.cluster) .post-link {
+  padding-right: 68px;
 }
 .cluster {
   position: absolute;
   z-index: 2;
-  bottom: 2px;
-  right: 4px;
+  bottom: 5px;
+  right: 6px;
   color: var(--brand);
   font-size: 12px;
-  padding: 5px 7px;
-  font-weight: 600;
+  padding: 4px 8px;
+  font-weight: 700;
+  border-radius: 18px;
+  background: var(--soft);
 }
 .aim {
   position: absolute;
@@ -928,7 +959,7 @@ onBeforeUnmount(() => {
   height: 19px;
   border-radius: 50%;
   background: #fff8;
-  border: 2px solid #186c56;
+  border: 2px solid var(--brand);
   pointer-events: none;
   display: grid;
   place-items: center;
@@ -939,7 +970,7 @@ onBeforeUnmount(() => {
   width: 5px;
   height: 5px;
   border-radius: 50%;
-  background: #186c56;
+  background: var(--brand);
 }
 @keyframes appear {
   from {

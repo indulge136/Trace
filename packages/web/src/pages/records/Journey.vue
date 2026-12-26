@@ -205,8 +205,8 @@ onBeforeUnmount(() => {
       <h1>本次行程</h1>
       <RouterLink class="btn sm" to="/me/records">我的足迹</RouterLink>
     </div>
-    <section class="card stack">
-      <h2><Navigation :size="21" /> {{ status }}</h2>
+    <section class="card stack tracker" :class="{ tracking: active && !paused }">
+      <h2><Navigation :size="26" /> {{ status }}</h2>
       <p v-if="!active" class="muted">
         开启后请保持此页在前台。若在 100 米范围停留 15 分钟，会在这里列出可保留的地点。切换应用会暂停定位。
       </p>
@@ -260,7 +260,39 @@ onBeforeUnmount(() => {
 .journey {
   max-width: 720px;
 }
-.journey h2 svg,
+.tracker {
+  background: linear-gradient(155deg, var(--soft), var(--surface) 65%);
+}
+.tracker h2 {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin: 5px 0 3px 6px;
+}
+.tracker h2 svg {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  padding: 12px;
+  color: var(--brand);
+  background: white;
+  box-shadow: 0 0 0 7px #33aa5d15;
+}
+.tracking h2 svg {
+  color: white;
+  background: var(--brand);
+  box-shadow:
+    0 0 0 5px #33aa5d2b,
+    0 0 0 10px #33aa5d15;
+}
+.tracker [role='status'] {
+  color: var(--brand-strong);
+  font-weight: 600;
+}
+.journey article small {
+  font-variant-numeric: tabular-nums;
+}
+.journey a.card span,
 .journey h3 svg {
   color: var(--brand);
 }

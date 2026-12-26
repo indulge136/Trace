@@ -7,11 +7,14 @@ import {
   ChevronRight,
   LockKeyhole,
   Map,
+  MapPin,
+  SearchCheck,
+  Store,
   MessageCircleQuestion,
   PencilLine,
   Search,
 } from 'lucide-vue-next'
-import { api, post } from '@/api/client'
+import { api, mediaUrl, post } from '@/api/client'
 import { useApp } from '@/store'
 import type { FeedRecord, Page, Place } from '@/types'
 import MateSuggestion from '@/components/MateSuggestion.vue'
@@ -27,6 +30,7 @@ const router = useRouter()
 const app = useApp()
 const place = ref<PlaceDetails>()
 const publicRecords = ref<FeedRecord[]>([])
+const coverId = computed(() => publicRecords.value.find((record) => record.media_ids.length)?.media_ids[0])
 const parentPlace = ref<Place | null>(null)
 const subscribed = ref(false)
 const error = ref('')
@@ -173,24 +177,26 @@ onUnmounted(() => {
         </template>
       </nav>
       <div class="card place-header stack">
-        <div class="row between">
-          <h1>{{ place.name }}</h1>
+        <div class="row place-intro">
+          <div class="place-photo" aria-hidden="true">
+            <img v-if="coverId" :src="mediaUrl(coverId, true)" alt="" />
+            <MapPin v-else :size="29" />
+          </div>
+          <div class="grow">
+            <h1>{{ place.name }}</h1>
+            <p v-if="place.aliases.length" class="muted small">也叫 {{ place.aliases.join('、') }}</p>
+          </div>
           <span v-if="isPrivate" class="pill row"><LockKeyhole :size="14" />仅自己</span>
-          <div v-else class="row">
+          <div v-else class="row tools">
             <FavoriteButton kind="place" :id="place.id" /><ReportButton kind="place" :id="place.id" />
           </div>
         </div>
         <p v-if="place.description" class="muted text">{{ place.description }}</p>
-        <p v-if="place.aliases.length" class="muted small">也叫 {{ place.aliases.join('、') }}</p>
-        <div class="row wrap">
+        <div class="row wrap primary-actions">
           <RouterLink class="btn" :to="{ path: '/record', query: { node_id: place.id } }"
             ><PencilLine :size="17" />记一笔</RouterLink
           >
           <template v-if="!isPrivate">
-            <template v-if="app.config.visits_enabled && place.kind === 'place'">
-              <RouterLink class="btn" :to="{path:'/visits/new',query:{place_id:place.id}}">请人去看看</RouterLink>
-              <RouterLink class="btn" :to="{path:'/visits',query:{place_id:place.id}}">这里的探店需求</RouterLink>
-            </template>
             <RouterLink
               class="btn primary"
               :to="{ path: '/questions/new', query: { node_id: place.id, q: keyword || undefined } }"
@@ -202,7 +208,15 @@ onUnmounted(() => {
           </template>
           <button v-else class="btn" :disabled="saving" @click="manage('publish')">加入公共目录</button>
         </div>
-        <div class="row wrap small">
+        <div v-if="!isPrivate && app.config.visits_enabled && place.kind === 'place'" class="row visit-links">
+          <RouterLink :to="{ path: '/visits/new', query: { place_id: place.id } }"
+            ><SearchCheck :size="17" />请人去看看</RouterLink
+          >
+          <RouterLink :to="{ path: '/visits', query: { place_id: place.id } }"
+            ><Store :size="17" />这里的探店需求</RouterLink
+          >
+        </div>
+        <div class="row wrap small place-options">
           <button
             v-if="!isPrivate"
             class="chip"
@@ -214,7 +228,7 @@ onUnmounted(() => {
               subscribed ? '已关注新问题' : '关注新问题'
             }}
           </button>
-          <button class="chip" @click="modal = app.requireLogin()">
+          <button class="edit-link" @click="modal = app.requireLogin()">
             {{ isPrivate ? '编辑地点' : '地点纠错' }}
           </button>
           <button v-if="isPrivate" class="btn danger sm" :disabled="saving" @click="manage('delete')">
@@ -246,7 +260,7 @@ onUnmounted(() => {
             {{ tab.label }}
           </button>
         </div>
-        <form class="row" @submit.prevent="runSearch">
+        <form class="row lookup" @submit.prevent="runSearch">
           <input
             v-model="search"
             type="search"
@@ -314,24 +328,126 @@ onUnmounted(() => {
 
 <style scoped>
 .place-header {
-  overflow-wrap: anywhere;
+  gap: 12px;
+  background: linear-gradient(145deg, var(--soft), white 48%);
 }
-.place-header h1 {
-  font-size: 24px;
-  line-height: 1.4;
-  margin: 0;
+.place-intro {
+  gap: 15px;
+  padding-block: 4px;
+}
+.place-photo {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 74px;
+  aspect-ratio: 1;
+  border: 3px solid white;
+  border-radius: 20px;
+  background: var(--leaf);
+  color: white;
+  transform: rotate(-5deg);
+  box-shadow: 0 3px 10px #2445261c;
+  overflow: hidden;
+}
+.place-photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.tools {
+  gap: 1px;
+  align-self: flex-start;
 }
 .place-header p {
-  margin: 0;
   line-height: 1.7;
 }
-.place-header .btn {
-  flex: 0 0 auto;
+.place-options {
+  gap: 5px 16px;
+  color: var(--muted);
 }
-nav a:hover {
+.edit-link {
+  padding: 9px 0;
+}
+.visit-links {
+  background: #fff7e6;
+  color: #884720;
+  border-radius: 16px;
+  padding: 0 10px;
+  font-size: 14px;
+  gap: 0;
+  width: fit-content;
+  max-width: 100%;
+}
+.visit-links a {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  justify-content: center;
+  padding: 10px;
+  min-height: 42px;
+}
+.visit-links a + a {
+  border-left: 1px dashed #e9dac4;
+}
+.visit-links a:hover {
+  text-decoration: underline;
+}
+nav a:hover,
+.edit-link:hover {
   color: var(--brand);
 }
-form input {
-  min-width: 0;
+.lookup {
+  position: relative;
+}
+.lookup input {
+  border-radius: 25px;
+  padding-right: 50px;
+}
+.lookup button {
+  position: absolute;
+  right: 4px;
+  color: var(--brand);
+}
+@media (max-width: 560px) {
+  .place-photo {
+    width: 54px;
+    border-radius: 15px;
+  }
+  .place-intro {
+    gap: 10px;
+  }
+  .place-header h1 {
+    font-size: 20px;
+  }
+  .primary-actions {
+    gap: 6px;
+  }
+  .primary-actions .btn {
+    padding: 0 6px;
+    flex: 1 0 auto;
+    gap: 4px;
+    font-size: 13px;
+  }
+  .visit-links {
+    font-size: 13px;
+    width: 100%;
+    padding-inline: 2px;
+  }
+  .visit-links a {
+    padding: 8px 4px;
+    flex: 1;
+    gap: 4px;
+  }
+}
+@media (max-width: 359px) {
+  .primary-actions .btn svg {
+    display: none;
+  }
+  .tools {
+    gap: 0;
+  }
+  .tools :deep(.icon-btn) {
+    width: 36px;
+  }
 }
 </style>

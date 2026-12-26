@@ -3,13 +3,14 @@ import { computed, ref, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   Compass,
+  MapPin,
+  Trees,
   Users,
   SquarePen,
   Heart,
   UserRound,
   Bell,
   LogIn,
-  Route,
   Plus,
   ShieldCheck,
   ChevronLeft,
@@ -76,9 +77,7 @@ onBeforeUnmount(() => {
 <template>
   <div class="app-frame">
     <aside class="side-nav">
-      <RouterLink class="brand" to="/"
-        ><span class="logo"><Route /></span>Trace</RouterLink
-      >
+      <RouterLink class="brand" to="/"><img class="logo" src="./icon.svg" alt="" />Trace</RouterLink>
       <nav aria-label="主导航">
         <RouterLink
           v-for="nav in navigation"
@@ -93,6 +92,13 @@ onBeforeUnmount(() => {
         <RouterLink class="write" to="/record"><Plus :size="22" />记足迹</RouterLink>
       </nav>
       <div class="nav-bottom">
+        <div class="nav-landscape" aria-hidden="true">
+          <Trees class="nav-forest" :size="29" fill="#bcf0c7" />
+          <div class="nav-pin">
+            <MapPin :size="44" fill="currentColor" />
+            <Heart :size="16" fill="currentColor" />
+          </div>
+        </div>
         <span v-if="app.config.sample" class="sample-label small muted">展示环境 · 含虚构样例</span>
         <template v-if="app.me">
           <RouterLink v-if="app.me.role === 'admin'" class="minor" to="/admin"
@@ -111,16 +117,20 @@ onBeforeUnmount(() => {
         </template>
       </div>
     </aside>
-    <header v-if="!view.path.startsWith('/users/')" class="mobile-head">
+    <header v-if="!view.path.startsWith('/users/') && view.path !== '/me/atlas'" class="mobile-head">
       <RouterLink v-if="homeActive" class="brand" to="/"
-        ><span class="logo"><Route /></span>Trace</RouterLink
+        ><img class="logo" src="./icon.svg" alt="" />Trace</RouterLink
       >
       <button v-else class="icon-btn" aria-label="返回" @click="back"><ChevronLeft /></button>
       <div v-if="homeActive" class="mobile-switch">
-        <RouterLink to="/home/discover" :class="{ 'router-link-active': view.path === '/visits' }">发现</RouterLink>
+        <RouterLink to="/home/discover" :class="{ 'router-link-active': view.path === '/visits' }"
+          >发现</RouterLink
+        >
         <RouterLink to="/home/friends">亲友</RouterLink>
       </div>
-      <span v-else class="mobile-label">{{ view.path.startsWith('/records/') ? '帖子详情' : 'Trace' }}</span>
+      <span v-else class="mobile-label" :class="{ 'detail-title': view.path.startsWith('/records/') }">{{
+        view.path.startsWith('/records/') ? '帖子详情' : 'Trace'
+      }}</span>
       <RouterLink v-if="app.me" to="/me" aria-label="我的"><Avatar :user="app.me" :size="32" /></RouterLink>
       <RouterLink v-else-if="view.path !== '/login'" to="/login" class="mobile-sign">登录</RouterLink>
     </header>
@@ -140,7 +150,7 @@ onBeforeUnmount(() => {
         <span
           ><component
             :is="nav.path === '/record' ? Plus : nav.icon"
-            :size="nav.path === '/record' ? 26 : 21"
+            :size="nav.path === '/record' ? 27 : 23"
           /><b v-if="nav.name === '消息' && app.unread" class="count">{{ app.unread }}</b></span
         >
         {{ nav.path.startsWith('/home/') ? '首页' : nav.name }}
