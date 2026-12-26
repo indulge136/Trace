@@ -17,7 +17,7 @@ from starlette.exceptions import HTTPException
 
 from app import media
 from app.core import COOKIE, DATA_DIR, DB, SessionLocal, page_context, token_hash, uid
-from app.modules import mates, places, record_engagement, records, social
+from app.modules import maps, mates, places, record_engagement, records, social
 from app.modules.health import router as health_router
 from app.modules.atlas.router import router as atlas_router
 from app.modules.visits.router import router as visits_router
@@ -73,6 +73,7 @@ app = FastAPI(
 )
 for router in (
     health_router,
+    maps.router,
     visits_router,
     social.router,
     places.router,
@@ -100,6 +101,8 @@ def config(db: DB):
         "max_image_bytes": media.MAX_BYTES,
         "sample": sample,
         "demo_enabled": demo_enabled,
+        "amap_key": maps.js_key(),
+        "amap_services": maps.online(),
         "visits_enabled": visits_enabled(),
         "tile_url": "https://tile.openstreetmap.org/{z}/{x}/{y}.png" if tile_url == "default" else tile_url,
     }

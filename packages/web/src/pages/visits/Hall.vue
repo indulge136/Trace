@@ -14,6 +14,7 @@ import {
 } from 'lucide-vue-next'
 import { api, post } from '@/api/client'
 import { type Visit, type Trip, type RoutePage, format, statusLabel, visitPin } from '@/api/visits'
+import { minutes, modes, routeLeg } from '@/api/maps'
 import { useApp } from '@/store'
 import { instant } from '@/time'
 import GeoMap, { type Viewport } from '@/components/GeoMap.vue'
@@ -34,6 +35,31 @@ const planner = ref(false)
 const trip = ref<Trip>()
 const tripPath = ref<RoutePage['path']>()
 const lengthM = ref(0)
+const duration = ref(0)
+const detours = ref<Record<string, string>>({})
+const checking = ref('')
+async function detour(t: Visit) {
+  const path = tripPath.value
+  const mode = trip.value?.mode
+  const { lat, lon } = t.place
+  if (!path?.length || !mode || mode === 'demo' || lat == null || lon == null || checking.value) return
+  const [y, x] = path[0],
+    [ey, ex] = path[path.length - 1]
+  checking.value = t.id
+  try {
+    const first = await routeLeg({ lat: y, lon: x }, { lat, lon }, mode)
+    if (!alive || path !== tripPath.value) return
+    const second = await routeLeg({ lat, lon }, { lat: ey, lon: ex }, mode)
+    if (path !== tripPath.value) return
+    if (!first.duration_s || !second.duration_s) throw new Error('暂无时间估计')
+    const extra = first.duration_s + second.duration_s - duration.value
+    detours.value[t.id] = extra > 0 ? '预计增加 ' + minutes(extra) + '，不含停留' : '预计无需额外绕行'
+  } catch (e) {
+    app.toast((e as Error).message, 'error')
+  } finally {
+    checking.value = ''
+  }
+}
 const q = ref(String(route.query.q || '')),
   at = ref(String(route.query.at || '')),
   place = ref<Place | null>(null)
@@ -77,6 +103,8 @@ async function load(more = false) {
     cursor.value = null
     tripPath.value = undefined
     lengthM.value = 0
+    duration.value = 0
+    detours.value = {}
   }
   try {
     const params = {
@@ -91,8 +119,11 @@ async function load(more = false) {
     for (const [k, v] of Object.entries(params)) if (v) search.set(k, String(v))
     const result = trip.value
       ? await post<RoutePage>('/visits/route', {
-          start_id: trip.value.start.id,
-          end_id: trip.value.end.id,
+          start_id: trip.value.start.point ? undefined : trip.value.start.id,
+          end_id: trip.value.end.point ? undefined : trip.value.end.id,
+          start_point: trip.value.start.point,
+          end_point: trip.value.end.point,
+          mode: trip.value.mode,
           radius: trip.value.radius,
           limit: params.limit,
           at: params.at,
@@ -114,6 +145,7 @@ async function load(more = false) {
     if ('path' in result) {
       tripPath.value = result.path
       lengthM.value = result.length_m
+      duration.value = result.duration_s ?? 0
     }
     if (!more) {
       mapFrame.value++
@@ -242,11 +274,7 @@ function remember() {
       visitPending: pending.value,
       visitExpanded: expanded.value,
       visitPath: route.fullPath,
-      visitTrip: trip.value && {
-        start: { ...trip.value.start },
-        end: { ...trip.value.end },
-        radius: trip.value.radius,
-      },
+      visitTrip: trip.value && JSON.parse(JSON.stringify(trip.value)),
     },
     '',
   )
@@ -371,7 +399,8 @@ function deadline(t: Visit) {
     </div>
     <div ref="results" class="spot-list" :aria-busy="loading">
       <p v-if="trip && lengthM" class="small muted trip-info">
-        参考路线约 {{ (lengthM / 1000).toFixed(1) }} 公里 · 按途经顺序推荐
+        {{ trip.mode && trip.mode !== 'demo' ? '高德' + modes[trip.mode] : '武汉示例路线' }}约
+        {{ (lengthM / 1000).toFixed(1) }} 公里{{ duration ? ' · ' + minutes(duration) : '' }} · 按途经顺序推荐
       </p>
       <p v-if="error" class="v-warn">{{ error }} <button @click="load()">重试</button></p>
       <article
@@ -398,6 +427,15 @@ function deadline(t: Visit) {
           {{ t.timezone === 'Asia/Shanghai' ? '北京时间' : t.timezone }}
           <span v-if="t.questions.some((x) => x.evidence === 'photo_or_detail')"> · 需图或说明</span>
         </p>
+        <button
+          v-if="trip && duration"
+          class="chip detour"
+          type="button"
+          :disabled="!!checking || !!detours[t.id]"
+          @click="detour(t)"
+        >
+          {{ detours[t.id] || (checking === t.id ? '正在估算…' : '估算途经此处的绕行时间') }}
+        </button>
         <div class="between">
           <VisitPlace
             :place="t.place"
@@ -460,6 +498,11 @@ function deadline(t: Visit) {
   </Modal>
 </template>
 <style scoped>
+.detour {
+  position: relative;
+  z-index: 1;
+  width: fit-content;
+}
 .visit-search {
   flex: 1;
   min-width: 0;

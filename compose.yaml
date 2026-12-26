@@ -1,7 +1,7 @@
 name: trace
 x-server: &server
   image: ${COMPOSE_PROJECT_NAME}-api:local
-  environment:
+  environment: &server-env
     DATABASE_URL: postgresql+psycopg://trace:${TRACE_DB_PASSWORD:-trace-local}@db:5432/trace
     TRACE_DATA_DIR: /srv/data
     TRACE_MIGRATED: '1'
@@ -34,6 +34,15 @@ services:
         condition: service_healthy
   server:
     <<: *server
+    environment:
+      <<: *server-env
+      TRACE_MAP_PROVIDER: ${TRACE_MAP_PROVIDER:-local}
+      AMAP_JS_KEY: ${AMAP_JS_KEY:-}
+      AMAP_SECURITY_CODE: ${AMAP_SECURITY_CODE:-}
+      AMAP_WEB_SERVICE_KEY: ${AMAP_WEB_SERVICE_KEY:-}
+      AMAP_SEARCH_BUDGET: ${AMAP_SEARCH_BUDGET:-5000}
+      AMAP_LBS_BUDGET: ${AMAP_LBS_BUDGET:-150000}
+      AMAP_MAP_BUDGET: ${AMAP_MAP_BUDGET:-1500000}
     build:
       context: .
       dockerfile: docker/server.Dockerfile

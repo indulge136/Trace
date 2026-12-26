@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import * as L from 'leaflet'
+import { amapCRS, mountAMap } from './amap'
 import 'leaflet/dist/leaflet.css'
 import { Minus, Plus, Maximize, MapPin, Scan, Focus } from 'lucide-vue-next'
 import { useApp } from '@/store'
@@ -45,6 +46,10 @@ const emit = defineEmits<{
   viewport: [value: Viewport]
 }>()
 const root = ref<HTMLElement>()
+const base = ref<HTMLElement>()
+const amap = ref(false)
+const fallingBack = ref(false)
+let stopMap: (() => void) | undefined
 const app = useApp()
 const controller = new AbortController()
 const localMap = ref(false)
@@ -148,7 +153,8 @@ function draw() {
       color: planned ? '#bf652d' : '#087960',
       className: planned ? 'atlas-planned' : 'atlas-actual',
       dashArray: planned ? '7 7' : undefined,
-      weight: 4, interactive: false,
+      weight: 4,
+      interactive: false,
     }).addTo(pins)
   }
   if (path && path.length > 1) {
@@ -295,48 +301,73 @@ function zoom(by: number) {
 onMounted(() => {
   map = L.map(root.value!, {
     zoomControl: false,
-    zoomAnimation: !props.instantZoom,
+    crs: app.config.amap_key ? amapCRS : L.CRS.EPSG3857,
+    zoomAnimation: !props.instantZoom && !app.config.amap_key,
     attributionControl: false,
     maxZoom: 19,
-    minZoom: 2,
+    minZoom: app.config.amap_key ? 3 : 2,
     zoomSnap: 0.25,
     scrollWheelZoom: !props.trail && !props.selectable,
   })
   pins = L.layerGroup().addTo(map)
   fit()
-  if (app.config.sample) {
-    const layerMap = map
-    import('./previewMap')
-      .then(async ({ previewMap }) => {
-        await previewMap(layerMap, controller.signal)
-        if (!controller.signal.aborted) localMap.value = true
+  function localLayers(map: L.Map) {
+    if (app.config.sample) {
+      const layerMap = map
+      import('./previewMap')
+        .then(async ({ previewMap }) => {
+          await previewMap(layerMap, controller.signal)
+          if (!controller.signal.aborted) localMap.value = true
+        })
+        .catch(() => {
+          localMap.value = false
+        })
+    }
+    if (app.config.tile_url) {
+      const tiles = L.tileLayer(app.config.tile_url, {
+        maxZoom: 19,
+        referrerPolicy: 'strict-origin-when-cross-origin',
       })
-      .catch(() => {
-        localMap.value = false
-      })
+      tiles
+        .on('tileload', () => {
+          mapReady.value = true
+        })
+        .on('load', () => {
+          mapReady.value = !!root.value?.querySelector('.leaflet-tile-loaded')
+        })
+        .addTo(map)
+    }
+    if (app.config.tile_url || app.config.sample) {
+      L.control
+        .attribution({ prefix: false, position: 'bottomright' })
+        .addTo(map)
+        .addAttribution(
+          '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors',
+        )
+    }
   }
-  if (app.config.tile_url) {
-    const tiles = L.tileLayer(app.config.tile_url, {
-      maxZoom: 19,
-      referrerPolicy: 'strict-origin-when-cross-origin',
-    })
-    tiles
-      .on('tileload', () => {
-        mapReady.value = true
-      })
-      .on('load', () => {
-        mapReady.value = !!root.value?.querySelector('.leaflet-tile-loaded')
-      })
-      .addTo(map)
-  }
-  if (app.config.tile_url || app.config.sample) {
-    L.control
-      .attribution({ prefix: false, position: 'bottomright' })
-      .addTo(map)
-      .addAttribution(
-        '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors',
-      )
-  }
+  if (app.config.amap_key && base.value) {
+    stopMap = mountAMap(
+      base.value,
+      map,
+      app.config.amap_key,
+      () => {
+        amap.value = mapReady.value = true
+      },
+      () => {
+        if (!map) return
+        fallingBack.value = true
+        const center = map.getCenter()
+        map.options.crs = L.CRS.EPSG3857
+        fitting = true
+        map.setView(center, map.getZoom(), { reset: true } as L.ZoomPanOptions)
+        fitting = false
+        localLayers(map)
+        draw()
+        app.toast('高德地图未加载，已切换备用底图')
+      },
+    )
+  } else localLayers(map)
   map.on('zoomend', draw)
   map.on('move zoom resize', positionBubble)
   map.on('moveend', viewChanged)
@@ -394,7 +425,11 @@ watch(
       // Following a result must not start a new area search or move a pending one.
       fitting = true
       try {
-        map.panInside(coords(target), { paddingTopLeft: [72, 70], paddingBottomRight: [72, 28], animate: false })
+        map.panInside(coords(target), {
+          paddingTopLeft: [72, 70],
+          paddingBottomRight: [72, 28],
+          animate: false,
+        })
       } finally {
         fitting = false
       }
@@ -404,18 +439,15 @@ watch(
 onBeforeUnmount(() => {
   controller.abort()
   observer?.disconnect()
+  stopMap?.()
   map?.remove()
   map = undefined
 })
 </script>
 <template>
-  <div class="geo-canvas" :class="{ routes: !!trail }">
-    <div
-      ref="root"
-      class="map-body"
-      :class="{ local: localMap }"
-      :aria-label="trail ? '足迹路线图' : '地点地图'"
-    />
+  <div class="geo-canvas" :class="{ routes: !!trail, local: localMap, amap }">
+    <div v-if="app.config.amap_key" class="amap-base" ref="base" />
+    <div ref="root" class="map-body" :aria-label="trail ? '足迹路线图' : '地点地图'" />
     <div v-if="moving" class="aim" aria-hidden="true" />
     <div
       v-if="showPin && selected && selected.author && bubble && !grouped.length"
@@ -457,7 +489,9 @@ onBeforeUnmount(() => {
       ><button type="button" title="缩小" @click="zoom(-1)"><Minus :size="19" /></button>
     </div>
     <span v-if="!mapReady" class="offline"
-      ><MapPin :size="13" />{{ localMap ? '示意底图' : '点位示意' }}</span
+      ><MapPin :size="13" />{{
+        localMap ? '示意底图' : app.config.amap_key && !fallingBack ? '地图加载中' : '点位示意'
+      }}</span
     >
     <div v-if="grouped.length" class="group-list">
       <button v-for="p in grouped" :key="p.id" type="button" @click="select(p.id)">
@@ -496,6 +530,14 @@ onBeforeUnmount(() => {
   min-height: 0;
   background: #edf1e8;
 }
+.amap-base {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.amap .map-body {
+  background: transparent;
+}
 .map-body {
   height: 100%;
   width: 100%;
@@ -518,7 +560,7 @@ onBeforeUnmount(() => {
   background: #ffffffdc;
   padding-inline: 5px;
 }
-.map-body.local {
+.local .map-body {
   background: #edf0ea;
 }
 :deep(.area-name) {

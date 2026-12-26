@@ -5,6 +5,8 @@ import type { Page, Place } from '@/types'
 import { api, post, requestKey } from '@/api/client'
 import { useApp } from '@/store'
 import Modal from './Modal.vue'
+import MapSearch from './MapSearch.vue'
+import type { POI } from '@/api/maps'
 import GeoMap from './GeoMap.vue'
 
 const props = defineProps<{
@@ -32,6 +34,8 @@ const results = ref<Place[]>([])
 const similar = ref<Place[]>([])
 const parent = ref<Place | null>(null)
 const mapping = ref(false)
+const source = ref<POI>()
+const addressBusy = ref(false)
 const locating = ref(false)
 const data = reactive({
   kind: 'place',
@@ -152,6 +156,7 @@ function openCreate(initialName = '', suggestedParent?: Place | null) {
     lon: '',
   })
   error.value = ''
+  source.value = undefined
   mapping.value = false
   locating.value = false
   lastPayload = ''
@@ -161,7 +166,48 @@ function openCreate(initialName = '', suggestedParent?: Place | null) {
 function close() {
   show.value = false
 }
-defineExpose({ open, openCreate, close })
+function suggest(item: POI) {
+  if (!app.requireLogin()) return
+  openCreate(item.name)
+  source.value = item
+  data.description = item.address
+  pick([item.lat, item.lon])
+  mapping.value = true
+}
+defineExpose({ open, openCreate, close, suggest })
+
+async function geocode() {
+  const address = data.description.trim()
+  const before = point.value
+  if (!address || addressBusy.value) return
+  addressBusy.value = true
+  try {
+    const r = await post<{ lat: number; lon: number }>('/maps/geocode', { address })
+    if (!creating.value || address !== data.description.trim() || before !== point.value) return
+    pick([r.lat, r.lon])
+    mapping.value = true
+  } catch (e) {
+    error.value = (e as Error).message
+  } finally {
+    addressBusy.value = false
+  }
+}
+async function address() {
+  const coords = point.value
+  if (!coords || addressBusy.value) return
+  addressBusy.value = true
+  const before = data.description
+  try {
+    const r = await post<{ address: string }>('/maps/address', { lat: coords[0], lon: coords[1] })
+    if (coords !== point.value || before !== data.description) return
+    if (!r.address) throw new Error('未找到该位置的地址')
+    data.description = r.address
+  } catch (e) {
+    error.value = (e as Error).message
+  } finally {
+    addressBusy.value = false
+  }
+}
 
 function pick([lat, lon]: [number, number]) {
   data.lat = lat.toFixed(6)
@@ -196,7 +242,17 @@ async function create() {
     mapping.value = true
     return
   }
+  const poi = source.value
+  const linked =
+    poi &&
+    !privatePlace.value &&
+    data.kind === 'place' &&
+    data.name === poi.name &&
+    data.lat === poi.lat.toFixed(6) &&
+    data.lon === poi.lon.toFixed(6)
   const payload = JSON.stringify({
+    provider: linked ? 'amap' : undefined,
+    external_id: linked ? poi.id : undefined,
     name: data.name.trim(),
     kind: data.kind,
     scope: privatePlace.value ? 'private' : 'public',
@@ -262,6 +318,7 @@ async function create() {
         />
       </div>
       <slot name="quick" />
+      <MapSearch v-if="!parentOnly" :query="search" nearby @choose="suggest" />
       <div class="options" :aria-busy="loading">
         <button v-for="p in results" :key="p.id" type="button" class="result" @click="choose(p)">
           <span
@@ -307,6 +364,9 @@ async function create() {
           autofocus
           required
       /></label>
+      <p class="small muted" v-if="source">
+        已从高德选点，请核对后保存。{{ privatePlace ? '仅存入私人地点簿。' : '该地点将加入公共目录。' }}
+      </p>
       <div v-if="similar.length" class="similar small">
         <p>有同名或相邻地点，点击即可选用</p>
         <button v-for="p in similar" :key="p.id" class="chip" type="button" @click="choose(p)">
@@ -324,6 +384,17 @@ async function create() {
           maxlength="1000"
           placeholder="补充位置或辨认方式"
       /></label>
+      <button
+        v-if="
+          app.config.amap_services && data.description.trim().length >= 2 && data.description.length <= 200
+        "
+        type="button"
+        class="chip"
+        :disabled="addressBusy"
+        @click="geocode"
+      >
+        用高德按地址标点
+      </button>
       <input v-model="data.aliases" aria-label="别名" type="text" placeholder="别名（可选，用逗号分隔）" />
       <button class="between map-toggle" type="button" :aria-expanded="mapping" @click="mapping = !mapping">
         <span class="row"><MapPinned :size="18" />{{ point ? '已标记坐标' : '地图标点（选填）' }}</span
@@ -348,6 +419,15 @@ async function create() {
             清除坐标
           </button>
         </div>
+        <button
+          v-if="app.config.amap_services && point"
+          class="chip"
+          type="button"
+          :disabled="addressBusy"
+          @click="address"
+        >
+          {{ addressBusy ? '查询中…' : data.description ? '用高德地址替换描述' : '用高德识别地址' }}
+        </button>
         <div class="mini-map"><GeoMap :points="marker" :center="mapCenter" selectable @pick="pick" /></div>
         <div class="row">
           <input v-model="data.lat" type="text" inputmode="decimal" aria-label="纬度" placeholder="纬度" />

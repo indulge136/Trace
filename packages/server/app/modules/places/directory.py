@@ -203,7 +203,10 @@ def place_detail(place_id: str, db: DB, viewer: Viewer):
         .where(Place.parent_id == place.id, Place.status == "active", Place.scope == "public")
         .order_by(Place.name, Place.id)
     )
-    return {**detail(db, place), "children": [place_dict(c) for c in children]}
+    result = {**detail(db, place), "children": [place_dict(c) for c in children]}
+    if place.provider == "amap" and place.scope == "public":
+        result["amap_linked"] = True
+    return result
 
 
 @router.patch("/places/{place_id}")

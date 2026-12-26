@@ -1,14 +1,15 @@
-"""Indicative routes on the simplified Wuhan demo roads, never turn-by-turn directions."""
+"""Match visits along AMap routes or the independent Wuhan demonstration network."""
 
 import json
 from collections import defaultdict
 from functools import cache
 from heapq import heappop, heappush
 from itertools import pairwise
-from math import hypot, inf
+from math import cos, hypot, inf, radians
 from pathlib import Path
 
 from app.core import fail, get_place
+from app.modules import maps
 
 Point = tuple[float, float]
 # Local plane at 30.58 degrees north. Distances are approximate metres.
@@ -17,15 +18,17 @@ EAST = 95730
 
 
 def length(a: Point, b: Point):
-    return hypot((a[0] - b[0]) * NORTH, (a[1] - b[1]) * EAST)
+    east = NORTH * cos(radians((a[0] + b[0]) / 2))
+    return hypot((a[0] - b[0]) * NORTH, (a[1] - b[1]) * east)
 
 
 def project(p: Point, a: Point, b: Point):
     y, x = b[0] - a[0], b[1] - a[1]
-    scale = (y * NORTH) ** 2 + (x * EAST) ** 2
+    east = NORTH * cos(radians((a[0] + b[0]) / 2))
+    scale = (y * NORTH) ** 2 + (x * east) ** 2
     if not scale:
         return a
-    dot = (p[0] - a[0]) * y * NORTH**2 + (p[1] - a[1]) * x * EAST**2
+    dot = (p[0] - a[0]) * y * NORTH**2 + (p[1] - a[1]) * x * east**2
     t = max(0, min(1, dot / scale))
     return a[0] + t * y, a[1] + t * x
 
@@ -154,15 +157,22 @@ def shortest(graph, start, end, first, last):
 
 
 def plan(db, data):
-    def point(key):
+    def point(key, coords):
+        if coords:
+            return coords.lat, coords.lon
         site = get_place(db, key)
         if site.kind != "place" or site.lat is None or site.lon is None:
             fail(422, "请选择有坐标的具体地点")
         return site.lat, site.lon
 
-    start, end = point(data.start_id), point(data.end_id)
+    start, end = (
+        point(data.start_id, data.start_point),
+        point(data.end_id, data.end_point),
+    )
     if length(start, end) < 10:
         fail(422, "起点与终点太近，请重新选择")
+    if data.mode != "demo" and (data.mode or maps.online()):
+        return maps.directions(start, end, data.mode or "walking")
     graph, edges = roads()
     a, first = snap(start, edges)
     b, last = snap(end, edges)
@@ -170,4 +180,8 @@ def plan(db, data):
     for p in [*shortest(graph, a, b, first, last), end]:
         if p != path[-1]:
             path.append(p)
-    return path
+    return {
+        "source": "demo",
+        "path": path,
+        "length_m": round(sum(length(a, b) for a, b in pairwise(path))),
+    }

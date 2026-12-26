@@ -2,9 +2,17 @@
 import { computed, ref, nextTick, watch } from 'vue'
 import { Plus, Heart, MapPin, Bookmark, LocateFixed } from 'lucide-vue-next'
 import GeoMap from '@/components/GeoMap.vue'
+import { useApp } from '@/store'
+import { minutes, modes, routeLeg, type Mode, type Leg } from '@/api/maps'
 import { mediaUrl } from '@/api/client'
 import { useAtlas, front, type Spot } from './state'
 const a = useAtlas()
+const app = useApp()
+const mode = ref<Mode>('walking')
+const segment = ref(0)
+const route = ref<Leg>()
+const pending = ref(false)
+const warning = ref('')
 const planned = ref(!!a.trip && !a.trip.stops.length)
 const mapEl = ref<HTMLElement>()
 watch(
@@ -77,6 +85,63 @@ const lines = computed(() => {
   }
   return result
 })
+// Never upload the whole atlas. Plan just the selected same-day leg on request.
+const segments = computed(() => {
+  const result: { label: string; start: Spot; end: Spot }[] = []
+  const plans = a.trip?.plans || []
+  for (let i = 1; i < plans.length; i++) {
+    const prev = plans[i - 1],
+      curr = plans[i]
+    const start = a.spots[prev.place_id],
+      end = a.spots[curr.place_id]
+    if (
+      prev.day !== curr.day ||
+      start.id === end.id ||
+      start.lat == null ||
+      start.lon == null ||
+      end.lat == null ||
+      end.lon == null
+    )
+      continue
+    result.push({ label: curr.day + ' · ' + start.name + ' → ' + end.name, start, end })
+  }
+  return result
+})
+let seq = 0
+watch(segments, () => {
+  segment.value = 0
+})
+watch([segment, mode, planned, segments], () => {
+  seq++
+  pending.value = false
+  warning.value = ''
+  route.value = undefined
+})
+async function calculate() {
+  const pair = segments.value[segment.value]
+  if (!pair || pending.value) return
+  const id = ++seq
+  pending.value = true
+  warning.value = ''
+  route.value = undefined
+  try {
+    const r = await routeLeg(
+      { lat: pair.start.lat!, lon: pair.start.lon! },
+      { lat: pair.end.lat!, lon: pair.end.lon! },
+      mode.value,
+    )
+    if (id === seq) {
+      route.value = r
+      a.center = undefined
+      a.selected = ''
+      a.frame++
+    }
+  } catch (e) {
+    if (id === seq) warning.value = (e as Error).message
+  } finally {
+    if (id === seq) pending.value = false
+  }
+}
 function select(id: string) {
   a.focus(a.spots[id])
   a.open('placeInfo', { place: a.spots[id], trip: a.trip })
@@ -146,7 +211,8 @@ watch(
       <GeoMap
         instant-zoom
         :points="pins"
-        :album-lines="lines"
+        :album-lines="route ? undefined : lines"
+        :trip-path="route?.path"
         :active="a.selected"
         :center="a.center"
         :zoom="a.center ? 15 : undefined"
@@ -154,8 +220,29 @@ watch(
         @select="select"
       />
     </div>
+    <section class="map-key stack" v-if="planned && segments.length && app.config.amap_services">
+      <select v-model.number="segment" aria-label="行程路段" style="min-width: 0; width: 100%">
+        <option v-for="(s, i) in segments" :key="i" :value="i">{{ s.label }}</option>
+      </select>
+      <div class="row wrap">
+        <select v-model="mode" aria-label="出行方式" style="width: auto">
+          <option v-for="(name, key) in modes" :key="key" :value="key">{{ name }}</option>
+        </select>
+        <button class="btn sm" :disabled="pending" @click="calculate">
+          {{ pending ? '规划中…' : '高德规划' }}
+        </button>
+        <button class="chip" v-if="route" @click="route = undefined">收起路线</button>
+      </div>
+      <small v-if="warning">{{ warning }}</small>
+      <small v-else-if="route"
+        >{{ modes[mode] }} {{ (route.length_m / 1000).toFixed(1) }} 公里
+        {{ route.duration_s ? ' · ' + minutes(route.duration_s) : '' }}</small
+      >
+      <small v-else>点击规划仅将所选路段的起终点坐标发送给高德。</small>
+    </section>
     <div class="between map-key small">
-      <span v-if="a.trip">{{ planned ? '虚线 · 计划顺序' : '实线 · 到访顺序' }} · 每天分别连线</span>
+      <span v-if="route">蓝线 · 高德规划路段</span>
+      <span v-else-if="a.trip">{{ planned ? '虚线 · 计划顺序' : '实线 · 到访顺序' }} · 每天分别连线</span>
       <span v-else>♥ 想去　▤ 已排期　⚑ 留给下次</span>
       <button
         class="chip"
