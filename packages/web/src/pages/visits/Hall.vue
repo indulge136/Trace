@@ -86,18 +86,20 @@ async function load(more = false) {
   try {
     const params = {
       scope: scope.value,
+      limit: personal ? undefined : 40,
       q: q.value.trim(),
       at: at.value ? instant(at.value, 'Asia/Shanghai') : undefined,
       place_id: place.value?.id,
       cursor: cursor.value || undefined,
     }
     const search = new URLSearchParams()
-    for (const [k, v] of Object.entries(params)) if (v) search.set(k, v)
+    for (const [k, v] of Object.entries(params)) if (v) search.set(k, String(v))
     const result = trip.value
       ? await post<RoutePage>('/visits/route', {
           start_id: trip.value.start.id,
           end_id: trip.value.end.id,
           radius: trip.value.radius,
+          limit: params.limit,
           at: params.at,
           q: params.q,
           cursor: params.cursor,

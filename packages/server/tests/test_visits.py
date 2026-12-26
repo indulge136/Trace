@@ -188,6 +188,45 @@ def test_exact_observation_and_reopening_boundaries(setup, monkeypatch):
     assert ok(a.get(BASE + "/" + t["id"]))["status"] == "disputed"
 
 
+def test_wuhan_visit_samples_cover_six_districts_without_duplicates(monkeypatch):
+    from app.modules.visits.models import Entry, Task
+    from app.modules.visits.samples import seed
+    from app.samples import populate
+
+    monkeypatch.setenv("TRACE_SAMPLE", "1")
+    monkeypatch.setenv("TRACE_VISITS_MODE", "demo")
+    with SessionLocal.begin() as db:
+        populate(db)
+        seed(db)
+        db.flush()
+        places = list(
+            db.scalars(
+                select(Place)
+                .join(Task, Task.place_id == Place.id)
+                .where(Task.status == "open")
+            )
+        )
+        assert len(places) == len({(p.lat, p.lon) for p in places}) == 23
+        assert all(
+            p.lat is not None and p.lon is not None and p.parent_id for p in places
+        )
+        assert len({p.parent_id for p in places}) == 6
+        assert sorted(db.scalars(select(Task.status).where(Task.status != "open"))) == [
+            "accepted",
+            "claimed",
+            "disputed",
+            "submitted",
+        ]
+        orders = set(db.scalars(select(Task.id)))
+        entries = set(db.scalars(select(Entry.id)))
+    with SessionLocal.begin() as db:
+        seed(db)
+        seed(db, refresh=True)
+        db.flush()
+        assert set(db.scalars(select(Task.id))) == orders
+        assert set(db.scalars(select(Entry.id))) == entries
+
+
 def test_sample_refresh_preserves_previous_orders(setup, monkeypatch):
     from app.modules.visits.models import Task
     from app.modules.visits.samples import seed
