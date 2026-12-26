@@ -19,6 +19,7 @@ from app import media
 from app.core import COOKIE, DATA_DIR, DB, SessionLocal, page_context, token_hash, uid
 from app.modules import mates, places, record_engagement, records, social
 from app.modules.health import router as health_router
+from app.modules.atlas.router import router as atlas_router
 from app.modules.visits.router import router as visits_router
 from app.modules.visits.service import enabled as visits_enabled
 
@@ -50,6 +51,8 @@ async def lifespan(app):
 
             with SessionLocal.begin() as db:
                 populate(db)
+                from app.modules.atlas.samples import seed as seed_atlas
+                seed_atlas(db)
                 if visits_enabled():
                     from app.modules.visits.samples import seed
                     seed(db)
@@ -77,6 +80,7 @@ for router in (
     records.router,
     record_engagement.router,
     media.router,
+    atlas_router,
 ):
     app.include_router(router, prefix="/api/v1")
 

@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import {
   Bell,
+  BookHeart,
   MapPin,
   Bookmark,
   ChevronRight,
@@ -27,6 +28,7 @@ const sections = computed(() => [
   ],
   [
     { label: '好友与分组', path: '/me/friends', icon: Users },
+    { label: '我们的地图册', path: '/me/atlas', icon: BookHeart },
     { label: '我的问答', path: '/me/questions', icon: MessageCircleQuestion },
     { label: '我的搭子帖', path: '/me/mates', icon: UsersRound },
     ...(app.config.visits_enabled || app.me?.has_visits

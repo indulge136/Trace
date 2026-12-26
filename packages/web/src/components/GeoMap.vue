@@ -16,6 +16,7 @@ type Pin = {
   lat?: number | null
   lon?: number | null
   photo?: string
+  symbol?: string
   placeId?: string
   kind?: DiscoveryPost['kind']
   author?: User
@@ -35,6 +36,7 @@ const props = defineProps<{
   instantZoom?: boolean
   frame?: number
   tripPath?: [number, number][]
+  albumLines?: { points: [number, number][]; planned: boolean }[]
 }>()
 const emit = defineEmits<{
   select: [id: string]
@@ -138,6 +140,16 @@ function draw() {
   cluster.value = []
   positionBubble()
   const path = props.tripPath
+  for (const { points, planned } of props.albumLines ?? []) {
+    if (points.length < 2) continue
+    L.polyline(points, { color: '#fff', weight: 7, interactive: false }).addTo(pins)
+    L.polyline(points, {
+      color: planned ? '#bf652d' : '#087960',
+      className: planned ? 'atlas-planned' : 'atlas-actual',
+      dashArray: planned ? '7 7' : undefined,
+      weight: 4, interactive: false,
+    }).addTo(pins)
+  }
   if (path && path.length > 1) {
     L.polyline(path, { color: '#fff', weight: 8, opacity: 0.9, interactive: false }).addTo(pins)
     L.polyline(path, {
@@ -235,7 +247,7 @@ function draw() {
       img.src = first.photo
       wrap.append(img)
     } else {
-      wrap.textContent = first.kind === 'question' ? '?' : first.name.slice(0, 1)
+      wrap.textContent = first.symbol ?? (first.kind === 'question' ? '?' : first.name.slice(0, 1))
     }
     if (group.length > 1) {
       const badge = document.createElement('b')
@@ -343,7 +355,7 @@ onMounted(() => {
     const prevSize = map?.getSize()
     fitting = true
     map?.invalidateSize({ pan: !!props.trail })
-    if (props.trail && map && prevSize && !prevSize.equals(map.getSize())) fit()
+    if ((props.trail || props.albumLines) && map && prevSize && !prevSize.equals(map.getSize())) fit()
     fitting = false
     positionBubble()
   })
@@ -351,7 +363,7 @@ onMounted(() => {
   draw()
 })
 watch(
-  [located, () => props.frame, () => props.origin, () => props.tripPath],
+  [located, () => props.frame, () => props.origin, () => props.tripPath, () => props.albumLines],
   ([, frame], [, old]) => {
     if (frame == null || frame !== old) {
       showPin.value = !props.moving

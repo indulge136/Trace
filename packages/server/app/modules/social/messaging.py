@@ -51,6 +51,12 @@ def chat_for(db, cid, actor):
 def notification_path(db, actor, item):
     target = item.target_id
     kind = item.kind
+    if kind == "atlas":
+        from app.modules.atlas.access import visible
+        from app.modules.atlas.models import Atlas
+        if visible(db, db.get(Atlas, target), actor):
+            return "/me/atlas?space=" + target
+        return None
     if kind == "visit_admin" and actor.role == "admin":
         return "/admin/visits"
     if kind == "visit":

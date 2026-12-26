@@ -3,6 +3,8 @@
 | 主题 | 入口 |
 | --- | --- |
 | 功能、权限、存储、地图及样例来源 | [架构设计](./product-development/architecture.md) |
+| 双人愿望地图、旅行照片成册、跨行程书签与竞品调研 | [我们的地图册](./product-development/couples-atlas.md) |
+| 双人地图册入口、武汉示例、两账号联调与权限验收 | [地图册第一阶段](./integration/atlas.md) |
 | 探店展示版入口、演示步骤和验证记录 | [探店第一阶段](./integration/visits.md) |
 | 探店委托、现场反馈、赏金结算与开发验收 | [探店功能设计](./product-development/shop-exploration.md) |
 | 探店产品汇报、五项创新、外部证据与武汉试点方案 | [探店产品优势与验证方案](./product-development/shop-exploration-value.md) |

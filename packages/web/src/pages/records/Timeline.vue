@@ -127,6 +127,7 @@ onBeforeUnmount(() => {
     <header class="page-title">
       <h1>{{ mine ? '我的足迹' : '亲友动态' }}</h1>
       <div class="row wrap">
+        <RouterLink v-if="!mine" class="btn sm" to="/me/atlas">我们的地图册</RouterLink>
         <RouterLink v-if="mine" class="btn sm" to="/me/journey">本次行程</RouterLink
         ><RouterLink class="btn sm" :to="mine ? '/record' : '/me/friends'"
           ><component :is="mine ? Plus : UsersRound" :size="17" />{{
