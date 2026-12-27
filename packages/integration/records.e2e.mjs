@@ -792,3 +792,58 @@ test('好友头像直达分享地图，收回足迹和解除好友后更新主�
   await page.waitForURL('**/records/' + post.id)
   assert.deepEqual([...viewer.errors, ...author.errors], [])
 })
+
+test('不约而同只配对双方明确分享的近时足迹，联合收录遵循每条足迹的撤回', opts, async (t) => {
+  const browser = await prepare(t)
+  const a = await user(browser, '清早', 350)
+  const b = await user(browser, '晚风', 1250)
+  const request = await json(a.context, '/friend-requests', { target_user_id: b.me.id })
+  await json(b.context, '/friend-requests/' + request.id + '/status', { status: 'accepted' }, 'PUT')
+  const atlas = await json(a.context, '/atlases/invitations', { user_id: b.me.id })
+  const accepted = await b.context.request.post(api + '/atlases/invitations/' + atlas.id + '/accept', {
+    headers: { 'If-Match': '1' },
+  })
+  assert.ok(accepted.ok())
+  const share = (from, to, at, body) =>
+    json(from.context, '/records', {
+      body,
+      occurred_at: '2025-05-09T' + at + ':00+08:00',
+      visibility: to ? 'selected' : 'private',
+      recipient_ids: to ? [to.me.id] : [],
+    })
+  const one = await share(a, b, '09:00', '雨停了')
+  await share(a, null, '09:05', '只写给自己')
+  const two = await share(b, a, '09:06', '外面有道彩虹')
+  await share(a, b, '09:29', '翻到下一页')
+  await share(b, a, '19:10', '图书馆关门了')
+  await share(a, b, '20:10', '晚饭刚刚好')
+  const page = a.page
+  await page.goto('/me/pair/' + b.me.id + '?date=2025-05-09')
+  await page.locator('.coincidence').click()
+  const panel = page.getByRole('dialog', { name: '不约而同' })
+  await panel.getByText('相隔 6 分钟').waitFor()
+  assert.equal(await panel.getByText('只写给自己').count(), 0)
+  await click(panel, '下一组')
+  await panel.getByText('相隔 60 分钟').waitFor()
+  await click(panel, '上一组')
+  await click(panel, '收录两条')
+  await panel.getByText('已收录两条').waitFor()
+  const album = () => json(b.context, '/atlases/' + atlas.id + '/map', undefined, 'GET')
+  assert.deepEqual(
+    (await album()).moments.map((m) => m.id),
+    [two.id, one.id],
+  )
+  await click(panel, '回到这一刻')
+  await page.locator('.play-controls time').filter({ hasText: '09:06' }).waitFor()
+  await page.getByRole('link', { name: '共同地图册' }).click()
+  await page.locator('.kept-moments .coincidence').click()
+  await panel.getByText('相隔 6 分钟').waitFor()
+  await json(b.context, '/records/' + two.id + '/audience', { visibility: 'private' }, 'PUT')
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await panel.waitFor({ state: 'hidden' })
+  assert.deepEqual(
+    (await album()).moments.map((m) => m.id),
+    [one.id],
+  )
+  assert.deepEqual(a.errors, [])
+})

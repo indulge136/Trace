@@ -94,4 +94,18 @@ h2 {
     padding: 16px 18px 22px;
   }
 }
+@media (max-height: 640px) {
+  dialog {
+    max-height: 97dvh;
+  }
+  header {
+    padding-block: 5px;
+  }
+  .modal-main {
+    padding-block: 12px;
+  }
+  footer {
+    padding-block: 8px;
+  }
+}
 </style>

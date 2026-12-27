@@ -13,8 +13,17 @@ import {
 } from 'lucide-vue-next'
 import { mediaUrl } from '@/api/client'
 import { useAtlas } from './state'
+import { useRouter } from 'vue-router'
+import Coincidences from '../records/Coincidences.vue'
 
 const a = useAtlas()
+const router = useRouter()
+function replay(item: { id: string; occurred_at: string }) {
+  return {
+    path: '/me/pair/' + a.member?.partner.id,
+    query: { date: item.occurred_at.slice(0, 10), moment: item.id },
+  }
+}
 const emit = defineEmits<{ crossings: [] }>()
 const year = ref('')
 const years = computed(() => [...new Set(a.stopList.map(({ s }) => s.day.slice(0, 4)))].sort().reverse())
@@ -77,16 +86,17 @@ const visible = computed(() => (expanded.value ? a.moments : a.moments.slice(0, 
       </button>
     </div>
     <div class="kept-moments" v-if="a.moments.length">
-      <h3><BookmarkCheck :size="17" /> 收录的瞬间 · {{ a.moments.length }}</h3>
+      <div class="between wrap">
+        <h3><BookmarkCheck :size="17" /> 收录的瞬间 · {{ a.moments.length }}</h3>
+        <Coincidences
+          :moments="a.moments"
+          :partner="a.member.partner"
+          archive
+          @jump="router.push(replay($event))"
+        />
+      </div>
       <div class="moments-grid">
-        <RouterLink
-          v-for="m in visible"
-          :key="m.id"
-          :to="{
-            path: '/me/pair/' + a.member.partner.id,
-            query: { date: m.occurred_at.slice(0, 10), moment: m.id },
-          }"
-        >
+        <RouterLink v-for="m in visible" :key="m.id" :to="replay(m)">
           <img v-if="m.media_id" :src="mediaUrl(m.media_id, true)" alt="" loading="lazy" />
           <span v-else class="no-photo"><Footprints :size="21" /></span>
           <b>{{ m.body || m.name || '查看足迹' }}</b>

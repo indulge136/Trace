@@ -105,6 +105,8 @@ def test_pair_replay_and_pinned_shares_obey_display_location_and_revocation(pair
     personal = get(a, path + "?day=2025-04-01")
     assert personal["segments"] == [[yesterday]]
     assert personal["moments"][0]["place_id"] == pin
+    assert not personal["moments"][0]["place_shared"]
+    assert all(m["place_shared"] for m in replay["moments"])
     earlier = get(b, "/pair-days/" + me + "?day=2025-04-01")
     assert earlier["following"] == "2025-04-02" and earlier["segments"] == []
     point = earlier["moments"][0]
@@ -130,6 +132,40 @@ def test_pair_replay_and_pinned_shares_obey_display_location_and_revocation(pair
     assert not get(b, root + "/map").get("moments")
     call(a, "/friends/" + friend, method="DELETE", status=204)
     call(b, "/pair-days/" + me, method="GET", status=404)
+
+
+def test_joint_moment_requires_both_eligible_shares_and_follows_each_revocation(pair):
+    a, b, outsider, root, *_ = pair
+    me, other = get(a, "/me")["id"], get(b, "/me")["id"]
+
+    def publish(client, recipient, at):
+        data = {"body": "在看窗外", "occurred_at": "2025-04-02T" + at + "Z"}
+        if recipient:
+            data.update(visibility="selected", recipient_ids=[recipient])
+        result = client.post(API + "/records", json=data)
+        assert result.status_code == 201, result.text
+        return result.json()["id"]
+
+    mine = publish(a, other, "08:00")
+    later = publish(a, other, "08:30")
+    theirs = publish(b, me, "09:00")
+    distant = publish(b, me, "09:01")
+    private = publish(b, None, "08:01")
+    path = root + "/moments/" + mine
+    together = {"wanted": True, "paired_with": theirs}
+    call(outsider, path, together, "PUT", status=404)
+    for invalid, code in [(private, 404), (mine, 422), (later, 422), (distant, 422)]:
+        call(a, path, {"wanted": True, "paired_with": invalid}, "PUT", status=code)
+    assert not get(b, root + "/map").get("moments")
+    call(a, path, {"wanted": True}, "PUT")
+    for client in (b, a):
+        call(client, path, together, "PUT")
+        assert [m["id"] for m in get(client, root + "/map")["moments"]] == [theirs, mine]
+    call(b, "/records/" + theirs + "/audience", {"visibility": "private"}, "PUT")
+    call(a, path, together, "PUT", status=404)
+    assert [m["id"] for m in get(a, root + "/map")["moments"]] == [mine]
+    call(a, path, {"wanted": False}, "PUT")
+    assert not get(b, root + "/map").get("moments")
 
 
 def test_pair_calendar_uses_replay_permissions_dates_and_expiry(pair):

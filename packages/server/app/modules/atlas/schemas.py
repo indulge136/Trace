@@ -24,6 +24,10 @@ class Wish(Input):
     wanted: bool
 
 
+class MomentSelection(Wish):
+    paired_with: str | None = Field(default=None, min_length=1, max_length=80)
+
+
 class TripInput(Input):
     title: str = Field(min_length=1, max_length=80)
     start: date
@@ -147,6 +151,7 @@ class SharedMoment(BaseModel):
     id: str
     author_id: str
     shared_in_pair: bool
+    place_shared: bool = False
     occurred_at: AwareDatetime
     body: str
     media_id: str | None

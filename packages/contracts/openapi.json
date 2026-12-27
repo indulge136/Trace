@@ -8911,7 +8911,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Wish"
+                "$ref": "#/components/schemas/MomentSelection"
               }
             }
           }
@@ -12325,6 +12325,33 @@
         ],
         "title": "Message"
       },
+      "MomentSelection": {
+        "properties": {
+          "wanted": {
+            "type": "boolean",
+            "title": "Wanted"
+          },
+          "paired_with": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 80,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paired With"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "wanted"
+        ],
+        "title": "MomentSelection"
+      },
       "Move": {
         "properties": {
           "photos": {
@@ -14702,6 +14729,11 @@
           "shared_in_pair": {
             "type": "boolean",
             "title": "Shared In Pair"
+          },
+          "place_shared": {
+            "type": "boolean",
+            "title": "Place Shared",
+            "default": false
           },
           "occurred_at": {
             "type": "string",

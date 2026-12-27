@@ -19,6 +19,7 @@ import { useApp } from '@/store'
 import { localInput, zoneLabel } from '@/time'
 import { reactions } from './shared'
 import { useExpiry } from './expiry'
+import Coincidences from './Coincidences.vue'
 import PairLane from './PairLane.vue'
 import DiaryCalendar from './DiaryCalendar.vue'
 import { usePlayback } from './usePlayback'
@@ -35,6 +36,7 @@ const { cursor, max, playing, reduced, elapsed, progress, playhead, pause, seek,
   usePlayback(() => replay.value?.moments.length ?? 0)
 const active = computed(() => replay.value?.moments[cursor.value])
 const saving = ref(false)
+const saveError = ref('')
 const error = ref('')
 const today = () => localInput(new Date(serverNow()), me.timezone).slice(0, 10)
 const instant = computed(() => {
@@ -112,23 +114,37 @@ async function load(quiet = false) {
     if (request === controller) request = undefined
   }
 }
-async function save(item: Moment) {
+async function save(item: Moment, partnerMoment?: Moment) {
   const day = replay.value
   if (!day?.atlas_id || !item.shared_in_pair || saving.value) return
   pause()
   saving.value = true
   try {
-    const wanted = !item.saved
-    await post('/atlases/' + day.atlas_id + '/moments/' + item.id, { wanted }, 'PUT')
+    saveError.value = ''
+    const wanted = !!partnerMoment || !item.saved
+    await post(
+      '/atlases/' + day.atlas_id + '/moments/' + item.id,
+      { wanted, paired_with: partnerMoment?.id },
+      'PUT',
+    )
     if (day !== replay.value) return
     item.saved = wanted
+    if (partnerMoment) {
+      partnerMoment.saved = true
+      return
+    }
     app.toast(wanted ? '已加入共同地图册 · 随原分享一同到期或撤回' : '已从共同地图册移除')
   } catch (e) {
-    app.toast((e as Error).message, 'error')
+    if (partnerMoment) saveError.value = (e as Error).message
+    else app.toast((e as Error).message, 'error')
     if (e instanceof ApiError && e.status === 404) void load()
   } finally {
     saving.value = false
   }
+}
+function showPairs() {
+  pause()
+  saveError.value = ''
 }
 function reacted(id: string, kind: string | null) {
   const item = replay.value?.moments.find((m) => m.id === id)
@@ -162,11 +178,24 @@ onBeforeUnmount(() => {
 
 <template>
   <section class="page paired">
-    <header class="page-title">
-      <button type="button" class="icon-btn" aria-label="返回" @click="back">
+    <header class="page-title mobile-toolbar">
+      <button type="button" class="icon-btn only-desktop" aria-label="返回" @click="back">
         <ArrowLeft />
       </button>
       <h1>两人回看</h1>
+      <Coincidences
+        v-if="replay"
+        :key="replay.day"
+        :moments="replay.moments"
+        :partner="replay.partner"
+        :active="active?.id"
+        :can-save="!!replay.atlas_id"
+        :saving="saving"
+        :error="saveError"
+        @show="showPairs"
+        @jump="jump($event.id)"
+        @save="save"
+      />
     </header>
     <div class="card empty" v-if="error" role="alert">
       {{ error }}
@@ -483,9 +512,6 @@ onBeforeUnmount(() => {
   .paired {
     --pair-gap: 10px;
     padding: 12px 10px 22px;
-  }
-  .page-title {
-    display: none;
   }
   .player {
     padding: 6px 10px;

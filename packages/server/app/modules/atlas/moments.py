@@ -75,6 +75,7 @@ def project(zone, record, grant, place, saved, *, viewer_id=None):
         media_id=record.media_ids[0] if record.media_ids else None,
         saved=saved is not None,
         shared_in_pair=grant is not None,
+        place_shared=bool(grant and precise and place.id == record.display_location_id and place.scope == "public"),
         reaction=grant.reaction if grant else None,
         name=location.get("name"),
         place_id=location.get("id") if precise else None,
@@ -198,15 +199,33 @@ def album_memories(db, album, actor):
 
 
 @router.put("/atlases/{aid}/moments/{rid}")
-def remember(aid: str, rid: str, payload: dto.Wish, db: DB, actor: Actor):
+def remember(aid: str, rid: str, payload: dto.MomentSelection, db: DB, actor: Actor):
     album = access(db, actor, aid, write=True)
-    query = shared(actor.id, partner_id(album, actor.id), Recipient.id).where(Record.id == rid)
-    grant = db.scalar(query.with_for_update(of=Recipient))
-    if not grant:
+    ids = [rid]
+    if payload.paired_with:
+        if not payload.wanted or payload.paired_with == rid:
+            fail(422, "请选择两条不同的足迹一起收录")
+        ids.append(payload.paired_with)
+    # Validate both active grants before saving either. Store only the existing
+    # per-recipient references so a revoked share disappears from the album.
+    query = (
+        shared(actor.id, partner_id(album, actor.id), Recipient.id, Record.author_id, Record.occurred_at)
+        .where(Record.id.in_(ids))
+        .order_by(Recipient.id)
+        .with_for_update(of=Recipient)
+    )
+    rows = db.execute(query).all()
+    if len(rows) != len(ids):
         fail(404, "这条分享已不可用")
-    item = db.get(Moment, (aid, grant))
-    if payload.wanted and not item:
-        db.add(Moment(atlas_id=aid, recipient_id=grant))
-    elif not payload.wanted and item:
-        db.delete(item)
+    if len(rows) == 2:
+        first, second = rows
+        gap = abs(utc(first.occurred_at) - utc(second.occurred_at))
+        if first.author_id == second.author_id or gap > timedelta(hours=1):
+            fail(422, "请选择一小时内双方各自分享的一条足迹")
+    for grant, _, _ in rows:
+        item = db.get(Moment, (aid, grant))
+        if payload.wanted and not item:
+            db.add(Moment(atlas_id=aid, recipient_id=grant))
+        elif not payload.wanted and item:
+            db.delete(item)
     return {"id": rid}

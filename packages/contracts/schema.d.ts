@@ -3742,6 +3742,13 @@ export interface components {
             /** Body */
             body: string;
         };
+        /** MomentSelection */
+        MomentSelection: {
+            /** Wanted */
+            wanted: boolean;
+            /** Paired With */
+            paired_with?: string | null;
+        };
         /** Move */
         Move: {
             /** Photos */
@@ -4488,6 +4495,11 @@ export interface components {
             author_id: string;
             /** Shared In Pair */
             shared_in_pair: boolean;
+            /**
+             * Place Shared
+             * @default false
+             */
+            place_shared: boolean;
             /**
              * Occurred At
              * Format: date-time
@@ -10827,7 +10839,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["Wish"];
+                "application/json": components["schemas"]["MomentSelection"];
             };
         };
         responses: {
