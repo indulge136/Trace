@@ -29,6 +29,7 @@ from app.modules.visits.service import enabled as visits_enabled
 def maintenance():
     with SessionLocal.begin() as db:
         cleanup_letters(db)
+        places.signals.cleanup_expired(db)
     with SessionLocal() as db:
         media.cleanup(db)
 

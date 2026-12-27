@@ -1488,6 +1488,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/place-signals/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Board */
+        post: operations["board_api_v1_place_signals_search_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/places/{place_id}/signals/{topic}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update */
+        put: operations["update_api_v1_places__place_id__signals__topic__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/mates": {
         parameters: {
             query?: never;
@@ -4601,6 +4635,73 @@ export interface components {
             wanted: boolean;
             /** Partner Wants */
             partner_wants: boolean;
+        };
+        /** SignalAtPlace */
+        SignalAtPlace: {
+            /** Place Id */
+            place_id: string;
+        };
+        /** SignalBoard */
+        SignalBoard: {
+            /** Items */
+            items: components["schemas"]["SignalStatus"][];
+            /** Nearby */
+            nearby: components["schemas"]["SignalSite"][];
+        };
+        /** SignalNearby */
+        SignalNearby: {
+            center: components["schemas"]["Point"];
+            /** Radius M */
+            radius_m: number;
+        };
+        /** SignalReport */
+        SignalReport: {
+            /** State */
+            state: boolean | null;
+            /** Revision */
+            revision?: string | null;
+        };
+        /** SignalSite */
+        SignalSite: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Lat */
+            lat: number | null;
+            /** Lon */
+            lon: number | null;
+            /** Distance M */
+            distance_m: number | null;
+        };
+        /** SignalStatus */
+        SignalStatus: {
+            place: components["schemas"]["SignalSite"];
+            /**
+             * Topic
+             * @enum {string}
+             */
+            topic: "seat" | "queue" | "power" | "water" | "event" | "passage";
+            /** State */
+            state: boolean;
+            /** Count */
+            count: number;
+            /**
+             * Observed At
+             * Format: date-time
+             */
+            observed_at: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /** Revision */
+            revision: string;
+            /** Mine */
+            mine: boolean | null;
+            /** Sample */
+            sample: boolean;
         };
         /** StopInput */
         StopInput: {
@@ -8288,6 +8389,75 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    board_api_v1_place_signals_search_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SignalNearby"] | components["schemas"]["SignalAtPlace"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignalBoard"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_api_v1_places__place_id__signals__topic__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                place_id: string;
+                topic: "seat" | "queue" | "power" | "water" | "event" | "passage";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SignalReport"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignalStatus"] | null;
                 };
             };
             /** @description Validation Error */

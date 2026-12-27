@@ -22,6 +22,7 @@ import MateSuggestion from '@/components/MateSuggestion.vue'
 import PlacePicker from '@/components/PlacePicker.vue'
 import { placeKind, type PlaceDetails, update } from './shared'
 import PlaceCover from './PlaceCover.vue'
+import SignalBoard from './SignalBoard.vue'
 import PlaceHistory from '../life/PlaceHistory.vue'
 import Modal from '@/components/Modal.vue'
 import PublicResults from './PublicResults.vue'
@@ -281,6 +282,7 @@ onUnmounted(() => {
           <button @click="modal = app.requireLogin()">{{ isPrivate ? '编辑地点' : '地点纠错' }}</button>
           <button v-if="isPrivate" class="remove" :disabled="saving" @click="manage('delete')">移除</button>
         </div>
+        <SignalBoard v-if="!isPrivate && place.kind === 'place'" :place="place" :key="place.id" />
         <RouterLink
           v-if="letterHint"
           class="row mail-hint"

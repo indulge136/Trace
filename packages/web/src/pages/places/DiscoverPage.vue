@@ -31,6 +31,7 @@ import { recordPreview } from '../records/shared'
 import { canVisit, chooseStops } from './stroll'
 import StreetWalk from './StreetWalk.vue'
 import SpotGroup from './SpotGroup.vue'
+import SignalBoard from './SignalBoard.vue'
 
 interface Discovery extends Page<DiscoveryPost> {
   range: Place | null
@@ -589,16 +590,26 @@ onBeforeUnmount(() => {
       </div>
     </template>
     <template #chips>
-      <div v-if="nearby" class="radii" role="group" aria-label="附近范围">
-        <button
-          v-for="meters in distances"
-          :key="meters"
-          type="button"
-          :aria-pressed="applied.radius === meters"
-          @click="changeRadius(meters)"
-        >
-          {{ distanceLabel(meters) }}
-        </button>
+      <div v-if="nearby" class="nearby-options">
+        <div class="radii" role="group" aria-label="附近范围">
+          <button
+            v-for="meters in distances"
+            :key="meters"
+            type="button"
+            :aria-pressed="applied.radius === meters"
+            @click="changeRadius(meters)"
+          >
+            {{ distanceLabel(meters) }}
+          </button>
+        </div>
+        <SignalBoard
+          v-if="anchor"
+          :center="anchor.center"
+          :label="anchor.label"
+          :radius="applied.radius"
+          :initial="route.query.signals === '1'"
+          @navigate="savePosition"
+        />
       </div>
       <div v-if="hasFilters || (!nearby && (anchor || nodeId))" class="row wrap current-filters">
         <button v-if="!nearby && (anchor || nodeId)" class="chip active" @click="chooseRange()">
@@ -831,15 +842,22 @@ onBeforeUnmount(() => {
     box-shadow: var(--shadow);
   }
 }
+.nearby-options {
+  display: flex;
+  gap: 7px;
+  margin-bottom: 12px;
+}
 .radii {
   display: flex;
-  margin-bottom: 12px;
+  min-width: 0;
+  flex: 1;
   padding: 3px;
   border-radius: 22px;
   background: var(--bg);
 }
 .radii button {
   flex: 1;
+  white-space: nowrap;
   min-height: 34px;
   font-size: 13px;
   font-weight: 600;
@@ -886,7 +904,7 @@ onBeforeUnmount(() => {
   border-color: transparent;
 }
 @media (max-width: 899px) {
-  .radii {
+  .nearby-options {
     margin-bottom: 8px;
   }
   .radii button {

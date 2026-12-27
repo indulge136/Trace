@@ -728,6 +728,65 @@ def _seed_campus(db: Session, instant: datetime) -> None:
     db.flush()
 
 
+def _example_author(db, entry):
+    # Use the original message and its parent area to disambiguate colliding user handles.
+    source = db.execute(
+        select(Place, User).select_from(Record)
+        .join(Place, Record.location_id == Place.id).join(User, Record.author_id == User.id)
+        .where(
+            Place.parent_id == CAMPUS_ID, Place.name == entry.place, Place.status == "active",
+            Place.scope == "public", Place.owner_id.is_(None), Record.display_location_id == Place.id,
+            Record.body == entry.text, Record.status == "active", Record.version == 1,
+            Record.visibility == "public", Record.share_active, User.role == "user", User.status == "active",
+        )
+    ).all()
+    if len(source) != 1:
+        return None
+    place, author = source[0]
+    if not re.fullmatch(rf"{re.escape(entry.author)}(?:_[0-9]+)?", author.handle):
+        return None
+    return place, author
+
+
+def campus_signals(db: Session) -> None:
+    """On demo sign-in, offer a fresh round only after the last samples expire."""
+    from app.modules.places.signals import LIFETIME, PlaceSignal
+
+    instant = now()
+    if db.scalar(select(PlaceSignal.revision).where(
+        PlaceSignal.sample, PlaceSignal.observed_at > instant - LIFETIME,
+    ).limit(1)):
+        return
+    examples = {
+        "自习": ("seat", True, 4),
+        "编程": ("power", True, 8),
+        "吉他": ("event", True, 3),
+        "午餐": ("queue", False, 6),
+        "篮球": ("water", True, 12),
+        "早餐": ("queue", True, 10),
+    }
+    campus = json.loads(CAMPUS_FILE.read_text(encoding="utf-8"))
+    for entry in (NearbyEntry(**row) for row in campus["on_campus"]):
+        if entry.topic not in examples or not (source := _example_author(db, entry)):
+            continue
+        place, author = source
+        topic, state, minutes = examples.pop(entry.topic)
+        if db.scalar(select(PlaceSignal.revision).where(
+            PlaceSignal.place_id == place.id, PlaceSignal.topic == topic,
+            PlaceSignal.observed_at > instant - LIFETIME,
+        ).limit(1)):
+            continue
+        row = db.get(PlaceSignal, (place.id, topic, author.id))
+        if row and not row.sample:
+            continue
+        if not row:
+            row = PlaceSignal(place_id=place.id, author_id=author.id, topic=topic, sample=True)
+            db.add(row)
+        row.state = state
+        row.observed_at = instant - timedelta(minutes=minutes)
+        row.revision = uid()
+
+
 def _seed_campus_moments(db: Session, instant: datetime) -> None:
     # Add short-lived follow-ups at existing sample points. Keep all original notes after expiry.
     if not demo_available(db) or not db.get(Place, CAMPUS_ID) or db.get(Record, MOMENTS_ID):
@@ -742,22 +801,10 @@ def _seed_campus_moments(db: Session, instant: datetime) -> None:
     topics = _nearby_topics(db, entries)
     marker = MOMENTS_ID
     for entry in entries:
-        # Use the original message and its parent area to disambiguate colliding user handles.
-        source = db.execute(
-            select(Place, User).select_from(Record)
-            .join(Place, Record.location_id == Place.id).join(User, Record.author_id == User.id)
-            .where(
-                Place.parent_id == CAMPUS_ID, Place.name == entry.place, Place.status == "active",
-                Place.scope == "public", Place.owner_id.is_(None), Record.display_location_id == Place.id,
-                Record.body == entry.text, Record.status == "active", Record.version == 1,
-                Record.visibility == "public", Record.share_active, User.role == "user", User.status == "active",
-            )
-        ).all()
-        if len(source) != 1:
+        source = _example_author(db, entry)
+        if not source:
             continue
-        place, author = source[0]
-        if not re.fullmatch(rf"{re.escape(entry.author)}(?:_[0-9]+)?", author.handle):
-            continue
+        place, author = source
         hours, minutes, image, message = updates[entry.topic]
         update = entry._replace(minutes_ago=minutes, text=message, image=image)
         post = _nearby_post(db, update, place, author.id, instant, topics, marker)

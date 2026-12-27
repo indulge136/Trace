@@ -194,11 +194,12 @@ def login(payload: Credentials, db: DB, request: Request, response: Response):
 def enter_demo(db: DB, request: Request, response: Response):
     if os.getenv("TRACE_SAMPLE") != "1":
         fail(404, "展示账号暂不可用")
-    from app.samples import DEMO_ID, demo_available
+    from app.samples import DEMO_ID, campus_signals, demo_available
 
     actor = db.get(User, DEMO_ID, with_for_update=True)
     if actor is None or not demo_available(db):
         fail(404, "展示账号暂不可用")
+    campus_signals(db)
     logout_session(db, request, response)
     login_session(db, actor, response)
     return me_dict(db, actor)

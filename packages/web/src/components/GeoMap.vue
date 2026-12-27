@@ -27,6 +27,7 @@ type Pin = {
   lon?: number | null
   photo?: string
   symbol?: string
+  caution?: boolean
   placeId?: string
   city?: string | null
   kind?: DiscoveryPost['kind']
@@ -594,6 +595,7 @@ function draw() {
       wrap.classList.toggle('small', !!layout?.compact)
       wrap.style.setProperty('--bearing', placement.bearing + 'deg')
     }
+    if (first.caution) wrap.classList.add('caution')
     if (first.author && first.kind) wrap.classList.add(first.kind)
     if (first.author) {
       const fresh = group.some((item) => item.fresh && !item.read)
@@ -604,8 +606,8 @@ function draw() {
         dot.className = 'unread-dot'
         wrap.append(dot)
       }
-      if (props.entrance != null) motion.decorate(wrap, first.id)
     }
+    if (props.entrance != null) motion.decorate(wrap, first.id)
     if (active) cluster.value = group
     const fallback =
       first.symbol ??
