@@ -21,6 +21,7 @@ import {
   Store,
 } from 'lucide-vue-next'
 import { useApp } from './store'
+import { useAction } from './pages/social/common'
 import Avatar from './components/Avatar.vue'
 import Modal from './components/Modal.vue'
 import CaptureRuntime from './pages/records/CaptureRuntime.vue'
@@ -42,6 +43,11 @@ const navigation = computed(() =>
   }),
 )
 const homeActive = computed(() => view.path === '/home/discover' || view.path === '/visits')
+const showDemo = computed(
+  () => app.config.demo_enabled && !app.me && !['/login', '/register'].includes(view.path),
+)
+const { busy: enteringDemo, run: runLogin } = useAction()
+const demoLabel = computed(() => (enteringDemo.value ? '正在登录…' : '登录展示账号'))
 const unreadLabel = computed(() => (app.unread > 99 ? '99+' : app.unread))
 const showHeader = computed(
   () =>
@@ -114,7 +120,7 @@ onBeforeUnmount(() => {
             <Heart :size="16" fill="currentColor" />
           </div>
         </div>
-        <span v-if="app.config.sample" class="sample-label small muted">展示环境 · 含虚构样例</span>
+        <span v-if="app.config.demo_enabled" class="sample-label small muted">展示环境 · 含虚构样例</span>
         <template v-if="app.me">
           <RouterLink class="minor mailbox" to="/inbox" aria-label="消息"
             ><MessageCircleMore :size="18" />消息<b v-if="app.unread" class="count">{{
@@ -133,6 +139,15 @@ onBeforeUnmount(() => {
           >
         </template>
         <template v-else>
+          <button
+            v-if="showDemo"
+            type="button"
+            class="btn primary demo-entry"
+            :disabled="enteringDemo"
+            @click="runLogin(app.loginDemo)"
+          >
+            <UserRound :size="17" />{{ demoLabel }}
+          </button>
           <RouterLink class="btn login-link" to="/login"><LogIn :size="17" />登录 / 注册</RouterLink>
         </template>
       </div>
@@ -143,6 +158,15 @@ onBeforeUnmount(() => {
       >
       <button v-else class="icon-btn" aria-label="返回" @click="back"><ChevronLeft /></button>
       <div v-if="homeActive" id="discovery-actions"></div>
+      <button
+        v-if="homeActive && showDemo"
+        type="button"
+        class="only-mobile demo-entry"
+        :disabled="enteringDemo"
+        @click="runLogin(app.loginDemo)"
+      >
+        <span>{{ demoLabel }}</span>
+      </button>
       <RouterLink v-if="homeActive" to="/inbox" class="messages-link" aria-label="消息" title="消息">
         <MessageCircleMore :size="25" />
         <b v-if="app.unread" class="count" aria-live="polite">{{ unreadLabel }}</b>

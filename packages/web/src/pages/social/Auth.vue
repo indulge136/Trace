@@ -23,7 +23,7 @@ watch(registering, () => {
 function submit(demo = false) {
   run(async () => {
     if (demo) {
-      await post('/auth/demo')
+      await app.loginDemo()
     } else {
       const action = registering.value ? 'register' : 'login'
       await post('/auth/' + action, {
@@ -31,8 +31,8 @@ function submit(demo = false) {
         display_name: name.value.trim(),
         password: password.value,
       })
+      await app.refresh()
     }
-    await app.refresh()
     const dest = String(route.query.redirect || '')
     const safe = /^\/(?![\/\\])/.test(dest) && !/^\/(login|register)/.test(dest)
     await router.replace(safe ? dest : '/home/discover')

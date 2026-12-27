@@ -12,19 +12,29 @@ docker compose ps -a
 
 ## 配置
 
-可将根目录的 `.env.example` 复制为 `.env`。Compose 环境变量优先于这个文件。个人版项目名为 `trace`。另一个终端可按 [README](../../README.md) 启动 `trace-preview`。这两个项目分别保存数据库和媒体。浏览器跨端口共享同主机 Cookie，建议个人版使用 `127.0.0.1`，展示版使用 `localhost`。
+可将根目录的 `.env.example` 复制为 `.env`。Compose 运行环境中设置的变量优先于这个文件。默认项目名为 `trace`，首次使用空库启动时自动创建展示账号和样例数据。
 
 | 变量 | 默认值和语义 |
 | --- | --- |
 | `TRACE_VISITS_MODE` | 留空或 `community` 开放免费互助和模拟积分悬赏。设为 `off` 暂停新单和接单，存量订单仍可处理。`demo` 仅限样例和隔离测试环境。无现金模式 |
 | `TRACE_PORT` | `18080`，只绑定 127.0.0.1 |
 | `TRACE_DB_PASSWORD` | 本机初始值 `trace-local`。新环境可在第一次启动前设置随机字母数字密码。已经初始化的 PostgreSQL 需要同时在库中轮换密码 |
-| `TRACE_SAMPLE` | `0`。设为 `1` 后初始化空库或补充旧版武汉样例，导入后提供一键登录展示账号。重启保留已有内容 |
+| `TRACE_SAMPLE` | Compose 默认 `1`，初始化空库或补充旧版武汉样例。设为 `0` 可关闭样例导入和展示登录，已生成的数据仍会保留 |
 | `TRACE_SECURE_COOKIE` | 本地 HTTP 为 `0`，在 HTTPS 下设为 `1`。每次登录的会话凭证使用系统随机数独立生成 |
 | `TRACE_MAP_PROVIDER` | 默认 `local`。使用 `amap` 时需配置三项高德凭据，详见[高德接入与团队配置](../integration/amap.md) |
 | `TRACE_TILE_URL` | `default` 使用 OpenStreetMap。留空显示点位示意，也可以填写兼容 WGS84 的 XYZ URL 模板，需包含 `{z}`、`{x}`、`{y}`，按供应商要求调整署名 |
 | `TRACE_NPM_REGISTRY` | 构建前端时的 npm 源，默认 `https://registry.npmjs.org` |
 | `DATABASE_URL`、`TRACE_DATA_DIR` | Compose 为 API 配置内部 PostgreSQL 和 `/srv/data` 媒体卷。单独启动 Python 时可自定义，默认在 `packages/server/data` 下保存 SQLite 和图片 |
+
+## 线上展示账号
+
+项目提供的后端镜像与 Compose 都默认启用 `TRACE_SAMPLE=1`。直接运行 Python 时，请给 API 和 `visit-worker` 显式设置该变量。HTTPS 站点请设置 `TRACE_SECURE_COOKIE=1`，并在反向代理中保留请求原始 Host。数据库和媒体分别使用持久卷 `database`、`media`。
+
+手机首页顶部、桌面侧栏和登录页都能一键进入「微小派」。从好友或地图册等链接进入时，完成登录后会回到原页面。访客共用展示账号，能看到该账号的编辑。首次生成时，日记、饭约等示例按启动日期安排，重启沿用已有内容。
+
+检查 `/api/v1/config` 中的 `demo_enabled`。为 `true` 时展示账号可用。若为 `false`，先核对环境变量和数据库。已有普通用户或地点的非展示库会跳过导入。需要并行保留原实例时，可以另用 `TRACE_PORT=18081 TRACE_SAMPLE=1 docker compose -p trace-preview up -d --build --wait` 启动独立展示库（Linux shell）。浏览器跨端口共享同主机 Cookie，两套实例应使用不同主机名。
+
+默认校园为虚构的江城大学。如有定制的 `packages/server/app/campus.local.json` 和 `packages/web/src/assets/campus-map.local.json`，请在首次构建和初始化空库前放入对应目录。示例点位与照片会展示给访问者。文件格式见[校园样例说明](../product-development/architecture.md)。
 
 ## 日常操作
 

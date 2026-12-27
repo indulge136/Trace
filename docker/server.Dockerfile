@@ -7,6 +7,7 @@ RUN --mount=type=cache,target=/root/.cache/uv UV_LINK_MODE=copy UV_HTTP_TIMEOUT=
 FROM registry-1.docker.io/library/python:3.12-slim
 WORKDIR /srv
 ENV PATH="/srv/.venv/bin:$PATH" PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+ENV TRACE_SAMPLE=1
 COPY --from=build /srv/.venv /srv/.venv
 COPY packages/server/app/ app/
 COPY packages/web/src/assets/wuhan.json /srv/wuhan.json

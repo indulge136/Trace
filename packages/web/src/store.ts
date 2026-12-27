@@ -3,7 +3,7 @@ import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import type { POI } from './api/maps'
 import type { User } from './types'
-import { api, ApiError, invalidateAccount } from './api/client'
+import { api, ApiError, invalidateAccount, post } from './api/client'
 
 export const useApp = defineStore('app', () => {
   const router = useRouter()
@@ -64,6 +64,12 @@ export const useApp = defineStore('app', () => {
     me.value = next
     unread.value = next?.unread_count || 0
   }
+  async function loginDemo() {
+    const account = await post<User>('/auth/demo')
+    await refresh()
+    if (me.value?.id !== account.id) throw new Error('展示账号登录未完成，请重试')
+    toast(`已登录展示账号「${account.display_name}」，由访客共用`)
+  }
   async function init() {
     try {
       config.value = await api('/config')
@@ -85,6 +91,7 @@ export const useApp = defineStore('app', () => {
     confirm,
     decide,
     requireLogin,
+    loginDemo,
     refresh,
     init,
     config,
