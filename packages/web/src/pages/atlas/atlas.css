@@ -4,7 +4,7 @@
   background: var(--surface);
   border: 1px solid var(--line);
   padding: 3px;
-  width: min(100%, 420px);
+  width: min(100%, 500px);
 }
 .atlas-switch button {
   flex: 1;
@@ -34,10 +34,21 @@
   right: 8px;
   top: 6px;
 }
+@media (max-width: 440px) {
+  .atlas-switch:has(button:nth-child(4)) button[aria-pressed='false'] svg {
+    display: none;
+  }
+  .atlas-switch button:has(.pending-photo) {
+    padding-inline-end: 12px;
+  }
+}
 @media (max-width: 387px) {
   .atlas-switch button {
     font-size: 13px;
     padding-inline: 3px;
+  }
+  .atlas-switch:has(button:nth-child(4)) button svg {
+    display: none;
   }
   .atlas-switch .pending-photo {
     right: 3px;
@@ -597,6 +608,40 @@
   }
 }
 @media (max-width: 680px) {
+  .atlas > .compact-views {
+    display: grid;
+    grid-template-columns: 36px minmax(0, 1fr) auto;
+    gap: 3px 5px;
+  }
+  .atlas .compact-views > .row:first-child,
+  .atlas .compact-views > .row:first-child > div {
+    display: contents;
+  }
+  .atlas header.compact-views .byline {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    margin: 0;
+    font-size: 12px;
+    text-align: center;
+    text-wrap: balance;
+  }
+  .atlas .compact-views .icon-btn {
+    width: 36px;
+    height: 38px;
+  }
+  .atlas header.compact-views h1 {
+    font-size: clamp(15px, 4.85vw, 20px);
+    white-space: nowrap;
+  }
+  .atlas header.compact-views .actions {
+    gap: 1px;
+  }
+  .atlas header.compact-views .actions .btn {
+    padding-inline: 7px;
+    gap: 3px;
+    font-size: 12px;
+  }
+
   .atlas {
     padding: 16px 12px 40px;
     gap: 14px;

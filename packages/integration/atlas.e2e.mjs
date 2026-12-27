@@ -194,6 +194,61 @@ test('两人建立地图册、共同选点、弱网补传、选片成册并解�
   await a.locator('.spread-page').waitFor({ state: 'detached' })
   await click(b, '刷新地图册')
   await b.locator('.spread-page').waitFor({ state: 'detached' })
+  // Both origins stay on the planning screen. Only a deliberate wish adds a destination.
+  await click(b, '中间见')
+  await b.locator('.pick-departures').waitFor()
+  const tag = randomUUID().slice(0, 8)
+  const points = []
+  for (const [i, name] of ['东站', '美术馆', '中央公园', '小书店', '西站'].entries()) {
+    const saved = await b.request.post('/api/v1/places', {
+      data: {
+        name: name + tag,
+        kind: 'place',
+        lat: 31.1,
+        lon: 115.4 - i * 0.01,
+        parent_id: city.id,
+      },
+    })
+    assert.ok(saved.ok(), await saved.text())
+    points.push(await saved.json())
+  }
+  for (const [button, location] of [
+    ['选择我的起点', points[0]],
+    ['选择对方的起点', points[4]],
+  ]) {
+    await click(b, button)
+    await modal(b).getByPlaceholder('搜索地点名称').fill(location.name)
+    await modal(b).locator('.result').filter({ hasText: location.name }).first().click()
+  }
+  await click(b, '搜索推荐地点')
+  await b.getByLabel('地点关键词').fill(tag)
+  const selected = (i) => b.locator('.venue .place-name').filter({ hasText: points[i].name })
+  await selected(2).waitFor()
+  assert.equal(await b.locator('.meeting-map .meet-origin').count(), 2)
+  await click(b, '离我近些')
+  await selected(1).waitFor()
+  await b.getByRole('slider', { name: '见面地点偏好' }).press('End')
+  await selected(3).waitFor()
+  await selected(3).click()
+  await b.waitForURL('**/places/' + points[3].id)
+  await b.goBack()
+  await selected(3).waitFor()
+  await click(b, '加入想去')
+  await b.locator('.venue .wish[aria-pressed=true]').waitFor()
+  const atlasId = (await (await a.request.get('/api/v1/atlases')).json())[0].id
+  const mapData = await (await a.request.get('/api/v1/atlases/' + atlasId + '/map')).json()
+  const additions = mapData.places.filter((p) => p.name.endsWith(tag))
+  assert.deepEqual(
+    additions.map((p) => [p.public_id, p.wishes]),
+    [[points[3].id, [id]]],
+  )
+  await click(b, '想去清单')
+  await selected(3).waitFor()
+  await click(b, '安排到旅行计划')
+  await modal(b).getByLabel('选择旅行').waitFor()
+  await click(modal(b), '关闭')
+  await click(b, '取消我的想去')
+  await b.locator('.feedback').filter({ hasText: '想去清单中暂无' }).waitFor()
   await click(b, '管理地图册')
   await click(b, '解除地图册')
   await click(b, '确定')

@@ -58,7 +58,7 @@ const props = defineProps<{
   instantZoom?: boolean
   frame?: number
   tripPath?: [number, number][]
-  albumLines?: { points: [number, number][]; planned: boolean }[]
+  albumLines?: { points: [number, number][]; planned: boolean; from?: 'A' | 'B' }[]
 }>()
 const emit = defineEmits<{
   select: [id: string]
@@ -81,6 +81,7 @@ const cluster = ref<Located[]>([])
 const bubble = ref<{ compact: boolean; style: { left: string; top: string; width: string } }>()
 const showPin = ref(true)
 const focusedArea = ref(false)
+const meeting = computed(() => props.albumLines?.some((line) => line.from))
 const frequentStops = computed(() =>
   props.trail?.mode === 'all' ? props.trail.stops.filter((stop) => stop.visitDays >= 2) : [],
 )
@@ -315,9 +316,9 @@ function fit(allPins = false) {
     map.setView(props.center, props.zoom ?? (props.selectable ? 16 : 14), { animate: false })
   else if (all.length)
     map.fitBounds(L.latLngBounds(all), {
-      maxZoom: props.trail ? 17 : 15,
-      paddingTopLeft: multiDay ? [23, 38] : props.trail ? [32, 55] : [56, 68],
-      paddingBottomRight: multiDay ? [62, 45] : props.trail ? [74, 73] : [56, 29],
+      maxZoom: props.trail || meeting.value ? 17 : 15,
+      paddingTopLeft: meeting.value ? [86, 72] : multiDay ? [23, 38] : props.trail ? [32, 55] : [56, 68],
+      paddingBottomRight: meeting.value ? [82, 58] : multiDay ? [62, 45] : props.trail ? [74, 73] : [56, 29],
       animate: false,
     })
   else map.setView([30.581, 114.298], 12, { animate: false })
@@ -368,12 +369,40 @@ function draw() {
       dashArray: '5 5',
     }).addTo(pins)
   }
-  for (const { points, planned } of props.albumLines ?? []) {
+  for (const { points, planned, from } of props.albumLines ?? []) {
+    const approach = from === 'A' ? '#147844' : '#bb3e67'
+    if (from && points.length) {
+      // Point the labels away from the meeting pin, including when the two
+      // departures are close enough to share a screen pixel.
+      const origin = map.latLngToContainerPoint(points[0])
+      const end = map.latLngToContainerPoint(points[points.length - 1])
+      const left = Math.abs(origin.x - end.x) < 6 ? from === 'A' : origin.x < end.x
+      const above = origin.y < end.y - 32
+      L.circleMarker(points[0], {
+        radius: 5,
+        weight: 2,
+        color: 'white',
+        fillColor: approach,
+        fillOpacity: 1,
+        interactive: false,
+      }).addTo(pins)
+      L.marker(points[0], {
+        keyboard: false,
+        interactive: false,
+        zIndexOffset: 450,
+        icon: L.divIcon({
+          className: 'meet-origin from-' + from,
+          html: from,
+          iconSize: [26, 26],
+          iconAnchor: [left ? 28 : -2, above ? 28 : -2],
+        }),
+      }).addTo(pins)
+    }
     if (points.length < 2) continue
     L.polyline(points, { color: '#fff', weight: 7, interactive: false }).addTo(pins)
     L.polyline(points, {
-      color: planned ? '#bf652d' : '#158346',
-      className: planned ? 'atlas-planned' : 'atlas-actual',
+      color: from ? approach : planned ? '#bf652d' : '#158346',
+      className: from ? 'meet-path' : planned ? 'atlas-planned' : 'atlas-actual',
       dashArray: planned ? '7 7' : undefined,
       weight: 4,
       interactive: false,
@@ -616,7 +645,7 @@ function draw() {
       const count = group.length > 1 ? ' · 共 ' + group.length + ' 条' : ''
       marker.getElement()?.setAttribute('aria-label', first.name + ' · ' + first.author.display_name + count)
     }
-    if (!first.author) {
+    if (!first.author && !meeting.value) {
       const popup = document.createElement('span')
       const cityLabel = !active && first.city && map.getZoom() < 10
       const pixel = pixels.get(first.id)!
@@ -958,6 +987,32 @@ onBeforeUnmount(() => {
 }
 :deep(.nearby-origin) {
   filter: drop-shadow(0 1px 3px #1461bf60);
+}
+:deep(.meet-origin) {
+  display: grid;
+  place-items: center;
+  background: #147844;
+  color: white;
+  border: 2px solid white;
+  border-radius: 50%;
+  font: 800 14px var(--display);
+  box-shadow: 0 2px 6px #173d2440;
+}
+:deep(.meet-origin.from-B) {
+  background: #bb3e67;
+}
+:deep(.meet-path) {
+  animation: approach 900ms cubic-bezier(0.22, 0.68, 0.27, 1);
+}
+@keyframes approach {
+  from {
+    stroke-dashoffset: 56px;
+    opacity: 0.18;
+  }
+  to {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
 }
 :deep(.trip-end) {
   display: grid;

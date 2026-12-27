@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import {
   BookHeart,
   Camera,
+  Waypoints,
   Heart,
   Plus,
   ArrowLeft,
@@ -18,6 +19,7 @@ import { mediaUrl } from '@/api/client'
 import { createAtlas, atlasKey, photos, status, dateLabel } from './state'
 import Overlap from './Overlap.vue'
 import Duets from './Duets.vue'
+import MeetHalfway from './MeetHalfway.vue'
 import AtlasMap from './AtlasMap.vue'
 import Highlights from './Highlights.vue'
 import TripEditor from './TripEditor.vue'
@@ -36,6 +38,8 @@ const recent = computed(() => albums.value[0] || upcoming.value[0])
 const showMap = ref(false)
 const overlap = ref(false)
 const pairing = computed(() => !a.trip && route.query.view === 'duets')
+const meeting = computed(() => !a.trip && route.query.view === 'meet')
+const exploring = computed(() => meeting.value || pairing.value)
 const incoming = computed(() => a.state.duets?.some((page) => !page.completed_at && page.sender_id !== a.uid))
 const shared = computed(() => !a.trip && (showMap.value || !recent.value))
 watch([() => a.member?.id, () => a.trip?.id], () => {
@@ -45,10 +49,10 @@ watch([() => a.member?.id, () => a.trip?.id], () => {
 function switchView(common: boolean) {
   a.resetMap()
   showMap.value = common
-  if (pairing.value) router.replace({ path: '/me/atlas', query: { space: a.member?.id } })
+  if (exploring.value) router.replace({ path: '/me/atlas', query: { space: a.member?.id } })
 }
-function openDuets() {
-  if (!pairing.value) router.push({ path: '/me/atlas', query: { space: a.member?.id, view: 'duets' } })
+function openView(view: 'duets' | 'meet') {
+  if (route.query.view !== view) router.push({ path: '/me/atlas', query: { space: a.member?.id, view } })
 }
 function showCrossings() {
   switchView(true)
@@ -58,7 +62,7 @@ function showCrossings() {
 </script>
 <template>
   <section class="atlas stack">
-    <header class="between wrap">
+    <header class="between wrap" :class="{ 'compact-views': exploring && !overlap && a.member }">
       <div class="row">
         <RouterLink v-if="!a.trip" to="/me" class="icon-btn" aria-label="返回我的"><ArrowLeft /></RouterLink>
         <button v-else class="icon-btn" aria-label="返回" @click="a.reading ? a.go(a.trip) : a.go()">
@@ -76,12 +80,14 @@ function showCrossings() {
       </div>
       <div class="row actions">
         <button v-if="!a.trip && a.member" class="btn sm" :aria-pressed="overlap" @click="overlap = !overlap">
-          <Heart :size="15" />{{ overlap ? (pairing ? '回到同题一拍' : '回到地图册') : '时空重叠' }}
+          <Heart :size="15" />{{
+            overlap ? (meeting ? '回到中间见' : pairing ? '回到同题一拍' : '回到地图册') : '时空重叠'
+          }}
         </button>
         <button v-if="a.trip" class="btn sm" @click="a.go(a.trip, !a.reading)">
           <component :is="a.reading ? Map : BookOpen" :size="16" />{{ a.reading ? '编辑行程' : '翻阅纪念册' }}
         </button>
-        <button v-else-if="a.member && !overlap && !pairing" class="btn primary" @click="a.open('trip')">
+        <button v-else-if="a.member && !overlap && !exploring" class="btn primary" @click="a.open('trip')">
           <Plus :size="17" />新建旅行
         </button>
         <button class="icon-btn" aria-label="刷新地图册" @click="a.refresh()">
@@ -112,13 +118,14 @@ function showCrossings() {
       </button>
       <div v-if="!overlap" class="map-stage stack">
         <nav v-if="!a.trip" class="atlas-switch" aria-label="地图册视图">
-          <button v-if="recent" :aria-pressed="!showMap && !pairing" @click="switchView(false)">
+          <button v-if="recent" :aria-pressed="!showMap && !exploring" @click="switchView(false)">
             <BookOpen :size="16" /> 旅行册
           </button>
-          <button :aria-pressed="shared && !pairing" @click="switchView(true)">
+          <button :aria-pressed="shared && !exploring" @click="switchView(true)">
             <Map :size="16" /> 共同地图
           </button>
-          <button :aria-pressed="pairing" @click="openDuets">
+          <button :aria-pressed="meeting" @click="openView('meet')"><Waypoints :size="16" /> 中间见</button>
+          <button :aria-pressed="pairing" @click="openView('duets')">
             <Camera :size="16" /> 同题一拍<i
               v-if="incoming && !pairing"
               class="pending-photo"
@@ -126,9 +133,10 @@ function showCrossings() {
             />
           </button>
         </nav>
-        <AtlasMap v-if="!pairing" :key="a.trip?.id || a.member.id" :shared="shared" />
+        <AtlasMap v-if="!exploring" :key="a.trip?.id || a.member.id" :shared="shared" />
       </div>
       <Overlap v-if="overlap" :key="a.member.id" />
+      <MeetHalfway v-else-if="meeting" :key="a.member.id" />
       <Duets v-else-if="pairing" :key="a.member.id" />
       <Reader v-else-if="a.reading && a.trip" :key="a.trip.id" :trip="a.trip" />
       <TripEditor v-else-if="a.trip" :trip="a.trip" :key="a.trip.id" />
