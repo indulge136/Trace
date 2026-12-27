@@ -24,6 +24,12 @@ const pending = computed(() =>
 )
 const reply = computed(() => pages.value.find((page) => page.id === answering.value))
 const print = computed(() => finished.value.find((page) => page.id === preview.value))
+const series = computed(() =>
+  finished.value
+    .filter((page) => page.prompt === print.value?.prompt)
+    .sort((x, y) => Date.parse(x.completed_at!) - Date.parse(y.completed_at!)),
+)
+const inProgress = computed(() => pending.value.find((page) => page.prompt === print.value?.prompt))
 const author = (id: string) => (id === a.uid ? a.app.me! : a.member!.partner)
 const day = (at: string) => localInput(at, a.app.me?.timezone).slice(0, 10).replaceAll('-', '.')
 
@@ -32,6 +38,13 @@ function open(page?: Duet, topic = '') {
   initial.value = topic
   answering.value = page?.id || ''
   composing.value = true
+}
+function repeat() {
+  const invitation = inProgress.value
+  if (!print.value || invitation?.sender_id === a.uid) return
+  const topic = print.value.prompt
+  preview.value = ''
+  open(invitation, topic)
 }
 function submitted(id: string) {
   composing.value = false
@@ -162,7 +175,15 @@ watch(
       @close="composing = false"
       @submitted="submitted"
     />
-    <DuetPrint v-if="print" :page="print" :key="print.id" @close="preview = ''" />
+    <DuetPrint
+      v-if="print"
+      :page="print"
+      :series="series"
+      :pending="inProgress"
+      @select="preview = $event"
+      @repeat="repeat"
+      @close="preview = ''"
+    />
   </div>
 </template>
 <style scoped>

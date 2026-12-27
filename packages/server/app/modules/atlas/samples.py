@@ -42,6 +42,10 @@ def seed_duets(db, atlas):
     if me != DEMO_ID:
         return
     examples = [
+        ("wuhan-sky-daylight", "拍下你那边的天空", 36, [
+            (me, 114, "午休出来透口气，树梢挡住了半边天。"),
+            (friend, 104, "我蹲在花坛边拍的，刚好也有一片蓝。"),
+        ]),
         ("wuhan-sky", "拍下你那边的天空", 5, [
             (me, 116, "骑车回去的路上，整片都是橘子色。"),
             (friend, 97, "我这里晚了十分钟，已经变成紫色了。"),
