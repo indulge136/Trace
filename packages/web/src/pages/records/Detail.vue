@@ -19,6 +19,7 @@ import { markRead, countdown, useMomentClock } from '../places/freshness'
 import { useExpiry } from './expiry'
 import { usePlaceLetters } from './placeLetters'
 import ReactionBar from './ReactionBar.vue'
+import SharedWishes from './SharedWishes.vue'
 import RelayLink from './RelayLink.vue'
 import RelayStart from './RelayStart.vue'
 import { useApp } from '@/store'
@@ -216,6 +217,12 @@ onBeforeUnmount(() => {
             ><PanelsTopLeft :size="15" aria-label="两人回看"
           /></RouterLink>
         </div>
+        <SharedWishes
+          v-if="item.recipients.some((r) => r.reaction === 'together')"
+          :key="item.id"
+          :id="item.id"
+          @unavailable="load"
+        />
       </section>
       <div v-if="!mine && item.visibility === 'selected'" class="reply-block">
         <div class="between">
@@ -301,6 +308,25 @@ onBeforeUnmount(() => {
 .reply-block {
   border-top: 1px solid var(--line);
   padding-top: 8px;
+}
+.reply-block :deep(.replies) {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.reply-block :deep(.shared-wishes) {
+  margin-top: 12px;
+}
+@media (max-width: 520px) {
+  .reply-block :deep(.replies button) {
+    flex-direction: column;
+    border-radius: 14px;
+    padding: 9px 2px;
+  }
+}
+@media (max-width: 355px) {
+  .reply-block :deep(.replies) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 .timed,
 .recipient,

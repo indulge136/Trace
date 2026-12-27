@@ -2775,6 +2775,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/records/{rid}/wishes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Record Wishes */
+        get: operations["record_wishes_api_v1_records__rid__wishes_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/records/{rid}/wishes/{aid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Change Record Wish */
+        put: operations["change_record_wish_api_v1_records__rid__wishes__aid__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/config": {
         parameters: {
             query?: never;
@@ -3958,6 +3992,13 @@ export interface components {
             /** Avatar Id */
             avatar_id: string | null;
         };
+        /** PlaceWishInput */
+        PlaceWishInput: {
+            /** Wanted */
+            wanted: boolean;
+            /** Public Id */
+            public_id: string;
+        };
         /** PlanInput */
         PlanInput: {
             /** Place Id */
@@ -4544,6 +4585,22 @@ export interface components {
              * Format: date
              */
             theirs: string;
+        };
+        /** SharedWish */
+        SharedWish: {
+            /** Atlas Id */
+            atlas_id: string;
+            partner: components["schemas"]["Person"];
+            /** Public Id */
+            public_id: string;
+            /** Name */
+            name: string;
+            /** Spot Id */
+            spot_id: string | null;
+            /** Wanted */
+            wanted: boolean;
+            /** Partner Wants */
+            partner_wants: boolean;
         };
         /** StopInput */
         StopInput: {
@@ -11267,6 +11324,73 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    record_wishes_api_v1_records__rid__wishes_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedWish"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    change_record_wish_api_v1_records__rid__wishes__aid__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rid: string;
+                aid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlaceWishInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedWish"];
                 };
             };
             /** @description Validation Error */

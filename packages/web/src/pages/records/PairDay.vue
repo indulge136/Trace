@@ -150,6 +150,7 @@ function reacted(id: string, kind: string | null) {
   const item = replay.value?.moments.find((m) => m.id === id)
   if (!item) return
   item.reaction = kind
+  if (kind === 'together' && replay.value?.atlas_id && item.place_shared) return
   app.toast(kind ? '已回应 · ' + reactions[kind] : '已收回回应')
 }
 function refresh() {

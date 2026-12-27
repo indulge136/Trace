@@ -203,8 +203,10 @@ function replied(record: FeedRecord | undefined, kind: string | null) {
   if (!record) return
   record.my_reaction = kind
   read.value = markRead(app.me?.id, record.id, record.version)
-  reacting.value = ''
-  app.toast(kind ? '已回应 · ' + reactions[kind] : '已收回回应')
+  if (kind !== 'together' || record.place?.kind !== 'place') {
+    reacting.value = ''
+    app.toast(kind ? '已回应 · ' + reactions[kind] : '已收回回应')
+  }
   load()
 }
 function focusPin(id: string) {

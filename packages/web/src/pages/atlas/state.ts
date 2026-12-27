@@ -174,6 +174,11 @@ export function createAtlas() {
   async function jump() {
     await nextTick()
     if (route.query.stop) showPage(String(route.query.stop), false)
+    const { view, spot, space } = route.query
+    if (view === 'map' && typeof spot === 'string' && space === member.value?.id) {
+      const target = state.value.places.find((p) => p.id === spot)
+      if (target) focus(target)
+    }
   }
   watch(
     () => route.fullPath,

@@ -331,6 +331,9 @@ time {
   gap: 0;
   justify-content: center;
 }
+.react {
+  flex-wrap: wrap;
+}
 .react :deep(.replies) {
   flex: 1;
   gap: 0;
@@ -417,9 +420,6 @@ time {
   }
 }
 @media (max-width: 355px) {
-  .react {
-    flex-wrap: wrap;
-  }
   .react :deep(.replies) {
     flex: 1 0 264px;
   }

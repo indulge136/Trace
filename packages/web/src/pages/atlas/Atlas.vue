@@ -42,14 +42,16 @@ const meeting = computed(() => !a.trip && route.query.view === 'meet')
 const exploring = computed(() => meeting.value || pairing.value)
 const incoming = computed(() => a.state.duets?.some((page) => !page.completed_at && page.sender_id !== a.uid))
 const shared = computed(() => !a.trip && (showMap.value || !recent.value))
-watch([() => a.member?.id, () => a.trip?.id], () => {
-  showMap.value = false
+watch([() => a.member?.id, () => a.trip?.id, () => route.query.view], () => {
+  showMap.value = !a.trip && route.query.view === 'map'
   overlap.value = false
 })
 function switchView(common: boolean) {
   a.resetMap()
   showMap.value = common
-  if (exploring.value) router.replace({ path: '/me/atlas', query: { space: a.member?.id } })
+  if (exploring.value || (route.query.view === 'map' && !common)) {
+    router.replace({ path: '/me/atlas', query: { space: a.member?.id, view: common ? 'map' : undefined } })
+  }
 }
 function openView(view: 'duets' | 'meet') {
   if (route.query.view !== view) router.push({ path: '/me/atlas', query: { space: a.member?.id, view } })

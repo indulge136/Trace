@@ -4,6 +4,7 @@ import { ApiError, api, post } from '@/api/client'
 import { useApp } from '@/store'
 import { reactionIcon } from '@/components/reactions'
 import { reactions } from './shared'
+import SharedWishes from './SharedWishes.vue'
 
 const props = defineProps<{
   id: string
@@ -13,6 +14,7 @@ const props = defineProps<{
 const emit = defineEmits<{ change: [value: string | null]; unavailable: [] }>()
 const app = useApp()
 const pending = ref(false)
+const invited = ref('')
 async function reply(kind: string) {
   if (pending.value) return
   pending.value = true
@@ -21,7 +23,10 @@ async function reply(kind: string) {
   try {
     const result =
       props.value === kind ? await api(path, { method: 'DELETE' }) : await post(path, { kind }, 'PUT')
-    if (props.id === target) emit('change', result.kind)
+    if (props.id === target) {
+      invited.value = result.kind === 'together' ? target : ''
+      emit('change', result.kind)
+    }
   } catch (e) {
     if (e instanceof ApiError && e.status === 404) emit('unavailable')
     app.toast((e as Error).message, 'error')
@@ -45,9 +50,16 @@ async function reply(kind: string) {
       @click="reply(kind)"
     >
       <component :is="reactionIcon[kind]" :size="18" aria-hidden="true" />
-      <span v-if="!compact">{{ value === kind ? '已回应 · ' : '' }}{{ name }}</span>
+      <span v-if="!compact">{{ value === kind && kind !== 'together' ? '已回应 · ' : '' }}{{ name }}</span>
     </button>
   </div>
+  <SharedWishes
+    v-if="value === 'together' && (!compact || invited === id)"
+    :key="id"
+    :id="id"
+    :reveal="invited === id"
+    @unavailable="emit('unavailable')"
+  />
 </template>
 
 <style scoped>

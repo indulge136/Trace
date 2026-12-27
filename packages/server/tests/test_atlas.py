@@ -625,3 +625,68 @@ def test_overlap_requires_new_consent_when_timed_share_expires(pair):
     call(a, url, first, "PUT", version=1, status=422)
     fresh = {"choices": {timed["id"]: candidate["version"]}}
     assert call(a, url, fresh, "PUT", version=1)["matches"]
+
+
+def test_together_wishes_need_a_live_pair_and_explicit_public_place(pair):
+    a, b, c, root, *_ = pair
+    friends(a, c)
+    other = call(a, "/atlases/invitations", {"user_id": get(c, "/me")["id"]})["id"]
+    call(c, "/atlases/invitations/" + other + "/accept", version=1)
+    aid = root.split("/")[-1]
+    members = [get(x, "/me")["id"] for x in (b, c)]
+    city = a.post(API + "/places", json={"name": "晴川", "kind": "city"}).json()["id"]
+    pin = a.post(API + "/places", json={
+        "name": "小书亭", "kind": "place", "parent_id": city, "lat": 30.4, "lon": 110.1,
+    }).json()["id"]
+    add = {"public_id": pin, "wanted": True}
+
+    def post(shown):
+        r = a.post(API + "/records", json={
+            "visibility": "selected", "body": "多了一架书", "location_id": pin,
+            "display_location_id": shown, "recipient_ids": members,
+        })
+        assert r.status_code == 201, r.text
+        return "/records/" + r.json()["id"]
+
+    for shown in (None, city):
+        hidden = post(shown)
+        call(b, hidden + "/reaction", {"kind": "together"}, "PUT")
+        for viewer in (a, b):
+            assert get(viewer, hidden + "/wishes") == []
+            call(viewer, hidden + "/wishes/" + aid, add, "PUT", status=404)
+
+    path = post(pin)
+    wishes = path + "/wishes"
+    save = wishes + "/" + aid
+    assert get(b, wishes) == []
+    call(b, save, add, "PUT", status=404)
+    call(b, path + "/reaction", {"kind": "together"}, "PUT")
+    assert get(c, wishes) == []
+    assert not get(a, wishes)[0]["partner_wants"]
+    assert len(get(b, root + "/map")["places"]) == 1
+    call(b, save, {**add, "public_id": city}, "PUT", status=404)
+    call(a, wishes + "/" + other, add, "PUT", status=404)
+    call(c, save, add, "PUT", status=404)
+    call(c, path + "/reaction", {"kind": "together"}, "PUT")
+    assert {item["atlas_id"] for item in get(a, wishes)} == {aid, other}
+    assert [item["atlas_id"] for item in get(b, wishes)] == [aid]
+    for _ in range(2):
+        mine = call(b, save, add, "PUT")
+        assert mine["wanted"] and not mine["partner_wants"]
+    both = call(a, save, add, "PUT")
+    assert both["wanted"] and both["partner_wants"] and both["name"] == "小书亭"
+    assert both["spot_id"] == mine["spot_id"]
+    assert not get(c, wishes)[0]["partner_wants"]
+    call(b, save, {**add, "wanted": False}, "PUT")
+    assert get(b, wishes)[0]["partner_wants"] and not get(b, wishes)[0]["wanted"]
+    call(b, path + "/reaction", {"kind": "seen"}, "PUT")
+    assert get(b, wishes) == []
+    call(b, save, add, "PUT", status=404)
+    call(a, path + "/audience", {"visibility": "private"}, "PUT")
+    assert get(c, wishes) == []
+    call(c, wishes + "/" + other, add, "PUT", status=404)
+    # Withdrawing the original share never adds the private record to the atlas.
+    album = get(a, root + "/map")
+    assert not album.get("moments") and len(album["places"]) == 2
+    saved = next(p for p in album["places"] if p.get("public_id") == pin)
+    assert saved["wishes"] == [get(a, "/me")["id"]]

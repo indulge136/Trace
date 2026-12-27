@@ -24,6 +24,10 @@ class Wish(Input):
     wanted: bool
 
 
+class PlaceWishInput(Wish):
+    public_id: str
+
+
 class MomentSelection(Wish):
     paired_with: str | None = Field(default=None, min_length=1, max_length=80)
 
@@ -98,6 +102,16 @@ class Membership(Item):
     incoming: bool
     status: Literal["pending", "active"]
     demo: bool
+
+
+class SharedWish(BaseModel):
+    atlas_id: str
+    partner: Person
+    public_id: str
+    name: str
+    spot_id: str | None
+    wanted: bool
+    partner_wants: bool
 
 
 class AtlasPlace(Item):

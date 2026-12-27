@@ -9521,6 +9521,113 @@
         }
       }
     },
+    "/api/v1/records/{rid}/wishes": {
+      "get": {
+        "tags": [
+          "我们的地图册"
+        ],
+        "summary": "Record Wishes",
+        "operationId": "record_wishes_api_v1_records__rid__wishes_get",
+        "parameters": [
+          {
+            "name": "rid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Rid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SharedWish"
+                  },
+                  "title": "Response Record Wishes Api V1 Records  Rid  Wishes Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/records/{rid}/wishes/{aid}": {
+      "put": {
+        "tags": [
+          "我们的地图册"
+        ],
+        "summary": "Change Record Wish",
+        "operationId": "change_record_wish_api_v1_records__rid__wishes__aid__put",
+        "parameters": [
+          {
+            "name": "rid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Rid"
+            }
+          },
+          {
+            "name": "aid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Aid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlaceWishInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SharedWish"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/config": {
       "get": {
         "summary": "Config",
@@ -13046,6 +13153,25 @@
         ],
         "title": "Person"
       },
+      "PlaceWishInput": {
+        "properties": {
+          "wanted": {
+            "type": "boolean",
+            "title": "Wanted"
+          },
+          "public_id": {
+            "type": "string",
+            "title": "Public Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "wanted",
+          "public_id"
+        ],
+        "title": "PlaceWishInput"
+      },
       "PlanInput": {
         "properties": {
           "place_id": {
@@ -14898,6 +15024,55 @@
           "theirs"
         ],
         "title": "SharedPlace"
+      },
+      "SharedWish": {
+        "properties": {
+          "atlas_id": {
+            "type": "string",
+            "title": "Atlas Id"
+          },
+          "partner": {
+            "$ref": "#/components/schemas/Person"
+          },
+          "public_id": {
+            "type": "string",
+            "title": "Public Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "spot_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spot Id"
+          },
+          "wanted": {
+            "type": "boolean",
+            "title": "Wanted"
+          },
+          "partner_wants": {
+            "type": "boolean",
+            "title": "Partner Wants"
+          }
+        },
+        "type": "object",
+        "required": [
+          "atlas_id",
+          "partner",
+          "public_id",
+          "name",
+          "spot_id",
+          "wanted",
+          "partner_wants"
+        ],
+        "title": "SharedWish"
       },
       "StopInput": {
         "properties": {

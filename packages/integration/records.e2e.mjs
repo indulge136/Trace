@@ -847,3 +847,57 @@ test('不约而同只配对双方明确分享的近时足迹，联合收录遵�
   )
   assert.deepEqual(a.errors, [])
 })
+
+test('下次一起去由双方分别标记，原足迹和共同地图互相可达', opts, async (t) => {
+  const browser = await prepare(t)
+  const a = await user(browser, '春分', 390)
+  const b = await user(browser, '夏至', 320)
+  const request = await json(a.context, '/friend-requests', { target_user_id: b.me.id })
+  await json(b.context, '/friend-requests/' + request.id + '/status', { status: 'accepted' }, 'PUT')
+  const atlas = await json(a.context, '/atlases/invitations', { user_id: b.me.id })
+  const accepted = await b.context.request.post(api + '/atlases/invitations/' + atlas.id + '/accept', {
+    headers: { 'If-Match': '1' },
+  })
+  assert.ok(accepted.ok())
+  const root = '/atlases/' + atlas.id
+  await json(b.context, root + '/trips', { title: '周末散步', start: '2025-05-01', end: '2025-05-01' })
+  const city = await json(a.context, '/places', { kind: 'city', name: '和风' + randomUUID().slice(0, 6) })
+  const place = await json(a.context, '/places', {
+    kind: 'place',
+    name: '江边落日书店',
+    parent_id: city.id,
+    lat: 30.5,
+    lon: 114.3,
+  })
+  const shared = await json(a.context, '/records', {
+    location_id: place.id,
+    display_location_id: place.id,
+    body: '二楼的窗户正对长江。',
+    visibility: 'selected',
+    recipient_ids: [b.me.id],
+  })
+  await b.page.goto('/home/friends')
+  await click(b.page.locator('#r-' + shared.id), '回应')
+  const reply = b.page.getByRole('dialog', { name: '回应好友' })
+  await click(reply, '下次一起去')
+  await reply.getByText(place.name).waitFor()
+  const read = () => json(a.context, root + '/map', undefined, 'GET')
+  assert.equal((await read()).places.length, 0)
+  await click(reply, '加入想去')
+  await reply.getByText('已加入共同地图').waitFor()
+  assert.deepEqual((await read()).places[0].wishes, [b.me.id])
+  assert.ok(await reply.evaluate((node) => node.scrollWidth <= node.clientWidth))
+  await a.page.goto('/records/' + shared.id)
+  await click(a.page, '我也想去')
+  const matched = a.page.locator('.wish-panel.matched')
+  await matched.getByText('都想去').waitFor()
+  await matched.getByRole('link', { name: '查看地图' }).click()
+  await a.page.locator('.spot-row.chosen').filter({ hasText: '都想去' }).getByText(place.name).waitFor()
+  await click(a.page, '旅行册')
+  await a.page.getByRole('heading', { name: '旅行足迹', exact: true }).waitFor()
+  await b.page.goto('/records/' + shared.id)
+  await click(b.page, '取消我的想去')
+  await b.page.getByRole('button', { name: '我也想去' }).waitFor()
+  assert.deepEqual((await read()).places[0].wishes, [a.me.id])
+  assert.deepEqual([...a.errors, ...b.errors], [])
+})
