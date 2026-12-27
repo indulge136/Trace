@@ -50,7 +50,10 @@ def matches(item: dict, needle: str, topics: set[str]) -> bool:
         return False
     if not needle:
         return True
-    return any(needle in norm(text) for text in [item["body"], *(t["name"] for t in tags)])
+    fields = [item["body"], *(t["name"] for t in tags)]
+    if "relay" in item:
+        fields.append(item["relay"]["prompt"])
+    return any(needle in norm(text) for text in fields)
 
 
 @router.get("/search")
@@ -177,6 +180,22 @@ def viewport_cards(popular: list[dict], recent_notes: list[dict]) -> list[dict]:
     return [card for batch in rounds.values() for card in batch]
 
 
+def collapse_relays(cards):
+    """One map card per relay. Only use rows matching this viewport, search and viewer."""
+    positions = {}
+    result = []
+    for card in cards:
+        relay = card.get("relay")
+        if relay and relay["id"] in positions:
+            if card["id"] == relay["source_id"]:
+                result[positions[relay["id"]]] = card
+            continue
+        if relay:
+            positions[relay["id"]] = len(result)
+        result.append(card)
+    return result
+
+
 @router.post("/discovery/feed")
 def feed(body: DiscoveryFeed, db: DB, viewer: Viewer):
     """A post is the unit of discovery, even when several share one point."""
@@ -241,8 +260,12 @@ def feed(body: DiscoveryFeed, db: DB, viewer: Viewer):
         ranked.append(((priority, -score, -published.timestamp(), card["id"]), card))
     ranked.sort(key=lambda row: row[0])
     cards = [card for _, card in ranked]
+    if map_view:
+        cards = viewport_cards(cards, recent_notes)
+    if body.sort in ("nearby", "hot"):
+        cards = collapse_relays(cards)
     result = page(
-        viewport_cards(cards, recent_notes) if map_view else cards,
+        cards,
         body.cursor,
         body.limit,
         filters=body.model_dump(exclude={"cursor", "limit"}),

@@ -190,7 +190,10 @@ def block(user_id: str, db: DB, actor: Actor):
     get_user(db, user_id)
     db.scalars(select(User).where(User.id.in_([actor.id, user_id])).order_by(User.id).with_for_update()).all()
     if not db.scalar(select(Block).filter_by(blocker_id=actor.id, blocked_id=user_id)):
+        from app.modules.relays import disconnect
+
         end_connections(db, actor.id, user_id)
+        disconnect(db, actor.id, user_id)
         db.add(Block(blocker_id=actor.id, blocked_id=user_id))
     return {"blocked": True}
 

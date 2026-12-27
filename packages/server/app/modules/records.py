@@ -179,6 +179,12 @@ def visible_location(place, owner_id=None):
     return None
 
 
+def publication_time(record):
+    # Public surfaces show coarse publication time, never the precise time of a visit.
+    published = utc(record.shared_at or record.created_at)
+    return published.replace(minute=published.minute // 10 * 10, second=0, microsecond=0)
+
+
 def record_dict(db, r, viewer, public=False, *, engagement=None, hidden=None, recipients=None, friends=None):
     if not can_read(db, r, viewer, public, hidden=hidden, recipients=recipients, friends=friends):
         return None
@@ -188,9 +194,6 @@ def record_dict(db, r, viewer, public=False, *, engagement=None, hidden=None, re
         return None
     visibility = "private" if expired else r.visibility
     full_time = mine or visibility == "selected"
-    # Signal freshness from publication, not the precise time the user visited a place.
-    published = utc(r.shared_at or r.created_at)
-    published = published.replace(minute=published.minute // 10 * 10, second=0, microsecond=0)
     local = utc(r.occurred_at).astimezone(ZoneInfo(r.timezone))
     location_id = r.location_id if mine else r.display_location_id
     place = db.get(Place, location_id) if location_id else None
@@ -209,7 +212,7 @@ def record_dict(db, r, viewer, public=False, *, engagement=None, hidden=None, re
         experience=r.experience,
         occurred_at=local.isoformat() if full_time else local.date().isoformat(),
         created_at=utc(r.created_at).isoformat() if mine else utc(r.created_at).date().isoformat(),
-        published_at=published.isoformat() if visibility != "private" else None,
+        published_at=publication_time(r).isoformat() if visibility != "private" else None,
         visibility=visibility,
         share_duration=r.share_duration if not expired else None,
         expires_at=utc(r.expires_at).isoformat() if r.expires_at else None,
@@ -275,7 +278,10 @@ def _record_cards(db, rows, viewer, scope):
     _places = db.scalars(select(Place).where(Place.id.in_(locations))).all() if locations else []
     topics = {item["id"] for r in rows if r.visibility == "public" for item in r.topics if item.get("id")}
     _topics = db.scalars(select(Topic).where(Topic.id.in_(topics))).all() if topics else []
+    from app.modules.relays import badges
+
     stats = engagement_map(db, ids, viewer, hidden=hidden)
+    relays = badges(db, viewer, rows, hidden) if scope != "inbox" else {}
     for row in rows:
         card = record_dict(
             db,
@@ -288,6 +294,8 @@ def _record_cards(db, rows, viewer, scope):
             friends=friends,
         )
         if card:
+            if row.id in relays:
+                card["relay"] = relays[row.id]
             yield row, card
 
 
@@ -330,6 +338,9 @@ def settle_expiry(db, r):
     """Commit the implicit audience change under the edit lock before checking the client's version."""
     if r.share_active:
         return
+    from app.modules.relays import detach
+
+    detach(db, r.id)
     for recipient in audience(db, r).values():
         remove_access(db, r, recipient)
     r.visibility = "private"
@@ -410,6 +421,13 @@ def write(db, actor, inp: Input, r=None, *, draft_id=None):
         if any(not is_friend(db, actor.id, k) or blocked(db, actor.id, k) for k in requested):
             fail(422, "部分好友关系已失效，请重新选择")
     creating = r is None
+    if not creating and r.visibility == "public" and (
+        inp.visibility != "public" or inp.kind != "note" or inp.display_location_id != r.display_location_id
+        or inp.media_ids[:1] != r.media_ids[:1]
+    ):
+        from app.modules.relays import detach
+
+        detach(db, r.id)
     if creating:
         r = Record(author_id=actor.id)
         db.add(r)
@@ -532,6 +550,8 @@ def query_rows(
         if topic_ids and not any(t.get("id") in topic_ids for t in item["topics"]):
             continue
         fields = [r.body, (item["place"] or {}).get("name", ""), *(t["name"] for t in item["topics"])]
+        if "relay" in item:
+            fields.append(item["relay"]["prompt"])
         if q and not any(q.casefold() in field.casefold() for field in fields):
             continue
         results.append(item)
@@ -782,9 +802,14 @@ def save_stop(inp: StopInput, db: DB, actor: Actor, request: Request):
 
 @router.get("/records/{id}")
 def detail(id: str, db: DB, viewer: Viewer):
-    item = record_dict(db, db.get(Record, id), viewer)
+    from app.modules.relays import badges
+
+    row = db.get(Record, id)
+    item = record_dict(db, row, viewer)
     if not item:
         fail(404, "这条记录暂时无法查看")
+    if item["visibility"] == "public" and (relay := badges(db, viewer, [row]).get(id)):
+        item["relay"] = relay
     return item
 
 
@@ -811,7 +836,10 @@ def set_audience(id: str, inp: Audience, request: Request, db: DB, actor: Actor)
 
 @router.delete("/records/{id}", status_code=204)
 def remove(id: str, db: DB, actor: Actor):
+    from app.modules.relays import detach
+
     r = owned(db, id, actor)
+    detach(db, id)
     for item in audience(db, r).values():
         remove_access(db, r, item)
     r.status = "deleted"

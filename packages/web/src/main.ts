@@ -43,6 +43,11 @@ const router = createRouter({
       meta: { focused: true, title: '记足迹' },
     },
     {
+      path: '/relays/:id',
+      component: () => import('./pages/records/StreetRelay.vue'),
+      meta: { title: '街角接力', focused: true },
+    },
+    {
       path: '/records/:id',
       component: () => import('./pages/records/Detail.vue'),
       meta: { title: '帖子详情' },

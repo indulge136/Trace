@@ -1,6 +1,16 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { MapPin, LockKeyhole, Users, Images, ArrowUpRight, Timer, AudioLines } from 'lucide-vue-next'
+import {
+  MapPin,
+  LockKeyhole,
+  Users,
+  Images,
+  ArrowUpRight,
+  Timer,
+  AudioLines,
+  Film,
+  ChevronRight,
+} from 'lucide-vue-next'
 import type { DiscoveryPost, Engagement } from '@/types'
 import { mediaUrl } from '@/api/client'
 import Avatar from './Avatar.vue'
@@ -17,6 +27,11 @@ const props = withDefaults(
 )
 const clock = useMomentClock()
 const emit = defineEmits<{ change: [state: Omit<Engagement, 'comment_count'>] }>()
+const relay = computed(() => {
+  const info = props.record.kind !== 'question' && props.record.relay
+  if (!info || (info.expires_at && Date.parse(info.expires_at) <= clock.value)) return
+  return info
+})
 const recent = computed(() =>
   props.record.kind === 'question' || props.record.visibility !== 'public'
     ? ''
@@ -72,6 +87,13 @@ const distance = computed(() => postDistance(props.record.distance_m))
         />
         <span v-if="record.media_ids.length > 1"><Images :size="13" />{{ record.media_ids.length }}</span>
       </div>
+    </RouterLink>
+    <RouterLink
+      v-if="relay"
+      class="relay-tag"
+      :to="{ path: '/relays/' + relay.id, query: { photo: record.id } }"
+    >
+      <Film :size="14" />街角接力 · {{ relay.photos }} 张<ChevronRight :size="14" />
     </RouterLink>
     <span v-if="remaining" class="countdown"><Timer :size="13" />{{ remaining }}</span>
     <div class="meta" v-if="!compact && record.kind !== 'question'">
@@ -265,6 +287,26 @@ time {
 time {
   margin-right: auto;
   font-variant-numeric: tabular-nums;
+}
+.relay-tag {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  width: fit-content;
+  max-width: calc(100% - var(--offset));
+  gap: 4px;
+  padding: 4px 6px 4px 9px;
+  border-radius: 9px;
+  align-items: center;
+  background: #fff0ca;
+  color: #81451b;
+  font-size: 12px;
+  font-weight: 750;
+  min-height: 29px;
+  transition: background 0.2s;
+}
+.relay-tag:hover {
+  background: #ffe4a4;
 }
 .summary::after {
   content: '';

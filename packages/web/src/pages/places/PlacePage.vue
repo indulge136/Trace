@@ -27,6 +27,7 @@ import Modal from '@/components/Modal.vue'
 import PublicResults from './PublicResults.vue'
 import { hasExpired, useExpiry } from '../records/expiry'
 import { usePlaceLetters } from '../records/placeLetters'
+import RelayLink from '../records/RelayLink.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -35,6 +36,9 @@ const place = ref<PlaceDetails>()
 const publicRecords = ref<FeedRecord[]>([])
 const { hint: letterHint } = usePlaceLetters(() =>
   app.me && place.value?.kind === 'place' ? place.value.id : undefined,
+)
+const nearbyRelay = computed(
+  () => publicRecords.value.find((record) => record.place?.id === place.value?.id && record.relay)?.relay,
 )
 const canVisit = computed(
   () => app.config.visits_enabled && place.value?.kind === 'place' && place.value.scope === 'public',
@@ -285,6 +289,7 @@ onUnmounted(() => {
           <Mail :size="17" /><span class="grow">{{ letterHint }}</span
           ><ChevronRight :size="16" />
         </RouterLink>
+        <RelayLink v-if="nearbyRelay" class="place-relay" :relay="nearbyRelay" />
         <MateSuggestion v-if="!isPrivate" :place="place" :records="publicRecords" />
       </div>
       <template v-if="!isPrivate">
@@ -394,6 +399,9 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
+.place-relay {
+  margin: 6px 12px 12px;
+}
 .mail-hint {
   margin: 4px 12px 12px;
   padding: 10px 13px;

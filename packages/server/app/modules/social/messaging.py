@@ -68,6 +68,16 @@ def notification_target(db, actor, item) -> NotificationTarget | None:
     # Resolve the preview and link together, using the current grant even for old notifications.
     target = item.target_id
     kind = item.kind
+    if kind == "relay":
+        from app.modules.relays import badges
+
+        shot = db.get(Record, target)
+        if not shot or shot.author_id != item.actor_id:
+            return None
+        relay = badges(db, actor, [shot]).get(target)
+        if relay:
+            return NotificationTarget(f"/relays/{relay['id']}?photo={target}", relay["prompt"])
+        return None
     if kind == "capsule":
         from app.modules.capsules import Capsule, inbox
 

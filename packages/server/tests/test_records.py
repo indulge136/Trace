@@ -789,3 +789,117 @@ def test_private_photo_stops_and_local_midnight_sharing(make_user, client):
     detail = API + "/records/" + item["id"]
     withdrawn = owner.put(detail + "/audience", json={"visibility": "private"}).json()
     assert withdrawn["expires_at"] is None and client.get(detail).status_code == 404
+
+
+def relay_scene(host):
+    city = create(host, "/places", kind="city", name="武汉")
+    spot = create(host, "/places", kind="place", parent_id=city["id"], name="东湖边", point={"lat": 30, "lon": 110})
+    data = dict(
+        body="湖边的晚霞", visibility="public", location_id=spot["id"], display_location_id=spot["id"],
+        media_ids=[photo(host)], occurred_at="2020-01-01T11:33:18Z",
+    )
+    record = create(host, "/records", **data)
+    return city["id"], spot["id"], record
+
+
+def test_photo_relay_keeps_public_notes_independent_and_groups_map_results(client, make_user):
+    host, guest, other = [make_user(h) for h in ("starter", "camera", "bystander")]
+    city, spot, source = relay_scene(host)
+    post = API + "/records/" + source["id"]
+    prompt = {"prompt": "一人一张湖边的天空", "version": source["version"]}
+    assert other.post(post + "/relay", json=prompt).status_code == 404
+    assert host.post(post + "/relay", json={**prompt, "version": 0}).status_code == 412
+    key = {"Idempotency-Key": "start"}
+    root = host.post(post + "/relay", json=prompt, headers=key).json()
+    assert host.post(post + "/relay", json=prompt, headers=key).json() == root
+    assert host.post(post + "/relay", json=prompt).status_code == 409
+    album = API + "/relays/" + root["id"]
+    shots = album + "/frames"
+    assert client.get(post).json()["relay"]["id"] == root["id"]
+    shot = {"place_id": spot, "image_id": photo(guest), "body": "跑完步刚好遇见日落"}
+    assert guest.post(shots, json={**shot, "place_id": city}).status_code == 409
+    assert guest.post(shots, json={**shot, "image_id": source["media_ids"][0]}).status_code == 422
+    assert not guest.get(API + "/records?scope=mine").json()["items"]
+    retry = {"Idempotency-Key": "relay-photo"}
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        replies = list(pool.map(lambda _: guest.post(shots, json=shot, headers=retry), range(2)))
+    assert all(result.status_code == 201 for result in replies)
+    assert replies[0].json() == replies[1].json()
+    child = replies[0].json()["record_id"]
+    assert guest.post(shots, json={**shot, "body": "又来"}, headers=retry).status_code == 409
+    card = client.get(API + "/records/" + child).json()
+    assert card["visibility"] == "public" and card["place"]["id"] == spot
+    assert card["relay"]["photos"] == card["relay"]["contributors"] == 2
+    pages = client.get(album, params={"limit": 1}).json()
+    assert pages["items"][0]["id"] == source["id"] and pages["next_cursor"]
+    assert "occurred_at" not in pages["items"][0] and "2020-01-01" not in str(pages)
+    second = client.get(album, params={"cursor": pages["next_cursor"]}).json()
+    assert second["items"][0]["id"] == child
+    assert second["items"][0]["image_id"] == shot["image_id"]
+    assert second["items"][0]["published_at"][15] == "0"
+    nearby = dict(sort="nearby", center={"lat": 30, "lon": 110}, radius_m=500)
+    items = create(client, "/discovery/feed", **nearby)["items"]
+    assert [item["id"] for item in items] == [source["id"]]
+    assert create(client, "/discovery/feed", **nearby, q="跑完")["items"][0]["id"] == child
+    assert len(create(client, "/discovery/feed", sort="latest", q="一人一张")["items"]) == 2
+    notices = API + "/notifications?kind=relay"
+    assert host.get(notices).json()["items"][0]["path"] == f"/relays/{root['id']}?photo={child}"
+    assert other.delete(shots + "/" + child).status_code == 403
+    assert host.delete(shots + "/" + child).status_code == 204
+    assert not host.get(notices).json()["items"]
+    assert client.get(album).json()["photos"] == 1
+    assert "relay" not in client.get(API + "/records/" + child).json()
+    assert client.get(API + "/media/" + shot["image_id"]).is_success
+    assert host.delete(shots + "/" + source["id"]).status_code == 204
+    assert client.get(album).status_code == 404 and client.get(post).is_success
+    assert guest.post(shots, json=shot).status_code == 404
+
+
+def test_relay_rejects_hidden_location_and_drops_revoked_frames(client, make_user):
+    host, guest = make_user("relayhost"), make_user("relayguest")
+    city, spot, source = relay_scene(host)
+    path = API + "/records/" + source["id"]
+    for display in (None, city):
+        row = host.patch(path, json={"display_location_id": display}).json()
+        assert host.post(path + "/relay", json={"prompt": "看看落日", "version": row["version"]}).status_code == 422
+    row = host.patch(path, json={"display_location_id": spot}).json()
+    relay = create(host, "/records/" + row["id"] + "/relay", prompt="看看落日", version=row["version"])
+    url = "/relays/" + relay["id"]
+    shot = create(guest, url + "/frames", place_id=spot, image_id=photo(guest))
+    own = API + "/records/" + shot["record_id"]
+    assert guest.patch(own, json={"visibility": "private"}).is_success
+    assert client.get(API + url).json()["photos"] == 1
+    assert guest.patch(own, json={"visibility": "public", "display_location_id": spot}).is_success
+    assert "relay" not in client.get(own).json()
+    assert not host.get(API + "/notifications?kind=relay").json()["items"]
+    latest = create(guest, url + "/frames", place_id=spot, image_id=photo(guest, "next"))
+    assert host.patch(path, json={"display_location_id": city}).is_success
+    assert client.get(API + url).status_code == 404
+    assert "relay" not in client.get(API + "/records/" + latest["record_id"]).json()
+    assert host.patch(path, json={"display_location_id": spot}).is_success
+    assert "relay" not in client.get(path).json()
+
+
+def test_relay_expiry_and_blocks_filter_counts_notifications_and_photos(client, make_user, monkeypatch):
+    host, guest, visitor = [make_user(h) for h in ("hostshot", "guestshot", "othershot")]
+    _, spot, source = relay_scene(host)
+    relay = create(host, "/records/" + source["id"] + "/relay", prompt="看看这条街", version=source["version"])
+    path = "/relays/" + relay["id"]
+    shot = create(guest, path + "/frames", place_id=spot, image_id=photo(guest), share_duration="30m")
+    assert client.get(API + path).json()["photos"] == 2
+    uid = guest.get(API + "/me").json()["id"]
+    assert visitor.put(API + "/blocks/" + uid).is_success
+    assert visitor.get(API + path).json()["contributors"] == 1
+    assert visitor.get(API + "/records/" + source["id"]).json()["relay"]["photos"] == 1
+    assert visitor.get(API + "/records/" + shot["record_id"]).status_code == 404
+    with monkeypatch.context() as later:
+        future = now() + timedelta(hours=1)
+        later.setattr("app.core.now", lambda: future)
+        assert client.get(API + path).json()["photos"] == 1
+        assert not host.get(API + "/notifications?kind=relay").json()["items"]
+    assert host.put(API + "/blocks/" + uid).is_success
+    assert guest.get(API + path).status_code == 404
+    assert client.get(API + path).json()["photos"] == 1
+    assert "relay" not in client.get(API + "/records/" + shot["record_id"]).json()
+    assert host.delete(API + "/records/" + source["id"]).is_success
+    assert client.get(API + path).status_code == 404

@@ -498,11 +498,11 @@ def test_sample_data_is_optional_and_reusable(client, make_user, monkeypatch):
         assert db.query(core.Place).filter_by(kind="place", scope="public").count() == 156
         assert db.query(core.Place).filter_by(kind="place", scope="private", owner_id=DEMO_ID).count() == 4
         public = db.query(core.Record).filter_by(visibility="public").all()
-        assert len(public) == 268
+        assert len(public) == 271
         assert sorted(len(r.media_ids) for r in public if len(r.media_ids) > 1) == [3, 4, 4, 5]
-        assert sum(r.expires_at is None for r in public) == 265
+        assert sum(r.expires_at is None for r in public) == 268
         notes = [r for r in public if r.kind == "note"]
-        assert len(notes) == 215 and sum(bool(r.media_ids) for r in notes) == 102
+        assert len(notes) == 218 and sum(bool(r.media_ids) for r in notes) == 105
         authors = {u.id for u in db.query(core.User) if u.avatar_id and u.password_hash != "!"}
         assert len(authors) == 44
         assert authors == {r.author_id for r in public}
@@ -642,7 +642,10 @@ def test_campus_preview_upgrades_existing_demo_without_claiming_a_visitors_handl
     assert len(added.intersection(row["id"] for row in close if not row["expires_at"])) == 18
     wide = create(client, "/discovery/feed", radius_m=1000, **opts)["items"]
     posts = [row for row in wide if row["id"] in added]
-    assert len(added) == len(posts) == 29
+    assert len(added) == 32 and len(posts) == 29
+    assert close[0]["relay"]["photos"] == close[0]["relay"]["contributors"] == 4
+    album = client.get(API + "/relays/" + close[0]["relay"]["id"]).json()
+    assert len(album["items"]) == 4 and album["place_id"] == matches[0]["id"]
     assert sorted(row["share_duration"] for row in posts if row["expires_at"]) == ["24h", "2h", "2h"]
     assert len({row["place"]["id"] for row in posts}) == 26
     assert any(row["place"]["name"] == "大学城图书馆" and row["distance_m"] > 500 for row in posts)

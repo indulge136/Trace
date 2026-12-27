@@ -13,7 +13,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
-from app.core import Favorite, Friendship, MediaAsset, Place, Record, User, blocked_ids, now, uid, utc
+from app.core import Favorite, Friendship, MediaAsset, Place, Record, User, WriteReceipt, blocked_ids, now, uid, utc
 from app.media import bind_media, path_for, save_image
 from app.modules.mates import MatePost, MateReply, Topic, resolve_topics
 from app.modules.places import Answer, Question
@@ -1188,13 +1188,20 @@ def _seed_photo_stories(db: Session) -> None:
     db.flush()
 
 
+def _start_sample(db: Session, key: str) -> bool:
+    # Keep this receipt after a user withdraws, dismisses or deletes an example.
+    marker = str(uuid5(NAMESPACE_URL, "https://github.com/indulge136/Trace#" + key))
+    if not demo_available(db) or db.get(WriteReceipt, marker):
+        return False
+    db.add(WriteReceipt(id=marker, actor_id=DEMO_ID, operation="sample", key=key, fingerprint=marker))
+    return True
+
+
 def _seed_place_letters(db: Session, instant: datetime) -> None:
-    from app.core import WriteReceipt, notify
+    from app.core import notify
     from app.modules.capsules import Capsule
 
-    # A receipt outlives recall, dismissal, expiry and friendship changes.
-    marker = str(uuid5(NAMESPACE_URL, "https://github.com/indulge136/Trace#place-letters"))
-    if not demo_available(db) or db.get(WriteReceipt, marker):
+    if not _start_sample(db, "place-letters"):
         return
     senders = {handle: user for user, handle, _ in shared_sample_friends(db, {"linwan", "chunxiao"})}
     places = _trail_places(db)
@@ -1222,7 +1229,64 @@ def _seed_place_letters(db: Session, instant: datetime) -> None:
         db.add(c)
         db.flush()
         notify(db, DEMO_ID, c.sender_id, "capsule", c.id, "给你留了一封地点信，看看要不要收下")
-    db.add(WriteReceipt(id=marker, actor_id=DEMO_ID, operation="sample", key="place-letters", fingerprint=marker))
+    db.flush()
+
+
+def _seed_relays(db: Session, instant: datetime) -> None:
+    from app.modules.relays import RelayFrame, begin_relay
+
+    def sample_photo(name, body):
+        matches = db.execute(
+            select(Record, User, Place).select_from(Record)
+            .join(Place, Record.display_location_id == Place.id).join(User, Record.author_id == User.id)
+            .where(
+                Record.location_id == Place.id, Record.status == "active", Record.kind == "note",
+                Record.body == body, Record.version == 1, Record.visibility == "public", Record.expires_at.is_(None),
+                Place.name == name, Place.scope == "public", Place.status == "active", Place.owner_id.is_(None),
+                Place.description.endswith("（示例地点）"), User.role == "user", User.status == "active",
+            )
+        ).all()
+        if len(matches) == 1 and matches[0][0].media_ids and not db.get(RelayFrame, matches[0][0].id):
+            return matches[0]
+        return None
+
+    if _start_sample(db, "alley-relay"):
+        site = next(s for s in SITES if s.name == "黎黄陂路小院")
+        first = sample_photo(site.name, site.followup)
+        second = sample_photo(site.name, site.body)
+        if first and second and first[2].id == second[2].id and second[1].id not in blocked_ids(db, first[1]):
+            relay = begin_relay(db, first[0], "这条巷子，你会拍什么？")
+            db.add(RelayFrame(relay_id=relay.id, record_id=second[0].id))
+            db.flush()
+
+    if not db.get(Place, CAMPUS_ID) or not _start_sample(db, "campus-relay"):
+        return
+    campus = json.loads(CAMPUS_FILE.read_text(encoding="utf-8"))
+    entries = {row["author"]: NearbyEntry(**row) for row in campus["on_campus"] if row.get("image")}
+    students = {}
+    for handle, entry in entries.items():
+        found = sample_photo(entry.place, entry.text)
+        if found and found[2].parent_id == CAMPUS_ID and re.fullmatch(rf"{re.escape(handle)}(?:_[0-9]+)?", found[1].handle):
+            students[handle] = found
+    if "orange_tutor" not in students:
+        return
+    source, author, place = students["orange_tutor"]
+    hidden = blocked_ids(db, author)
+    relay = begin_relay(db, source, "今天楼下哪只猫来点名了？")
+    replies = [
+        ("margin_notes", 7, "举手的这位，算你签到成功。"),
+        ("after_bell", 4, "这位答到的声音，隔两栋楼都听得见。"),
+        ("late_exposure", 8, "迟到选手从门缝探出半张脸。老师走了没？"),
+    ]
+    for index, (handle, image, body) in enumerate(replies, 1):
+        if handle not in students or students[handle][1].id in hidden:
+            continue
+        sent = utc(source.created_at) + (instant - utc(source.created_at)) * index / (len(replies) + 1)
+        note = entries["orange_tutor"]._replace(minutes_ago=0, image=image, text=body)
+        frame = _nearby_post(db, note, place, students[handle][1].id, sent, {})
+        frame.topics = source.topics
+        db.flush()
+        db.add(RelayFrame(relay_id=relay.id, record_id=frame.id))
     db.flush()
 
 
@@ -1243,6 +1307,7 @@ def populate(db: Session) -> None:
         _seed_meals(db, instant)
         _seed_photo_stories(db)
         _seed_place_letters(db, instant)
+        _seed_relays(db, instant)
         return
     if not db.scalar(select(User.id).limit(1)) and not db.scalar(select(Place.id).limit(1)):
         _seed_original(db)
@@ -1284,3 +1349,4 @@ def populate(db: Session) -> None:
     _seed_meals(db, instant)
     _seed_photo_stories(db)
     _seed_place_letters(db, instant)
+    _seed_relays(db, instant)

@@ -17,7 +17,7 @@ from starlette.exceptions import HTTPException
 
 from app import media
 from app.core import COOKIE, DATA_DIR, DB, SessionLocal, page_context, token_hash, uid
-from app.modules import life, maps, mates, places, record_engagement, records, social
+from app.modules import life, maps, mates, places, record_engagement, records, relays, social
 from app.modules.capsules import cleanup_expired as cleanup_letters, router as capsule_router
 from app.modules.health import router as health_router
 from app.modules.atlas.router import router as atlas_router
@@ -87,6 +87,7 @@ for router in (
     places.router,
     mates.router,
     records.router,
+    relays.router,
     life.router,
     capsule_router,
     record_engagement.router,

@@ -19,6 +19,8 @@ import { markRead, countdown, useMomentClock } from '../places/freshness'
 import { useExpiry } from './expiry'
 import { usePlaceLetters } from './placeLetters'
 import ReactionBar from './ReactionBar.vue'
+import RelayLink from './RelayLink.vue'
+import RelayStart from './RelayStart.vue'
 import { useApp } from '@/store'
 import { permissions, reactions, recordTime } from './shared'
 import Avatar from '@/components/Avatar.vue'
@@ -78,12 +80,13 @@ useExpiry(
 )
 async function act(type: 'delete' | 'private') {
   if (!item.value || loading.value) return
-  if (
-    !(await app.confirm(
-      type === 'delete' ? '确定删除这条足迹及关联图片吗？' : '收回后这条记录将仅自己可见。',
-    ))
-  )
-    return
+  const record = item.value
+  let message = type === 'delete' ? '确定删除这条足迹及关联图片吗？' : '收回后这条记录将仅自己可见。'
+  if (record.relay) {
+    message +=
+      record.id === record.relay.source_id ? '这会结束你发起的街角接力。' : '这张照片也会移出街角接力。'
+  }
+  if (!(await app.confirm(message))) return
   if (!item.value) return
   loading.value = true
   try {
@@ -186,6 +189,7 @@ onBeforeUnmount(() => {
         ><span class="pill" v-for="t in item.topics" :key="t.name">#{{ t.name }}</span>
       </div>
       <RecordActions :record="item" detail @comment="comments?.focus()" />
+      <RelayLink v-if="item.relay" :relay="item.relay" :photo="item.id" />
       <MateSuggestion v-if="item.visibility === 'public'" :record="item" />
       <PlaceHistory
         v-if="mine && item.place && item.media_ids.length"
@@ -247,6 +251,18 @@ onBeforeUnmount(() => {
             >写时光胶囊</RouterLink
           >
         </template>
+        <RelayStart
+          v-if="
+            !item.relay &&
+            item.visibility === 'public' &&
+            item.kind === 'note' &&
+            item.media_ids.length &&
+            item.place?.kind === 'place' &&
+            item.display_location_id === item.place.id
+          "
+          :record="item"
+          @refresh="load"
+        />
         <RouterLink class="btn sm" :to="'/record?edit=' + item.id"
           ><PenLine :size="15" />编辑与分享</RouterLink
         ><button

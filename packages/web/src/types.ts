@@ -1,3 +1,10 @@
+import type { components } from '../../contracts/schema'
+
+export type RelayBadge = Pick<
+  components['schemas']['RelayAlbum'],
+  'id' | 'source_id' | 'prompt' | 'photos' | 'contributors' | 'expires_at'
+>
+
 export interface User {
   id: string
   handle: string
@@ -40,6 +47,7 @@ export interface Engagement {
   comment_count: number
 }
 export interface FeedRecord extends Engagement {
+  relay?: RelayBadge
   id: string
   author: User
   kind: 'note' | 'review'

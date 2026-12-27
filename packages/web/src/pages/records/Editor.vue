@@ -153,6 +153,22 @@ const payload = computed(() => ({
     : {},
 }))
 const snapshot = computed(() => JSON.stringify(payload.value))
+const editedRecord = ref<FeedRecord>()
+const relayNotice = computed(() => {
+  const previous = editedRecord.value
+  if (!previous?.relay) return ''
+  const current = payload.value
+  if (
+    current.visibility === 'public' &&
+    current.kind === 'note' &&
+    previous.display_location_id === current.display_location_id &&
+    previous.media_ids[0] === current.media_ids[0]
+  )
+    return ''
+  return previous.relay.source_id === previous.id
+    ? '保存这些修改会结束你发起的街角接力。'
+    : '保存这些修改会把这张照片移出街角接力。'
+})
 const initial = ref('')
 let key = requestKey(),
   saved = false
@@ -246,15 +262,18 @@ onMounted(async () => {
       restore({ ...d.payload, media_ids: d.media_ids })
       voice.value = d.payload.voice_pcm
       if (d.has_voice) originalVoice.value = '/api/v1/record-drafts/' + d.id + '/voice'
-      else if (source.value && voice.value !== null) {
-        const original = await api<FeedRecord>('/records/' + source.value)
-        if (original.voice_ms) originalVoice.value = '/api/v1/records/' + original.id + '/voice'
+      if (source.value) {
+        const original = await api<FeedRecord>('/records/' + source.value).catch(() => undefined)
+        editedRecord.value = original
+        if (!d.has_voice && voice.value !== null && original?.voice_ms)
+          originalVoice.value = '/api/v1/records/' + original.id + '/voice'
       }
       node = d.payload.location_id || ''
     } else if (source.value) {
       const item = await api<FeedRecord>('/records/' + source.value)
       if (item.author.id !== app.me?.id) throw new Error('仅作者可编辑')
       version.value = item.version
+      editedRecord.value = item
       restore(item)
       if (item.voice_ms) originalVoice.value = '/api/v1/records/' + item.id + '/voice'
       node = item.location_id || ''
@@ -607,6 +626,7 @@ async function submit(saveDraft = false, confirmed = false) {
         >
       </section>
       <p v-if="error" class="error" role="alert">{{ error }}</p>
+      <p v-if="relayNotice" class="small muted" role="status">{{ relayNotice }}</p>
       <div class="row actions">
         <button
           v-if="visible('drafts')"
@@ -623,6 +643,7 @@ async function submit(saveDraft = false, confirmed = false) {
     </form>
     <Modal v-model="preview" title="预览公开内容"
       ><div class="stack">
+        <p v-if="relayNotice" class="small muted">{{ relayNotice }}</p>
         <p class="preview-body">{{ form.body }}</p>
         <strong v-if="hasVoice" class="small">包含一段语音，发布后所有人均可收听。</strong>
         <div class="row wrap preview-img">

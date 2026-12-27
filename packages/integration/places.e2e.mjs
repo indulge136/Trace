@@ -357,3 +357,79 @@ test('发现按帖子展示和排序，支持地图预览、整卡跳转、互�
   assert.equal(await mobile.locator('.map-body').evaluate((el) => el.getAnimations().length), 0)
   assert.deepEqual(errors, [])
 })
+
+test('手机发起街角接力，另一人从地图接拍，结束后各自保留足迹', options, async (t) => {
+  const { browser, site } = await start(t)
+  const suffix = randomUUID().slice(0, 8)
+  const errors = []
+  const host = await register(browser, site.origin, 'film_' + suffix, { width: 360, height: 760 }, errors)
+  const guest = await register(browser, site.origin, 'lens_' + suffix, { width: 390, height: 844 }, errors)
+  const create = async (path, data) => {
+    const response = await host.request.post('/api/v1/' + path, { data })
+    assert.ok(response.ok(), await response.text())
+    return response.json()
+  }
+  const place = await create('places', { kind: 'place', name: '树下长凳' + suffix, lat: 30.51, lon: 114.35 })
+  const cat = await readFile(new URL('../server/app/sample_media/cat.jpg', import.meta.url))
+  const first = await host.request.post('/api/v1/media', {
+    multipart: { file: { name: 'cat.jpg', mimeType: 'image/jpeg', buffer: cat } },
+  })
+  assert.ok(first.ok())
+  const source = await create('records', {
+    visibility: 'public',
+    location_id: place.id,
+    display_location_id: place.id,
+    body: '楼下的新邻居',
+    media_ids: [(await first.json()).id],
+  })
+  await host.goto('/records/' + source.id)
+  await click(host, '发起街角接力')
+  const starter = dialog(host, '发起街角接力')
+  await click(starter, '小动物')
+  await click(starter, '公开发起接力')
+  await host.locator('.counter').filter({ hasText: '1 / 1' }).waitFor()
+  const album = new URL(host.url()).pathname
+  await guest.goto('/home/discover?node_id=' + place.id)
+  await guest.locator('.relay-tag').click()
+  await click(guest, '我也拍一张')
+  const form = dialog(guest, '接着拍一张')
+  await form
+    .locator('input[type=file]')
+    .first()
+    .setInputFiles({
+      name: 'cat2.webp',
+      mimeType: 'image/webp',
+      buffer: await readFile(new URL('../server/app/sample_media/photo-007.webp', import.meta.url)),
+    })
+  await form.getByAltText('已选照片').waitFor()
+  await form.locator('textarea').fill('今天它举手了')
+  await form.getByLabel('接拍展示时长').selectOption('2h')
+  await click(form, '公开发布并接力')
+  await guest.locator('.counter').filter({ hasText: '2 / 2' }).waitFor()
+  await guest.locator('.words').filter({ hasText: '今天它举手了' }).waitFor()
+  const record = await guest.getByText('看足迹', { exact: true }).getAttribute('href')
+  await click(guest, '上一张接拍')
+  await click(guest, '播放接力')
+  await guest.locator('.counter').filter({ hasText: '2 / 2' }).waitFor()
+  await click(guest, '查看接力原图')
+  await guest.locator('dialog.viewer[open] .slide img').evaluate((img) => img.decode())
+  await click(guest.locator('dialog.viewer'), '关闭')
+  assert.ok(await guest.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+  await host.goto('/inbox?kind=relay')
+  await host.locator('.event-link').filter({ hasText: '街角接力' }).click()
+  await host.locator('.counter').filter({ hasText: '2 / 2' }).waitFor()
+  await click(host, '管理接力')
+  await click(host, '结束这场接力')
+  await click(dialog(host, '请确认'), '确定')
+  await host.waitForURL('**/records/' + source.id)
+  await click(guest, '管理接力')
+  await guest.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await guest.getByText('回到发现', { exact: true }).waitFor()
+  assert.equal(await guest.locator('.foreground').count(), 0)
+  assert.equal((await guest.request.get('/api/v1' + album)).status(), 404)
+  const own = await (await guest.request.get('/api/v1' + record)).json()
+  assert.equal(own.body, '今天它举手了')
+  assert.equal(own.share_duration, '2h')
+  assert.equal(own.relay, undefined)
+  assert.deepEqual(errors, [])
+})
