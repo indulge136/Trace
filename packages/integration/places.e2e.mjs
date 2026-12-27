@@ -276,6 +276,13 @@ test('发现按帖子展示和排序，支持地图预览、整卡跳转、互�
 
   // The final card cannot reach the top. A map-initiated scroll must keep that card selected.
   await preview.locator('.cluster').click()
+  const stack = dialog(mobile, '同一地点 · 4 条动态')
+  await stack.waitFor()
+  assert.equal(await stack.locator('button[aria-current]').count(), 1)
+  await mobile.keyboard.press('Escape')
+  await stack.waitFor({ state: 'hidden' })
+  await mobile.locator('.pin-face b').first().click()
+  await stack.waitFor()
   await mobile.locator('.group-list button').filter({ hasText: older[2].body }).click()
   await mobile.waitForFunction(() => {
     const list = document.querySelector('.spot-list')
@@ -355,6 +362,33 @@ test('发现按帖子展示和排序，支持地图预览、整卡跳转、互�
   await pins.first().waitFor()
   assert.equal(await mobile.locator('.pin-face.pin-arrive').count(), 0)
   assert.equal(await mobile.locator('.map-body').evaluate((el) => el.getAnimations().length), 0)
+
+  // These five places used to collapse into one bubble on a short phone screen.
+  for (const [i, [lat, lon]] of [
+    [31.72, 116.116],
+    [31.72, 116.124],
+    [31.7168, 116.12],
+    [31.7232, 116.12],
+  ].entries()) {
+    const p = await create('places', { kind: 'place', name: '校园街角' + i + suffix, lat, lon })
+    await publish(p, '课间散步 ' + i)
+  }
+  await mobile.setViewportSize({ width: 320, height: 685 })
+  await click(mobile, '附近')
+  await mobile.locator('.nearby-radius').waitFor()
+  await mobile.locator('.spot-list[aria-busy="false"] .record-card').nth(4).waitFor()
+  const count = await pins.count()
+  assert.ok(count >= 3 && count <= 6, 'nearby pins: ' + count)
+  const visible = await pins.evaluateAll((faces) =>
+    faces.every((el) => {
+      const card = el.getBoundingClientRect()
+      const map = el.closest('.map-body').getBoundingClientRect()
+      return (
+        card.top >= map.top && card.bottom <= map.bottom && card.left >= map.left && card.right <= map.right
+      )
+    }),
+  )
+  assert.ok(visible)
   assert.deepEqual(errors, [])
 })
 

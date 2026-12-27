@@ -11,6 +11,7 @@ import PostKind from './PostKind.vue'
 import type { Leg, RouteStop, Trail } from './footprints'
 import { drawRoutes, stopIcon } from './routeLayer'
 import { pinMotion } from './pinMotion'
+import { nearbyPins } from './nearbyPins'
 import { Density, type WeightedPoint } from './density'
 export type Viewport = {
   center: [number, number]
@@ -61,6 +62,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{
   select: [id: string]
+  posts: [ids: string[]]
   pick: [point: [number, number]]
   viewport: [value: Viewport]
 }>()
@@ -105,6 +107,7 @@ let map: L.Map | undefined, pins: L.LayerGroup, observer: ResizeObserver | undef
 let picked: L.CircleMarker | undefined
 let fitting = false
 let fittedRadius = false
+let faceOffset: L.Point | undefined
 let lastZoom = 0
 let following = false
 
@@ -197,19 +200,22 @@ function positionBubble() {
     bubble.value = undefined
     return
   }
+  const face = faceOffset ? point.add(faceOffset) : point
   const gutter = Math.min(62, Math.max(8, (size.x - 182) / 2))
   const width = Math.min(264, size.x - 2 * gutter)
-  const left = Math.max(gutter, Math.min(size.x - width - gutter, point.x - width / 2))
+  const left = Math.max(gutter, Math.min(size.x - width - gutter, face.x - width / 2))
   const minTop = props.moving ? 62 : 5
   // Reserve the pin above its anchor and leave space for the map credits below.
   const compact = size.y < 350
   const bubbleHeight = compact ? 65 : 90
-  const above = point.y - 76 - minTop
-  const below = size.y - 39 - point.y
+  const topEdge = face.y - (faceOffset ? 42 : 76)
+  const bottomEdge = face.y + (faceOffset ? 40 : 6)
+  const above = topEdge - minTop
+  const below = size.y - 33 - bottomEdge
   const top =
     above >= bubbleHeight || above > below
-      ? point.y - 76 - bubbleHeight
-      : Math.min(point.y + 6, size.y - 33 - bubbleHeight)
+      ? topEdge - bubbleHeight
+      : Math.min(bottomEdge, size.y - 33 - bubbleHeight)
   bubble.value = {
     compact,
     style: { left: left + 'px', top: Math.max(minTop, top) + 'px', width: width + 'px' },
@@ -300,7 +306,7 @@ function fit(allPins = false) {
   } else if (props.origin && props.radiusMeters && (allPins || !props.center || props.zoom == null)) {
     const origin = L.latLng(props.origin)
     const size = map.getSize()
-    const padding = L.point(Math.min(100, size.x / 4), Math.min(96, size.y / 3))
+    const padding = L.point(Math.min(100, size.x / 4), Math.min(80, size.y / 8))
     const zoom = map.getBoundsZoom(origin.toBounds(2 * props.radiusMeters), false, padding)
     map.setView(origin, zoom, { animate: false })
     fittedRadius = true
@@ -349,7 +355,6 @@ function draw() {
   pins.clearLayers()
   grouped.value = []
   cluster.value = []
-  positionBubble()
   const path = props.tripPath
   if (props.heat) new Density(props.heat).addTo(pins)
   if (props.circle) {
@@ -432,7 +437,6 @@ function draw() {
   if (props.trail) advance = drawRoutes(map, pins, props.trail, props.playback?.leg)
   if (props.playback) advanceTraveler()
   if (props.cityTrail && map.getZoom() < 10) drawRoutes(map, pins, props.cityTrail)
-  const groups: Located[][] = []
   const routeSpacing = { today: 40, frequent: 25, all: 10 }
   const size = map.getSize()
   const clusterDistance = props.trail
@@ -445,12 +449,28 @@ function draw() {
   const pixels = new Map(located.value.map((p) => [p.id, map!.latLngToContainerPoint(onScreen(coords(p)))]))
   const limit = props.limitPins ? Math.min(24, Math.max(6, Math.floor((size.x * size.y) / 10500))) : Infinity
   const candidates = props.limitPins ? visiblePins(pixels, size) : located.value
-  for (const item of candidates) {
-    const pixel = pixels.get(item.id)!
-    const near = groups.find((g) => pixels.get(g[0].id)!.distanceTo(pixel) < clusterDistance)
-    if (near) near.push(item)
-    else if (groups.length < limit) groups.push([item])
+  const layout =
+    props.limitPins && props.radiusMeters && props.origin
+      ? nearbyPins(
+          candidates,
+          pixels,
+          size,
+          map.latLngToContainerPoint(onScreen(props.origin)),
+          props.active,
+          limit,
+        )
+      : undefined
+  const groups: Located[][] = layout?.groups ?? []
+  if (!layout) {
+    for (const item of candidates) {
+      const pixel = pixels.get(item.id)!
+      const near = groups.find((g) => pixels.get(g[0].id)!.distanceTo(pixel) < clusterDistance)
+      if (near) near.push(item)
+      else if (groups.length < limit) groups.push([item])
+    }
   }
+  faceOffset = props.active ? layout?.placements.get(props.active)?.offset : undefined
+  positionBubble()
   if (props.entrance != null) {
     const center = props.origin ? map.latLngToContainerPoint(onScreen(props.origin)) : size.divideBy(2)
     const visible = groups.map((group) => {
@@ -538,6 +558,12 @@ function draw() {
     }
     const wrap = document.createElement('div')
     wrap.className = 'pin-face' + (active ? ' focused' : '')
+    const placement = layout?.placements.get(first.id)
+    if (placement) {
+      wrap.classList.add('oriented')
+      wrap.classList.toggle('small', !!layout?.compact)
+      wrap.style.setProperty('--bearing', placement.bearing + 'deg')
+    }
     if (first.author && first.kind) wrap.classList.add(first.kind)
     if (first.author) {
       const fresh = group.some((item) => item.fresh && !item.read)
@@ -578,8 +604,17 @@ function draw() {
       keyboard: true,
       autoPanOnFocus: !props.limitPins,
       zIndexOffset: active ? 200 : 0,
-      icon: L.divIcon({ className: 'trace-pin', html: wrap, iconSize: [50, 50], iconAnchor: [25, 54] }),
+      icon: L.divIcon({
+        className: 'trace-pin',
+        html: wrap,
+        iconSize: [50, 50],
+        iconAnchor: placement ? L.point(24, 24).subtract(placement.offset) : [25, 54],
+      }),
     }).addTo(pins)
+    if (first.author) {
+      const count = group.length > 1 ? ' · 共 ' + group.length + ' 条' : ''
+      marker.getElement()?.setAttribute('aria-label', first.name + ' · ' + first.author.display_name + count)
+    }
     if (!first.author) {
       const popup = document.createElement('span')
       const cityLabel = !active && first.city && map.getZoom() < 10
@@ -593,15 +628,27 @@ function draw() {
         className: 'place-tag',
       })
     }
-    marker.on('click', () => {
+    marker.on('click', ({ originalEvent }) => {
       if (group.length === 1 || first.author) {
-        if (active && first.author && group.length > 1 && showPin.value) grouped.value = group
+        const hitCount = originalEvent.target instanceof HTMLElement && originalEvent.target.tagName === 'B'
+        if (first.author && group.length > 1 && (hitCount || (active && showPin.value))) openGroup(group)
         else select(first.id)
       } else if (map && map.getZoom() < 17 && group.some((p) => p.lat !== first.lat || p.lon !== first.lon))
         map.fitBounds(L.latLngBounds(group.map(coords)), { maxZoom: 17, padding: [58, 58] })
       else grouped.value = group
     })
   }
+}
+function openGroup(group: Located[]) {
+  if (!props.limitPins) {
+    grouped.value = group
+    return
+  }
+  showPin.value = true
+  emit(
+    'posts',
+    group.map((post) => post.id),
+  )
 }
 function select(id: string) {
   grouped.value = []
@@ -851,7 +898,13 @@ onBeforeUnmount(() => {
       <RouterLink class="pin-author" :to="'/users/' + selected.author.id">
         <Avatar :user="selected.author" :size="18" /><span>{{ selected.author.display_name }}</span>
       </RouterLink>
-      <button v-if="cluster.length > 1" class="cluster" type="button" @click="grouped = cluster">
+      <button
+        v-if="cluster.length > 1"
+        class="cluster"
+        type="button"
+        aria-haspopup="dialog"
+        @click="openGroup(cluster)"
+      >
         共 {{ cluster.length }} 条 ›
       </button>
     </div>
@@ -1329,6 +1382,27 @@ onBeforeUnmount(() => {
 }
 :deep(.pin-face.focused:after) {
   bottom: -14px;
+}
+:deep(.pin-face.oriented) {
+  transform: scale(1);
+}
+:deep(.pin-face.oriented.small) {
+  transform: scale(0.79);
+}
+:deep(.pin-face.oriented.focused) {
+  transform: scale(1.13);
+}
+:deep(.pin-face.oriented.small.focused) {
+  transform: scale(1.02);
+}
+:deep(.pin-face.oriented:after) {
+  top: calc(50% - 4px);
+  left: calc(50% - 7px);
+  bottom: auto;
+  transform: rotate(var(--bearing)) translateY(28px);
+}
+:deep(.pin-face.oriented.focused:after) {
+  transform: rotate(var(--bearing)) translateY(31px);
 }
 :deep(.pin-face b) {
   position: absolute;

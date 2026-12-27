@@ -30,6 +30,7 @@ import { hasExpired, useExpiry } from '../records/expiry'
 import { recordPreview } from '../records/shared'
 import { canVisit, chooseStops } from './stroll'
 import StreetWalk from './StreetWalk.vue'
+import SpotGroup from './SpotGroup.vue'
 
 interface Discovery extends Page<DiscoveryPost> {
   range: Place | null
@@ -63,6 +64,11 @@ const defaultKind = computed(() => (nearby.value ? 'note' : 'all'))
 const hasFilters = computed(() => applied.value.kind !== defaultKind.value || applied.value.topics.length > 0)
 const nextRadius = computed(() => distances.find((meters) => meters > applied.value.radius))
 const rows = ref<DiscoveryPost[]>([])
+const groupIds = ref<string[]>([])
+const groupPosts = computed(() => {
+  const ids = new Set(groupIds.value)
+  return ids.size ? rows.value.filter((row) => ids.has(row.id)) : []
+})
 const busy = ref(false)
 const locating = ref(false)
 const read = shallowRef(readHistory(app.me?.id))
@@ -212,6 +218,7 @@ function cancelLoad() {
 function clearResults() {
   cancelLoad()
   rows.value = []
+  groupIds.value = []
   active.value = ''
   cursor.value = null
   area.value = null
@@ -420,6 +427,7 @@ function searchHere() {
   setAnchor({ center: view.center, label: '地图中心' }, nearby.value ? undefined : view)
 }
 function selectFromMap(id: string) {
+  groupIds.value = []
   if (walking.value) {
     playing.value = false
     active.value = id
@@ -617,6 +625,7 @@ onBeforeUnmount(() => {
         :radius-meters="!walking && nearby && anchor ? applied.radius : undefined"
         :moving="!!pendingView"
         @select="selectFromMap"
+        @posts="groupIds = $event"
         @viewport="moved"
       />
     </template>
@@ -709,6 +718,13 @@ onBeforeUnmount(() => {
       </div>
     </div>
   </DiscoveryLayout>
+  <SpotGroup
+    v-if="groupPosts.length"
+    :posts="groupPosts"
+    :active="active"
+    @select="selectFromMap"
+    @close="groupIds = []"
+  />
   <PlacePicker ref="picker" :model-value="area" modal-only public-only @update:model-value="choosePlace">
     <template #quick>
       <div class="row wrap">
