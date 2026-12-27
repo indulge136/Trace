@@ -9,6 +9,7 @@ import {
   Footprints,
   Heart,
   Images,
+  MailPlus,
   MessageSquare,
   PencilLine,
   UserCheck,
@@ -24,6 +25,7 @@ import ContactButton from '@/components/ContactButton.vue'
 import Modal from '@/components/Modal.vue'
 import ReportButton from '@/components/ReportButton.vue'
 import FootprintMap from '../records/FootprintMap.vue'
+import { hasExpired, useExpiry } from '../records/expiry'
 import MateCard from '../mates/MateCard.vue'
 import type { MatePost } from '../mates/mates'
 import ProfileGallery from './ProfileGallery.vue'
@@ -112,6 +114,14 @@ async function refresh() {
   }
 }
 watch([() => route.params.id, () => app.me?.id], refresh, { immediate: true })
+useExpiry(
+  () => records.value,
+  () => {
+    records.value = records.value.filter((item) => !hasExpired(item))
+    void refresh()
+  },
+  refresh,
+)
 onBeforeUnmount(() => {
   sequence++
 })
@@ -122,7 +132,8 @@ async function toggleFriend(person: Profile) {
     await router.push('/inbox?tab=requests')
     return
   }
-  if (person.is_friend && !(await app.confirm('解除好友将同时收回双方过去的指定分享。继续吗？'))) return
+  if (person.is_friend && !(await app.confirm('解除好友后，双方的指定分享和地点来信都会被收回。继续吗？')))
+    return
   run(async () => {
     if (person.is_friend) await api('/friends/' + person.id, { method: 'DELETE' })
     else await post('/friend-requests', { target_user_id: person.id })
@@ -148,7 +159,9 @@ function count(n: number) {
 <template>
   <article class="soc-view profile" :class="{ 'has-map': showMap }">
     <nav class="profile-bar" :class="{ compact: compact || !user }" aria-label="个人主页导航">
-      <button class="round" aria-label="返回" @click="back"><ChevronLeft :size="25" /></button>
+      <button class="round" aria-label="返回" @click="back">
+        <ChevronLeft :size="25" />
+      </button>
       <span v-if="compact && user" class="short-name">{{ user.display_name }}</span>
       <div class="bar-actions">
         <button v-if="!app.me" class="sign-in" @click="app.requireLogin">登录</button>
@@ -231,6 +244,14 @@ function count(n: number) {
                 {{ user.friend_request ? (user.friend_request.incoming ? '处理申请' : '已申请') : '加好友' }}
               </button>
               <RouterLink
+                v-if="user.is_friend"
+                class="write-letter"
+                aria-label="写地点信"
+                title="写地点信"
+                :to="{ path: '/me/capsules', query: { to: user.id } }"
+                ><MailPlus :size="19" /><span>写地点信</span></RouterLink
+              >
+              <RouterLink
                 v-if="user.conversation_id"
                 class="soc-btn"
                 :class="{ primary: user.is_friend }"
@@ -254,7 +275,7 @@ function count(n: number) {
                 <Images :size="18" />公开足迹
               </button>
               <button :aria-pressed="tab === 'mates'" @click="tab = 'mates'">
-                <UsersRound :size="19" />正在找搭子
+                <UsersRound :size="19" />正在约饭
               </button>
             </nav>
             <p v-if="error" class="soc-error" role="alert">
@@ -279,7 +300,7 @@ function count(n: number) {
             </template>
             <div v-else class="soc-stack">
               <MateCard v-for="mate in user.mates" :key="mate.id" :entry="mate" />
-              <p v-if="!user.mates.length" class="soc-blank"><UsersRound />暂时没有招募中的搭子帖</p>
+              <p v-if="!user.mates.length" class="soc-blank"><UsersRound />暂时没有进行中的饭约</p>
             </div>
           </section>
         </div>
@@ -308,7 +329,7 @@ function count(n: number) {
 .profile {
   --pad: 28px;
   --bar: calc(64px + env(safe-area-inset-top));
-  --overlap: 24px;
+  --overlap: 28px;
   max-width: 1120px;
   padding: 20px 24px 48px;
 }
@@ -323,8 +344,7 @@ function count(n: number) {
 .stats,
 .actions,
 .post-tabs,
-.post-tabs button,
-.options button {
+.post-tabs button {
   display: flex;
   align-items: center;
 }
@@ -348,7 +368,7 @@ function count(n: number) {
   display: grid;
   place-items: center;
   border-radius: 50%;
-  background: #10201f66;
+  background: #092d1b80;
   backdrop-filter: blur(12px);
 }
 .bar-actions {
@@ -357,8 +377,9 @@ function count(n: number) {
 }
 .sign-in {
   padding: 7px 15px;
+  min-height: 44px;
   border-radius: 99px;
-  background: #16212277;
+  background: #092d1b80;
   font-size: 14px;
 }
 .compact {
@@ -382,8 +403,10 @@ function count(n: number) {
   position: relative;
   isolation: isolate;
   overflow: hidden;
-  border-radius: 24px 24px 0 0;
-  background: linear-gradient(115deg, #254653, #45776f 65%, #c6a483);
+  border-radius: var(--overlap) var(--overlap) 0 0;
+  background:
+    radial-gradient(circle at 86% 18%, var(--sun) 0 42px, transparent 43px),
+    linear-gradient(115deg, var(--brand-strong), var(--leaf) 65%, #93dd97);
   min-height: 278px;
   padding: calc(var(--bar) + 16px) var(--pad) calc(var(--overlap) + 20px);
   display: flex;
@@ -410,7 +433,7 @@ function count(n: number) {
 .cover::after {
   content: '';
   background:
-    linear-gradient(90deg, #0b1d25a6, #10262c11 86%), linear-gradient(0deg, #051820bb, transparent 86%);
+    linear-gradient(90deg, #061c12bd, #0c251511 86%), linear-gradient(0deg, #041b11b3, transparent 86%);
 }
 .identity {
   gap: 18px;
@@ -418,8 +441,9 @@ function count(n: number) {
 .identity :deep(.user-pic) {
   box-shadow:
     0 0 0 3px white,
-    0 4px 18px #091a2429;
-  margin: 3px;
+    0 0 0 6px #ffffff38,
+    0 4px 18px #09241340;
+  margin: 5px;
 }
 .names {
   min-width: 0;
@@ -428,8 +452,8 @@ function count(n: number) {
   gap: 10px;
 }
 .name-line h1 {
-  font-size: 30px;
-  font-weight: 750;
+  font-size: 32px;
+  font-weight: 800;
   letter-spacing: 0;
   line-height: 1.25;
   overflow-wrap: anywhere;
@@ -437,10 +461,10 @@ function count(n: number) {
 .relation {
   flex: none;
   max-width: 108px;
-  background: #effff7;
-  color: #0e6b57;
+  background: var(--soft);
+  color: var(--brand-strong);
   border-radius: 20px;
-  padding: 2px 9px;
+  padding: 3px 10px;
   gap: 4px;
   text-shadow: none;
   font-size: 12px;
@@ -452,8 +476,8 @@ function count(n: number) {
   overflow: hidden;
 }
 .partner {
-  background: #ffecf0;
-  color: #bf3857;
+  background: #ffe8ee;
+  color: #a82546;
 }
 .handle {
   font-size: 14px;
@@ -490,15 +514,17 @@ function count(n: number) {
   font-size: 12px;
 }
 .interests span {
-  background: #ffffff21;
+  background: #102c1d54;
+  border: 1px solid #ffffff45;
   backdrop-filter: blur(12px);
   padding: 3px 10px;
-  border-radius: 7px;
+  border-radius: 18px;
 }
 .sheet {
   position: relative;
-  background: white;
+  background: var(--surface);
   border-radius: var(--overlap);
+  box-shadow: var(--shadow);
   margin-top: calc(-1 * var(--overlap));
   padding: 0 var(--pad) 28px;
 }
@@ -530,16 +556,48 @@ dt {
 }
 dd {
   margin: 0;
-  font-size: 21px;
-  font-weight: 730;
+  font-family: var(--display);
+  font-size: 23px;
+  font-weight: 800;
   font-variant-numeric: tabular-nums;
 }
 .actions {
   gap: 8px;
   margin-left: auto;
 }
+.write-letter {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 16px;
+  border: 1px solid #cde8d1;
+  border-radius: 28px;
+  font-size: 14px;
+  color: var(--brand-strong);
+  background: var(--soft);
+  transition:
+    transform 0.18s,
+    background 0.18s;
+}
+.write-letter:hover {
+  background: #d2f4dc;
+}
+.write-letter:active {
+  transform: scale(0.95);
+}
+@media (max-width: 550px) {
+  .write-letter {
+    padding: 0;
+  }
+  .write-letter span {
+    display: none;
+  }
+}
 .actions :deep(:is(.soc-btn, .btn)) {
-  min-height: 42px;
+  min-height: 44px;
   font-size: 14px;
   border-radius: 28px;
   padding: 8px 19px;
@@ -567,19 +625,19 @@ dd {
   font-weight: 550;
 }
 .post-tabs button[aria-pressed='true'] {
-  color: var(--ink);
-  font-weight: 700;
+  color: var(--brand-strong);
+  font-weight: 750;
 }
 .post-tabs button[aria-pressed='true']::after {
   content: '';
   position: absolute;
   bottom: 0;
   left: 50%;
-  width: 28px;
-  height: 3px;
-  transform: translateX(-50%);
-  border-radius: 6px;
-  background: var(--brand);
+  width: 36px;
+  height: 5px;
+  transform: translateX(-50%) rotate(-4deg);
+  border-radius: 68% 28% 62% 35%;
+  background: var(--leaf);
 }
 .more-posts {
   margin: 20px auto 0;
@@ -587,18 +645,23 @@ dd {
 .options {
   display: grid;
 }
-.options button {
+.options > :deep(button) {
+  display: grid;
+  grid-template-columns: 18px auto;
+  align-items: center;
   gap: 12px;
   justify-content: start;
   min-height: 48px;
   width: 100%;
   padding-inline: 12px;
+  border: 0;
   border-radius: 12px;
+  font: inherit;
 }
 .options .danger {
   color: var(--danger);
 }
-.options button:hover {
+.options > :deep(button:hover) {
   background: var(--bg);
 }
 .waiting {
@@ -648,7 +711,7 @@ dd {
 @media (max-width: 899px) {
   .profile {
     --bar: calc(56px + env(safe-area-inset-top));
-    --overlap: 20px;
+    --overlap: 24px;
     --pad: 15px;
     padding: 0;
   }
@@ -662,7 +725,7 @@ dd {
     gap: 9px;
   }
   .cover::after {
-    background: linear-gradient(0deg, #071b24de, #0c1f2a91 55%, #09162112);
+    background: linear-gradient(0deg, #061d11e0, #0c2a1699 55%, #09211312);
   }
   .identity {
     gap: 13px;
@@ -703,7 +766,6 @@ dd {
   }
   .actions :deep(:is(.soc-btn, .btn)) {
     padding-inline: 14px;
-    min-height: 42px;
   }
   .actions {
     gap: 6px;
@@ -738,7 +800,7 @@ dd {
     padding-inline: 11px;
   }
   .actions.friends :deep(:is(.soc-btn, .btn)) {
-    padding-inline: 20px;
+    padding-inline: 13px;
   }
   .actions:not(.friends):has(button + *) :deep(svg) {
     display: none;
@@ -752,6 +814,9 @@ dd {
   .stats {
     gap: 6px;
     max-width: 164px;
+  }
+  .actions.friends :deep(.soc-btn svg) {
+    display: none;
   }
   .actions :deep(:is(.soc-btn, .btn)) {
     font-size: 13px;

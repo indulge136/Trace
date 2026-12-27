@@ -188,7 +188,7 @@ async function action(kind: 'helpful' | 'close' | 'delete', answer?: Answer) {
         /></RouterLink>
         <RouterLink class="btn sm" to="/me/questions">我的问答</RouterLink>
       </header>
-      <article class="stack card">
+      <article class="stack card question-body">
         <div class="row between">
           <RouterLink :to="'/users/' + item.author.id" class="row"
             ><Avatar :user="item.author" :size="36" />
@@ -343,6 +343,12 @@ async function action(kind: 'helpful' | 'close' | 'delete', answer?: Answer) {
 .question-page {
   overflow-wrap: anywhere;
 }
+.question-body {
+  background: linear-gradient(145deg, #edfaee, white 50%);
+}
+.question-body h1 {
+  font-size: clamp(19px, 4.5vw, 23px);
+}
 .destination {
   font-weight: 650;
   color: var(--brand);
@@ -360,14 +366,11 @@ p {
   white-space: pre-wrap;
   line-height: 1.65;
 }
-h1 {
-  font-size: 22px;
-}
 h2 {
   font-size: 18px;
 }
 .note {
-  border-left: 3px solid var(--line);
+  border-left: 3px solid var(--leaf);
   padding-left: 12px;
 }
 .note p {

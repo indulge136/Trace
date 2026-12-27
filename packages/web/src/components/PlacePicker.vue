@@ -12,6 +12,7 @@ import GeoMap from './GeoMap.vue'
 const props = defineProps<{
   modelValue: Place | null
   publicOnly?: boolean
+  placeOnly?: boolean
   amapOnly?: boolean
   privateOnly?: boolean
   parentOnly?: boolean
@@ -22,7 +23,7 @@ const emit = defineEmits<{ 'update:modelValue': [place: Place | null] }>()
 const app = useApp()
 const label: Record<string, string> = { place: '地点', area: '区域', city: '城市' }
 const choices = computed(() => {
-  if (props.privateOnly) return ['place']
+  if (props.privateOnly || props.placeOnly) return ['place']
   return props.parentOnly ? ['city', 'area'] : ['place', 'area', 'city']
 })
 const show = ref(false)
@@ -80,6 +81,7 @@ async function lookup(q: string) {
   })
   if (props.privateOnly) params.set('scope', 'private')
   if (props.parentOnly) params.set('kind', 'parent')
+  if (props.placeOnly) params.set('kind', 'place')
   return (await api<Page<Place>>('/places?' + params)).items
 }
 
@@ -317,7 +319,13 @@ async function create() {
           v-model="search"
           type="search"
           :placeholder="
-            amapOnly ? '输入城市和店名，自动搜索高德' : parentOnly ? '查找上级地区' : '搜索城市、区域或地点'
+            amapOnly
+              ? '输入城市和店名，自动搜索高德'
+              : parentOnly
+                ? '查找上级地区'
+                : placeOnly
+                  ? '搜索地点名称'
+                  : '搜索城市、区域或地点'
           "
           autofocus
         />
@@ -345,7 +353,13 @@ async function create() {
       </div>
       <button v-if="!amapOnly" type="button" class="btn primary" @click="openCreate(search.trim())">
         <Plus :size="18" />{{
-          privateOnly ? '添加私人地点' : parentOnly ? '添加城市或区域' : '添加地点、区域或城市'
+          privateOnly
+            ? '添加私人地点'
+            : parentOnly
+              ? '添加城市或区域'
+              : placeOnly
+                ? '添加地点'
+                : '添加地点、区域或城市'
         }}
       </button>
     </div>
@@ -495,10 +509,13 @@ async function create() {
   min-width: 0;
   width: 100%;
   padding: 12px;
-  border-radius: 12px;
+  border-radius: 15px;
   border: 1px solid var(--line);
   background: var(--surface);
   font-weight: 500;
+}
+.pick-button:hover {
+  border-color: var(--leaf);
 }
 .pick-button svg {
   color: var(--brand);
@@ -511,6 +528,7 @@ async function create() {
 .result {
   border: none;
   padding: 10px 8px;
+  border-radius: 12px;
 }
 .result:hover {
   background: var(--soft);
@@ -538,12 +556,12 @@ async function create() {
   gap: 4px;
   background: var(--bg);
   padding: 4px;
-  border-radius: 13px;
+  border-radius: 24px;
 }
 .type-options button {
   flex: 1;
   padding: 7px;
-  border-radius: 10px;
+  border-radius: 20px;
   color: var(--muted);
 }
 .type-options button[aria-pressed='true'] {
@@ -574,7 +592,7 @@ async function create() {
 .mini-map {
   height: 190px;
   overflow: hidden;
-  border-radius: 14px;
+  border-radius: var(--radius);
 }
 .error {
   margin-top: 12px;

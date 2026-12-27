@@ -185,6 +185,134 @@ def test_feed_uses_map_center_and_only_disclosed_coordinates(client, make_user):
     assert next(item for item in global_posts if item["body"] == "随手拍")["place"] is None
 
 
+def test_nearby_uses_public_points_and_excludes_own_and_blocked_posts(client, make_user):
+    reader, author = make_user("reader"), make_user("writer")
+    _, _, area, point = make_directory(author)
+    path = "/discovery/feed"
+    center = {"lat": 30.9, "lon": 120.6}
+    nearby = dict(sort="nearby", center=center, radius_m=500)
+    for missing in ("center", "radius_m"):
+        invalid = {k: v for k, v in nearby.items() if k != missing}
+        assert client.post(API + path, json=invalid).status_code == 422
+    assert client.post(API + "/discovery/search", json=nearby).status_code == 422
+
+    shared = dict(location_id=point, display_location_id=point, visibility="public")
+    mine = create(reader, "/records", body="看见小猫", **shared)
+    other = create(author, "/records", body="橘猫在树下", **shared)
+    create(author, "/records", body="私人记录", location_id=point, visibility="private")
+    create(author, "/records", body="隐藏位置", location_id=point, visibility="public")
+    create(
+        author, "/records", body="只显示区域", location_id=point, display_location_id=area, visibility="public"
+    )
+    # Even a friend who can see the shared record should not discover it in a public feed.
+    reader_id = mine["author"]["id"]
+    invite = create(author, "/friend-requests", target_user_id=reader_id)
+    assert reader.put(f"{API}/friend-requests/{invite['id']}/status", json={"status": "accepted"}).is_success
+    create(
+        author,
+        "/records",
+        body="仅好友",
+        location_id=point,
+        display_location_id=point,
+        visibility="selected",
+        recipient_ids=[reader_id],
+    )
+    assert {item["id"] for item in create(client, path, **nearby)["items"]} == {mine["id"], other["id"]}
+    cards = create(reader, path, **nearby)["items"]
+    assert [item["id"] for item in cards] == [other["id"]]
+    assert cards[0]["distance_m"] == 0 and "location_id" not in cards[0]
+    assert author.put(f"{API}/blocks/{reader_id}").is_success
+    assert not create(reader, path, **nearby)["items"]
+    assert not create(author, path, **nearby)["items"]
+
+
+def test_nearby_surfaces_a_quiet_note_even_when_its_neighbor_is_hot(client, make_user):
+    writer, fan = make_user("writer"), make_user("reader")
+    _, _, _, point = make_directory(writer)
+    shared = dict(location_id=point, display_location_id=point, visibility="public")
+    quiet = create(
+        writer, "/records", body="刚捡到一把钥匙",
+        occurred_at=(core.now() - timedelta(minutes=10)).isoformat(), **shared,
+    )
+    popular = create(writer, "/records", body="晚霞真美", **shared)
+    assert fan.put(f"{API}/records/{popular['id']}/like").is_success
+    path = "/discovery/feed"
+    assert create(client, path, sort="hot")["items"][0]["id"] == popular["id"]
+    nearby = create(client, path, sort="nearby", center={"lat": 30.9, "lon": 120.6}, radius_m=500)
+    assert [c["id"] for c in nearby["items"]] == [quiet["id"], popular["id"]]
+
+
+def test_nearby_balances_distance_and_freshness_before_pagination(client, make_user):
+    author, fan = make_user("writer"), make_user("reader")
+    _, _, _, point = make_directory(author)
+    path = "/discovery/feed"
+    center = {"lat": 30.9, "lon": 120.6}
+    options = dict(sort="nearby", center=center, kind="note")
+    now = core.now()
+
+    def publish(site, body, age, **fields):
+        return create(
+            author,
+            "/records",
+            body=body,
+            visibility="public",
+            location_id=site,
+            display_location_id=site,
+            occurred_at=(now - age).isoformat(),
+            **fields,
+        )
+
+    field = create(author, "/places", kind="place", name="操场", lat=30.903, lon=120.6)["id"]
+    # 500.38 m is outside the selected radius even though the UI displays a rounded 500 m.
+    gate = create(author, "/places", kind="place", name="北门", lat=30.9045, lon=120.6)["id"]
+    older = publish(point, "前天的彩虹", timedelta(days=2))
+    assert fan.put(f"{API}/favorites/record/{older['id']}").is_success
+    publish(point, "猫趴在长椅上", timedelta(hours=1))
+    publish(point, "门口的小摊", timedelta(minutes=2), kind="review")
+    song = publish(field, "来唱歌", timedelta(minutes=1), topics=["唱歌"])
+    publish(gate, "花开了", timedelta(minutes=1))
+    first = create(client, path, **options, radius_m=500, limit=2)
+    assert [(c["body"], c["distance_m"]) for c in first["items"]] == [("猫趴在长椅上", 0), ("来唱歌", 334)]
+    more = create(client, path, **options, radius_m=500, cursor=first["next_cursor"])
+    assert [c["id"] for c in more["items"]] == [older["id"]] and more["next_cursor"] is None
+    wider = create(client, path, **options, radius_m=1000, cursor=first["next_cursor"])
+    assert [c["body"] for c in wider["items"]] == ["猫趴在长椅上", "来唱歌", "花开了", "前天的彩虹"]
+    filtered = create(client, path, **options, radius_m=500, topic_ids=[song["topics"][0]["id"]])
+    assert [item["id"] for item in filtered["items"]] == [song["id"]]
+
+
+def test_viewport_hot_feed_mixes_fresh_notes_and_distinct_places_before_paging(client, make_user):
+    writer, fan = make_user("writer"), make_user("reader")
+    _, _, _, first = make_directory(writer)
+    second = create(writer, "/places", kind="place", name="宿舍楼", lat=30.901, lon=120.6)["id"]
+    third = create(writer, "/places", kind="place", name="体育馆", lat=30.902, lon=120.6)["id"]
+    path = "/discovery/feed"
+    bounds = {"north": 30.905, "south": 30.895, "west": 120.59, "east": 120.61}
+    for hours, site in enumerate([first, first, third], start=1):
+        review = create(
+            writer,
+            "/records",
+            body=f"探店{hours}",
+            kind="review",
+            visibility="public",
+            location_id=site,
+            display_location_id=site,
+            occurred_at=(core.now() - timedelta(hours=hours)).isoformat(),
+        )
+        assert fan.put(f"{API}/favorites/record/{review['id']}").is_success
+    create(
+        writer, "/records", body="楼下有猫", visibility="public", location_id=second, display_location_id=second
+    )
+    unbounded = create(client, path, sort="hot")
+    assert [c["body"] for c in unbounded["items"]] == ["探店1", "探店2", "探店3", "楼下有猫"]
+    start = create(client, path, sort="hot", bounds=bounds, limit=2)
+    assert [c["body"] for c in start["items"]] == ["探店1", "楼下有猫"]
+    end = create(client, path, sort="hot", bounds=bounds, cursor=start["next_cursor"])
+    assert [c["body"] for c in end["items"]] == ["探店3", "探店2"] and end["next_cursor"] is None
+    narrower = create(client, path, sort="hot", bounds={**bounds, "north": 30.9005})
+    assert [c["body"] for c in narrower["items"]] == ["探店1", "探店2"]
+
+
 def test_feed_pending_questions_respect_area_visibility_and_answers(client, make_user):
     asker, helper = make_user("asker"), make_user("helper")
     _, region, _, point = make_directory(asker)
@@ -355,6 +483,8 @@ def test_sample_trails_use_only_elapsed_time():
 
 def test_sample_data_is_optional_and_reusable(client, make_user, monkeypatch):
     from collections import defaultdict
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
 
     from app.samples import DEMO_ID, JOURNALS, TRAIL_ID, populate
 
@@ -364,14 +494,17 @@ def test_sample_data_is_optional_and_reusable(client, make_user, monkeypatch):
         populate(db)
     with core.SessionLocal.begin() as db:
         populate(db)
-        assert db.query(core.User).count() == 36
-        assert db.query(core.Place).filter_by(kind="place").count() == 118
+        assert db.query(core.User).count() == 44
+        assert db.query(core.Place).filter_by(kind="place", scope="public").count() == 156
+        assert db.query(core.Place).filter_by(kind="place", scope="private", owner_id=DEMO_ID).count() == 4
         public = db.query(core.Record).filter_by(visibility="public").all()
-        assert len(public) == 227
+        assert len(public) == 271
+        assert sorted(len(r.media_ids) for r in public if len(r.media_ids) > 1) == [3, 4, 4, 5]
+        assert sum(r.expires_at is None for r in public) == 268
         notes = [r for r in public if r.kind == "note"]
-        assert len(notes) == 174 and sum(bool(r.media_ids) for r in notes) == 81
+        assert len(notes) == 218 and sum(bool(r.media_ids) for r in notes) == 105
         authors = {u.id for u in db.query(core.User) if u.avatar_id and u.password_hash != "!"}
-        assert len(authors) == 36
+        assert len(authors) == 44
         assert authors == {r.author_id for r in public}
     feed = create(client, "/discovery/feed")["items"]
     assert {item["kind"] for item in feed[:4]} == {"note", "review"}
@@ -382,7 +515,11 @@ def test_sample_data_is_optional_and_reusable(client, make_user, monkeypatch):
     questions = client.get(API + "/questions?limit=100").json()["items"]
     assert len(questions) == 18
     assert sum(item["answer_count"] for item in questions) == 10
-    assert len(create(client, "/mates/search", limit=100)["items"]) == 30
+    assert len(create(client, "/mates/search", limit=100)["items"]) == 44
+    meals = create(client, "/mates/search", meals_only=True, limit=100)["items"]
+    assert len(meals) == 18
+    assert all(m["meal_type"] and m["mode"] == "offline" for m in meals)
+    assert any(m["node"] and m["windows"] and m["preferences"] for m in meals)
     assert len(create(client, "/mates/search", q="江西菜")["items"]) >= 2
     member = make_user("new_member")
     create(member, "/questions/" + questions[0]["id"] + "/answers", body="我的体验")
@@ -395,6 +532,15 @@ def test_sample_data_is_optional_and_reusable(client, make_user, monkeypatch):
     assert client.get(API + "/config").json()["demo_enabled"]
     demo = create(client, "/auth/demo")
     assert demo["id"] == DEMO_ID and demo["display_name"] == "微小派"
+    rooms = client.get(API + "/conversations").json()["items"]
+    lunch = [row for row in rooms if row["user"]["handle"] == "after_rain"]
+    assert len(lunch) == 1
+    url = API + "/conversations/" + lunch[0]["id"] + "/messages"
+    card = client.get(url).json()["meal"]
+    assert card["status"] == "pending" and card["sender_id"] == lunch[0]["user"]["id"]
+    local = datetime.fromisoformat(card["starts_at"]).astimezone(ZoneInfo("Asia/Shanghai"))
+    assert local.weekday() < 5 and local.strftime("%H:%M") == "12:10"
+    assert member.get(url).status_code == 404
     groups = client.get(API + "/groups").json()["items"]
     assert {g["name"] for g in groups} == {"恋人", "朋友", "亲人"}
     people = client.get(API + "/friends").json()["items"]
@@ -409,6 +555,13 @@ def test_sample_data_is_optional_and_reusable(client, make_user, monkeypatch):
     assert {u for r in mine for u in r["recipient_ids"]} == friends
     assert any(r["id"] == TRAIL_ID and r["visibility"] == "private" for r in mine)
     assert member.get(API + "/records/" + TRAIL_ID).status_code == 404
+    life = client.get(API + "/me/life").json()["items"]
+    assert {r["place"]["city"] for r in life if r["place"]} == {"武汉", "长沙", "南昌"}
+    assert sum(bool(r["duration_minutes"]) for r in life) >= 25
+    moments = client.get(API + "/pair-days/" + partner["id"]).json()["moments"]
+    mine_here = {r["place_id"] for r in moments if r["author_id"] == DEMO_ID}
+    theirs = {r["place_id"] for r in moments if r["author_id"] == partner["id"]}
+    assert mine_here & theirs and {"pat", "sticker"} <= {m["reaction"] for m in moments}
     inbox = client.get(API + "/records?scope=inbox&limit=100").json()["items"]
     assert len(inbox) == 66
     originals = {entry.text for key, entries in JOURNALS.items() if key != demo["handle"] for entry in entries}
@@ -427,6 +580,85 @@ def test_sample_data_is_optional_and_reusable(client, make_user, monkeypatch):
     shared = API + "/media/" + inbox[0]["media_ids"][0]
     assert client.get(shared).is_success
     assert member.get(shared).status_code == 404
+
+
+def test_existing_demo_gets_nearby_notes_only_once(client, monkeypatch):
+    from app import samples
+
+    monkeypatch.setenv("TRACE_SAMPLE", "1")
+    with core.SessionLocal.begin() as db, monkeypatch.context() as legacy:
+        legacy.setattr(samples, "_seed_nearby", lambda *_: None)
+        samples.populate(db)
+        original = {row.id for row in db.query(core.Record)}
+    with core.SessionLocal.begin() as db:
+        samples.populate(db)
+        added = {row.id for row in db.query(core.Record)} - original
+
+    feed = create(
+        client, "/discovery/feed", kind="note", sort="distance",
+        center={"lat": 30.5871, "lon": 114.2918}, radius_m=1000, limit=100,
+    )["items"]
+    nearby = [row for row in feed if row["id"] in added]
+    assert len(nearby) == len(added) == 12
+    assert len({row["place"]["id"] for row in nearby if row["distance_m"] <= 500}) == 10
+    assert all(row["like_count"] == 0 and row["author"]["handle"].startswith("example_") for row in nearby)
+    assert client.get(API + "/media/" + nearby[0]["media_ids"][0]).is_success
+
+    with core.SessionLocal.begin() as db:
+        db.get(core.Record, samples.NEARBY_ID).status = "deleted"
+        db.get(core.Record, nearby[-1]["id"]).body = "改过的日常"
+    with core.SessionLocal.begin() as db:
+        samples.populate(db)
+        assert {row.id for row in db.query(core.Record)} == original | added
+        assert db.get(core.Record, samples.NEARBY_ID).status == "deleted"
+        assert db.get(core.Record, nearby[-1]["id"]).body == "改过的日常"
+
+
+def test_campus_preview_upgrades_existing_demo_without_claiming_a_visitors_handle(client, make_user, monkeypatch):
+    from app import samples
+
+    monkeypatch.setenv("TRACE_SAMPLE", "1")
+    monkeypatch.setattr(samples, "CAMPUS_FILE", samples.CAMPUS_FILE.with_name("campus.json"))
+    with core.SessionLocal.begin() as db, monkeypatch.context() as legacy:
+        legacy.setattr(samples, "_seed_campus", lambda *_: None)
+        samples.populate(db)
+        original = {row.id for row in db.query(core.Record)}
+    assert client.get(API + "/config").json()["nearby_demo"] is None
+    visitor = make_user("orange_tutor").get(API + "/me").json()
+    with core.SessionLocal.begin() as db:
+        samples.populate(db)
+        added = {row.id for row in db.query(core.Record)} - original
+    site = client.get(API + "/config").json()["nearby_demo"]
+    assert site["name"] == "青柠广场"
+    center = {"lat": site["lat"], "lon": site["lon"]}
+    assert core.distance_m(center["lat"], center["lon"], 30.50120, 114.40050) < 5
+    matches = client.get(API + "/places", params={"q": "青柠小广场"}).json()["items"]
+    assert [place["name"] for place in matches[0]["path"]] == ["武汉", "洪山区", "江城大学", "青柠广场"]
+    opts = dict(kind="note", sort="nearby", center=center, limit=100)
+    close = create(client, "/discovery/feed", radius_m=500, **opts)["items"]
+    assert close[0]["place"]["id"] == matches[0]["id"] and close[0]["distance_m"] == 0
+    assert close[0]["comment_count"] and close[0]["media_ids"]
+    assert {"晴川教学楼", "一食堂", "星野草坪"} <= {row["place"]["name"] for row in close}
+    assert len(added.intersection(row["id"] for row in close if not row["expires_at"])) == 18
+    wide = create(client, "/discovery/feed", radius_m=1000, **opts)["items"]
+    posts = [row for row in wide if row["id"] in added]
+    assert len(added) == 32 and len(posts) == 29
+    assert close[0]["relay"]["photos"] == close[0]["relay"]["contributors"] == 4
+    album = client.get(API + "/relays/" + close[0]["relay"]["id"]).json()
+    assert len(album["items"]) == 4 and album["place_id"] == matches[0]["id"]
+    assert sorted(row["share_duration"] for row in posts if row["expires_at"]) == ["24h", "2h", "2h"]
+    assert len({row["place"]["id"] for row in posts}) == 26
+    assert any(row["place"]["name"] == "大学城图书馆" and row["distance_m"] > 500 for row in posts)
+    authors = {row["author"]["id"] for row in posts}
+    assert len(authors) == 8 and visitor["id"] not in authors
+    with core.SessionLocal.begin() as db:
+        db.get(core.Record, close[0]["id"]).status = "deleted"
+    with core.SessionLocal.begin() as db:
+        samples.populate(db)
+        assert {row.id for row in db.query(core.Record)} == original | added
+        assert db.get(core.Record, close[0]["id"]).status == "deleted"
+    monkeypatch.delenv("TRACE_SAMPLE")
+    assert client.get(API + "/config").json()["nearby_demo"] is None
 
 
 def test_existing_demo_adds_only_private_trails_once(monkeypatch):
@@ -539,6 +771,42 @@ def test_profile_upgrade_preserves_visitors_revocations_and_edits(make_user, mon
     assert visitor.get(API + "/me").json()["display_name"] == "林晚"
 
 
+def test_life_upgrade_preserves_revocations_and_does_not_refresh_timed_posts(monkeypatch):
+    from datetime import UTC, datetime
+
+    from app import samples
+    from app.modules.records import revoke_pair
+
+    instant = datetime(2026, 1, 5, 10, tzinfo=UTC)
+    monkeypatch.setattr(samples, "now", lambda: instant)
+    monkeypatch.setenv("TRACE_SAMPLE", "1")
+    with core.SessionLocal.begin() as db, monkeypatch.context() as legacy:
+        legacy.setattr(samples, "_seed_life", lambda *_: None)
+        legacy.setattr(samples, "_seed_campus_moments", lambda *_: None)
+        samples.populate(db)
+        partner = db.query(core.User).filter_by(handle="linwan").one()
+        revoke_pair(db, samples.DEMO_ID, partner.id)
+        entry = db.query(core.Record).filter_by(author_id=samples.DEMO_ID, body=samples.TRAILS[2][0].text).one()
+        entry.version += 1
+        changed = entry.id
+        before = {r.id for r in db.query(core.Record)}
+    with core.SessionLocal.begin() as db:
+        samples.populate(db)
+        assert db.get(core.Record, changed).duration_minutes is None
+        new = [r for r in db.query(core.Record) if r.id not in before]
+        assert all(r.visibility != "selected" for r in new)
+        assert {core.utc(r.occurred_at).year for r in new if r.visibility == "private"} == {2024, 2025}
+        deadlines = {r.id: r.expires_at for r in new if r.expires_at}
+        assert len(deadlines) == 3
+        db.get(core.Record, samples.LIFE_ID).status = "deleted"
+    instant += timedelta(days=10)
+    with core.SessionLocal.begin() as db:
+        samples.populate(db)
+        assert db.get(core.Record, samples.LIFE_ID).status == "deleted"
+        assert len(before) + len(new) == db.query(core.Record).count()
+        assert {r.id: r.expires_at for r in db.query(core.Record) if r.expires_at} == deadlines
+
+
 def test_sample_import_skips_existing_installation(client, make_user, monkeypatch):
     from app.samples import populate
 
@@ -562,6 +830,6 @@ def test_original_samples_upgrade_without_taking_over_visitors(client, make_user
     with core.SessionLocal.begin() as db:
         populate(db)
         assert original.issubset({r.id for r in db.query(core.Record)})
-        assert db.query(core.User).count() == 37
+        assert db.query(core.User).count() == 45
     assert visitor.get(API + "/me").json() == before
     assert create(client, "/auth/demo")["id"] == DEMO_ID != before["id"]

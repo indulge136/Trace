@@ -127,7 +127,7 @@ onBeforeUnmount(() => {
       <section v-if="editing" class="card stack">
         <h3>选择愿意参与的足迹</h3>
         <small
-          >仅列出公共地点。标为「非公开」的足迹也可单独授权地点与日期。新记录不会自动加入，编辑或删除后该条授权失效。</small
+          >仅列出公共地点。标为「非公开」的地点和日期也可单独授权。新记录需手动选择，修改、删除足迹或限时分享结束后，该条授权失效。</small
         >
         <template v-if="data.candidates.length">
           <input v-model="query" type="search" placeholder="搜索地点或日期" />

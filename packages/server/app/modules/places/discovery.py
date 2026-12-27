@@ -1,6 +1,7 @@
 from collections import defaultdict
 from datetime import date, timedelta
 from math import inf
+from typing import Literal
 
 from fastapi import APIRouter
 from sqlalchemy import select, text
@@ -25,15 +26,17 @@ from app.core import (
 
 from .directory import detail, find_places, norm, rank_place
 from .questions import search_questions, state_of, visible_questions
-from .schemas import Discovery
+from .schemas import Discovery, DiscoveryFeed
 
 router = APIRouter(tags=["发现与搜索"])
 
 
-def visible_records(db: DB, viewer: User | None, node_ids: set[str] | None = None):
+def visible_records(db: DB, viewer: User | None, node_ids: set[str] | None = None, *, exclude_own=False):
     from app.modules.records import public_cards
 
-    stmt = select(Record).where(Record.visibility == "public", Record.status == "active")
+    stmt = select(Record).where(Record.visibility == "public", Record.status == "active", Record.share_active)
+    if exclude_own and viewer:
+        stmt = stmt.where(Record.author_id != viewer.id)
     if node_ids is not None:
         stmt = stmt.where(Record.display_location_id.in_(node_ids))
     yield from public_cards(
@@ -47,7 +50,10 @@ def matches(item: dict, needle: str, topics: set[str]) -> bool:
         return False
     if not needle:
         return True
-    return any(needle in norm(text) for text in [item["body"], *(t["name"] for t in tags)])
+    fields = [item["body"], *(t["name"] for t in tags)]
+    if "relay" in item:
+        fields.append(item["relay"]["prompt"])
+    return any(needle in norm(text) for text in fields)
 
 
 @router.get("/search")
@@ -60,6 +66,7 @@ def search(
     cursor: str | None = None,
     limit: int = 20,
     topic_id: str | None = None,
+    record_kind: Literal["review", "note"] | None = None,
     has_media: bool = False,
     since: date | None = None,
     until: date | None = None,
@@ -79,6 +86,8 @@ def search(
         nodes = descendant_ids(db, get_place(db, node_id).id) if node_id else None
         groups["records"] = []
         for _, card in visible_records(db, viewer, nodes):
+            if record_kind and card["kind"] != record_kind:
+                continue
             if has_media and not card["media_ids"]:
                 continue
             day = date.fromisoformat(card["occurred_at"])
@@ -152,8 +161,43 @@ def heat(card: dict, age: timedelta) -> float:
     return (1 + points) / (1 + weeks) ** 1.4
 
 
+def viewport_cards(popular: list[dict], recent_notes: list[dict]) -> list[dict]:
+    """Mix hot posts with new notes, then show each place once before its next post."""
+    mixed = {}
+    for index, card in enumerate(popular):
+        mixed[card["id"]] = card
+        if index < len(recent_notes):
+            note = recent_notes[index]
+            mixed[note["id"]] = note
+
+    # Build the rounds before pagination so changing page size preserves the same order.
+    counts = defaultdict(int)
+    rounds = defaultdict(list)
+    for card in mixed.values():
+        place_id = card["place"]["id"]
+        rounds[counts[place_id]].append(card)
+        counts[place_id] += 1
+    return [card for batch in rounds.values() for card in batch]
+
+
+def collapse_relays(cards):
+    """One map card per relay. Only use rows matching this viewport, search and viewer."""
+    positions = {}
+    result = []
+    for card in cards:
+        relay = card.get("relay")
+        if relay and relay["id"] in positions:
+            if card["id"] == relay["source_id"]:
+                result[positions[relay["id"]]] = card
+            continue
+        if relay:
+            positions[relay["id"]] = len(result)
+        result.append(card)
+    return result
+
+
 @router.post("/discovery/feed")
-def feed(body: Discovery, db: DB, viewer: Viewer):
+def feed(body: DiscoveryFeed, db: DB, viewer: Viewer):
     """A post is the unit of discovery, even when several share one point."""
     from app.modules.mates import canonical_topics
 
@@ -182,11 +226,13 @@ def feed(body: Discovery, db: DB, viewer: Viewer):
             }
             rows.append((card, utc(q.created_at)))
     else:
-        for record, card in visible_records(db, viewer, ids):
+        for record, card in visible_records(db, viewer, ids, exclude_own=body.sort == "nearby"):
             if body.kind in ("review", "note") and record.kind != body.kind:
                 continue
             rows.append((card, utc(record.occurred_at)))
 
+    map_view = body.sort == "hot" and body.bounds is not None
+    recent_notes = []
     ranked = []
     for card, published in rows:
         place = card["place"]
@@ -199,15 +245,27 @@ def feed(body: Discovery, db: DB, viewer: Viewer):
         if body.center and distance is None:
             continue
         card["distance_m"] = round(distance) if distance is not None else None
-        score = heat(card, instant - published) if card["kind"] != "question" else 0
-        nearby = body.sort == "distance" or (body.center and card["kind"] == "question")
-        priority = (distance if distance is not None else inf) if nearby else 0
-        if body.sort == "latest":
-            score = 0
+        if body.sort == "nearby":
+            # Compare in hours. Give quiet posts up to six hours of headroom over busy ones.
+            age_hours = (instant - published) / timedelta(hours=1)
+            interactions = card["like_count"] + card["favorite_count"] + card["comment_count"]
+            priority = age_hours + 24 * distance / body.radius_m + min(12, interactions) / 2
+            score = int(card["kind"] == "note")
+        else:
+            by_distance = body.sort == "distance" or (body.center and card["kind"] == "question")
+            priority = distance if by_distance else 0
+            score = heat(card, instant - published) if not waiting and body.sort != "latest" else 0
+        if map_view and card["kind"] == "note":
+            recent_notes.append(card)
         ranked.append(((priority, -score, -published.timestamp(), card["id"]), card))
     ranked.sort(key=lambda row: row[0])
+    cards = [card for _, card in ranked]
+    if map_view:
+        cards = viewport_cards(cards, recent_notes)
+    if body.sort in ("nearby", "hot"):
+        cards = collapse_relays(cards)
     result = page(
-        [card for _, card in ranked],
+        cards,
         body.cursor,
         body.limit,
         filters=body.model_dump(exclude={"cursor", "limit"}),

@@ -8,60 +8,49 @@ import type { FeedRecord, Engagement } from '@/types'
 const props = defineProps<{ record: FeedRecord; detail?: boolean }>()
 const emit = defineEmits<{
   comment: []
-  change: [state: Omit<Engagement, 'comment_count'>]
+  change: [state: Omit<Engagement, 'comment_count'>, id: string]
 }>()
 const app = useApp()
 const router = useRouter()
 const pending = ref(false)
-const liked = ref(false),
-  favorited = ref(false),
-  likes = ref(0),
-  favorites = ref(0)
-function sync(record: FeedRecord) {
-  liked.value = record.liked
-  favorited.value = record.favorited
-  likes.value = record.like_count
-  favorites.value = record.favorite_count
+function engagement({ liked, favorited, like_count, favorite_count }: Engagement) {
+  return { liked, favorited, like_count, favorite_count }
 }
+const state = ref(engagement(props.record))
 watch(
   () => props.record,
-  (record) => {
-    if (!pending.value) sync(record)
+  (record, before) => {
+    if (!pending.value || record.id !== before.id) state.value = engagement(record)
   },
-  { immediate: true },
 )
 async function toggle(kind: 'like' | 'favorite') {
   if (pending.value || !app.requireLogin()) return
   const id = props.record.id
-  const enabled = kind === 'like' ? liked : favorited
-  const count = kind === 'like' ? likes : favorites
+  const enabled = kind === 'like' ? 'liked' : 'favorited'
+  const count = kind === 'like' ? 'like_count' : 'favorite_count'
   const path = kind === 'like' ? '/records/' + id + '/like' : '/favorites/record/' + id
-  const previous = { enabled: enabled.value, count: count.value }
-  enabled.value = !previous.enabled
-  count.value = Math.max(0, previous.count + (enabled.value ? 1 : -1))
+  const previous = state.value
+  const next = { ...previous, [enabled]: !previous[enabled] }
+  next[count] = Math.max(0, previous[count] + (next[enabled] ? 1 : -1))
+  state.value = next
   pending.value = true
   try {
-    const data = await api<Partial<Engagement> | null>(path, { method: enabled.value ? 'PUT' : 'DELETE' })
-    if (data) {
-      liked.value = data.liked ?? liked.value
-      likes.value = data.like_count ?? likes.value
-      favorited.value = data.favorited ?? favorited.value
-      favorites.value = data.favorite_count ?? favorites.value
+    const data = await api<Partial<Engagement> | null>(path, { method: next[enabled] ? 'PUT' : 'DELETE' })
+    // A swipe can change the displayed post before the server replies.
+    const saved = {
+      liked: data?.liked ?? next.liked,
+      like_count: data?.like_count ?? next.like_count,
+      favorited: data?.favorited ?? next.favorited,
+      favorite_count: data?.favorite_count ?? next.favorite_count,
     }
-    emit('change', {
-      liked: liked.value,
-      like_count: likes.value,
-      favorited: favorited.value,
-      favorite_count: favorites.value,
-    })
-    if (kind === 'favorite') app.toast(favorited.value ? '已加入我的收藏' : '已取消收藏')
+    if (id === props.record.id) state.value = saved
+    emit('change', saved, id)
+    if (kind === 'favorite') app.toast(saved.favorited ? '已加入我的收藏' : '已取消收藏')
   } catch (e) {
-    enabled.value = previous.enabled
-    count.value = previous.count
+    if (id === props.record.id) state.value = previous
     app.toast((e as Error).message, 'error')
   } finally {
     pending.value = false
-    if (id !== props.record.id) sync(props.record)
   }
 }
 function label(total: number, fallback: string) {
@@ -77,16 +66,16 @@ function comment() {
   <div class="engagement" :class="{ detail }" @click.stop>
     <button
       type="button"
-      :aria-label="liked ? '取消点赞' : '点赞'"
-      :aria-pressed="liked"
+      :aria-label="state.liked ? '取消点赞' : '点赞'"
+      :aria-pressed="state.liked"
       :disabled="pending"
-      :class="{ liked }"
+      :class="{ liked: state.liked }"
       @click="toggle('like')"
     >
-      <Heart :size="detail ? 20 : 16" :fill="liked ? 'currentColor' : 'none'" /><span v-if="detail">{{
-        liked ? '已赞' : '点赞'
+      <Heart :size="detail ? 20 : 16" :fill="state.liked ? 'currentColor' : 'none'" /><span v-if="detail">{{
+        state.liked ? '已赞' : '点赞'
       }}</span
-      >{{ label(likes, '赞') }}
+      >{{ label(state.like_count, '赞') }}
     </button>
     <button type="button" aria-label="评论" @click="comment">
       <MessageCircle :size="detail ? 20 : 16" /><span v-if="detail">评论</span
@@ -94,16 +83,16 @@ function comment() {
     </button>
     <button
       type="button"
-      :aria-label="favorited ? '取消收藏' : '收藏'"
-      :aria-pressed="favorited"
+      :aria-label="state.favorited ? '取消收藏' : '收藏'"
+      :aria-pressed="state.favorited"
       :disabled="pending"
-      :class="{ favorited }"
+      :class="{ favorited: state.favorited }"
       @click="toggle('favorite')"
     >
-      <Bookmark :size="detail ? 20 : 16" :fill="favorited ? 'currentColor' : 'none'" /><span v-if="detail">{{
-        favorited ? '已收藏' : '收藏'
-      }}</span
-      >{{ label(favorites, '收藏') }}
+      <Bookmark :size="detail ? 20 : 16" :fill="state.favorited ? 'currentColor' : 'none'" /><span
+        v-if="detail"
+        >{{ state.favorited ? '已收藏' : '收藏' }}</span
+      >{{ label(state.favorite_count, '收藏') }}
     </button>
   </div>
 </template>
@@ -115,16 +104,17 @@ function comment() {
   font-variant-numeric: tabular-nums;
 }
 button {
-  font-size: 12px;
+  font-size: 13px;
+  font-weight: 600;
   line-height: 1.2;
-  min-height: 36px;
-  min-width: 40px;
+  min-height: 38px;
+  min-width: 42px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 4px;
   padding: 0 6px;
-  border-radius: 9px;
+  border-radius: 20px;
   transition:
     color 0.15s,
     background 0.15s,
@@ -138,10 +128,10 @@ button:disabled {
   opacity: 1;
 }
 .liked {
-  color: #d7455c;
+  color: #d13751;
 }
 .favorited {
-  color: #c07a10;
+  color: #a96609;
 }
 button[aria-pressed='true'] svg {
   animation: pop 0.28s ease-out;
@@ -151,7 +141,7 @@ button[aria-pressed='true'] svg {
   margin: 0;
   justify-content: space-around;
   gap: 5px;
-  color: #465e57;
+  color: #40554a;
   border-top: 1px solid var(--line);
   padding-top: 8px;
 }
@@ -163,11 +153,11 @@ button[aria-pressed='true'] svg {
 }
 @media (hover: hover) {
   button:hover {
-    background: var(--bg);
+    background: var(--soft);
     color: var(--brand);
   }
   button.liked:hover {
-    color: #d7455c;
+    color: #d13751;
   }
 }
 @media (max-width: 370px) {

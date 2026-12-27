@@ -15,6 +15,7 @@ export const useApp = defineStore('app', () => {
   const config = ref({
     sample: false,
     demo_enabled: false,
+    nearby_demo: null as { label: string; name: string; lat: number; lon: number } | null,
     tile_url: '',
     visits_enabled: false,
     amap_key: '',
@@ -55,6 +56,10 @@ export const useApp = defineStore('app', () => {
     if (me.value?.id !== next?.id) {
       invalidateAccount()
       decide(false)
+    } else if (me.value && next && (next.version ?? 0) < (me.value.version ?? 0)) {
+      // A background refresh can arrive after the user saves new sharing defaults.
+      unread.value = next.unread_count || 0
+      return
     }
     me.value = next
     unread.value = next?.unread_count || 0

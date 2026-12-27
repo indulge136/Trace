@@ -17,8 +17,8 @@ from starlette.exceptions import HTTPException
 
 from app import media
 from app.core import COOKIE, DATA_DIR, DB, SessionLocal, page_context, token_hash, uid
-from app.modules import maps, mates, places, record_engagement, records, social
-from app.modules.capsules import router as capsule_router
+from app.modules import life, maps, mates, places, record_engagement, records, relays, social
+from app.modules.capsules import cleanup_expired as cleanup_letters, router as capsule_router
 from app.modules.health import router as health_router
 from app.modules.atlas.router import router as atlas_router
 from app.modules.visits.router import router as visits_router
@@ -27,6 +27,9 @@ from app.modules.visits.service import enabled as visits_enabled
 
 
 def maintenance():
+    with SessionLocal.begin() as db:
+        cleanup_letters(db)
+        places.signals.cleanup_expired(db)
     with SessionLocal() as db:
         media.cleanup(db)
 
@@ -37,7 +40,7 @@ async def worker():
         try:
             await asyncio.to_thread(maintenance)
         except Exception as exc:
-            logging.getLogger("uvicorn.error").error("Media cleanup failed (%s)", type(exc).__name__)
+            logging.getLogger("uvicorn.error").error("Scheduled cleanup failed (%s)", type(exc).__name__)
 
 
 @asynccontextmanager
@@ -85,6 +88,8 @@ for router in (
     places.router,
     mates.router,
     records.router,
+    relays.router,
+    life.router,
     capsule_router,
     record_engagement.router,
     media.router,
@@ -102,16 +107,20 @@ def config(db: DB):
     tile_url = os.getenv("TRACE_TILE_URL", "default")
     sample = os.getenv("TRACE_SAMPLE") == "1"
     demo_enabled = False
+    nearby_demo = None
     if sample:
-        from app.samples import demo_available
+        from app.samples import campus_center, demo_available
 
         demo_enabled = demo_available(db)
+        if demo_enabled:
+            nearby_demo = campus_center(db)
     return {
         "testing": os.getenv("TRACE_E2E") == "1",
         "max_images": 9,
         "max_image_bytes": media.MAX_BYTES,
         "sample": sample,
         "demo_enabled": demo_enabled,
+        "nearby_demo": nearby_demo,
         "amap_key": maps.js_key(),
         "amap_services": maps.online(),
         "visit_example": preview.example() if demo_enabled else None,
@@ -247,4 +256,6 @@ if (web_root / "assets").is_dir():
     def frontend(path: str):
         if path.startswith("api/"):
             raise HTTPException(404)
+        if path in {"photo-share.js", "trace.webmanifest", "trace.svg"}:
+            return FileResponse(web_root / path)
         return FileResponse(web_root / "index.html")

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import TimeZoneField from '@/components/TimeZoneField.vue'
 import { ref, computed, watch } from 'vue'
 import { useAtlas, stamp, type Book, type Stop } from './state'
 import { instant, localInput } from '@/time'
@@ -182,7 +183,7 @@ async function submit() {
             </select>
           </label>
           <label class="field">到访时间<input required type="time" v-model="time" /></label>
-          <label class="field">所在地时区<input v-model="zone" required placeholder="Asia/Shanghai" /></label>
+          <TimeZoneField v-model="zone" label="所在地时区" />
           <div v-if="duplicates.length" class="stack keeps">
             当天已记录过这个地点
             <button type="button" class="btn" v-for="s in duplicates" :key="s.id" @click="attach(s, current)">

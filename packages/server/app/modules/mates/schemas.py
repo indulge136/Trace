@@ -1,3 +1,4 @@
+from datetime import date
 from typing import Annotated, Literal, Self
 
 from pydantic import (
@@ -9,7 +10,7 @@ from pydantic import (
     model_validator,
 )
 
-from .schedule import TimeRange, Window
+from .schedule import TimeRange, Window, ZonedTime
 
 
 class Input(BaseModel):
@@ -18,6 +19,7 @@ class Input(BaseModel):
 
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
 Mode = Literal["online", "offline", "either"]
+MealType = Literal["早餐", "午餐", "下午茶", "晚餐", "夜宵", "不限餐次"]
 Recruitment = Literal["open", "paused", "closed"]
 
 
@@ -56,6 +58,7 @@ class TemplateInput(Input):
 
 
 class PostPatch(Input):
+    meal_type: MealType | None = None
     title: str | None = Field(default=None, max_length=120)
     body: str | None = Field(default=None, min_length=1, max_length=3000)
     mode: Mode | None = None
@@ -90,6 +93,8 @@ class Center(Input):
 
 
 class MateSearch(Input):
+    meals_only: bool = False
+    meal_type: MealType | None = None
     q: str = Field(default="", max_length=300)
     mode: Literal["all", "online", "offline"] = "all"
     node_id: str | None = None
@@ -123,6 +128,20 @@ class MateSearch(Input):
         if sum((span.end_at - span.start_at).days for span in self.time_ranges) > 3660:
             raise ValueError("查询时间过长，请分段查找")
         return self
+
+
+class MealWeekQuery(ZonedTime):
+    filters: MateSearch = Field(default_factory=MateSearch)
+
+
+class MealDay(TimeRange):
+    day: date
+    counts: dict[MealType, int] = Field(default_factory=dict)
+
+
+class MealWeek(Input):
+    days: list[MealDay]
+    flexible_count: int
 
 
 class ReplyPatch(Input):

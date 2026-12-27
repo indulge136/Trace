@@ -3,6 +3,11 @@ import type { Place, Topic, User } from '@/types'
 
 export type { Page } from '@/types'
 
+export function postDistance(meters?: number | null) {
+  if (meters == null) return ''
+  return meters < 1000 ? meters + ' 米' : (meters / 1000).toFixed(1) + ' 公里'
+}
+
 export interface PlaceDetails extends Place {
   children: Place[]
   version: number

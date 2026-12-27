@@ -13,11 +13,13 @@ function goBack() {
 
 <template>
   <section class="soc-view">
-    <header class="soc-head">
+    <header class="soc-head" :class="{ 'mobile-toolbar': !guest }">
       <button v-if="back" type="button" class="soc-icon soc-back" aria-label="返回" @click="goBack">
         <ArrowLeft />
       </button>
-      <h1 class="soc-grow">{{ title }}</h1>
+      <h1 class="soc-grow">
+        <span>{{ title }}</span>
+      </h1>
       <slot v-if="app.me || guest" name="actions" />
     </header>
     <div v-if="!app.me && !guest" class="soc-card soc-blank">

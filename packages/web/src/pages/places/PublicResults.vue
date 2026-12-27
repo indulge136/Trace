@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref, watch } from 'vue'
-import { ChevronRight, Image, ListFilter, MapPin, X } from 'lucide-vue-next'
+import { ChevronRight, Image, ListFilter, MapPin, Map as MapIcon, X } from 'lucide-vue-next'
 import { api } from '@/api/client'
 import { useApp } from '@/store'
 import type { FeedRecord, Place, Topic, User } from '@/types'
@@ -11,8 +11,16 @@ import Modal from '@/components/Modal.vue'
 import RecordCard from '@/components/RecordCard.vue'
 import QuestionCard from './QuestionCard.vue'
 import { type Page, type Question, parentNames, placeKind } from './shared'
+import { hasExpired, useExpiry } from '../records/expiry'
 
-const props = defineProps<{ scope: string; q: string; node?: string; refreshKey?: number }>()
+const props = defineProps<{
+  scope: string
+  q: string
+  node?: string
+  refreshKey?: number
+  recordView?: 'now' | 'note' | 'review' | 'mine'
+}>()
+const journal = computed(() => props.recordView === 'mine' || props.recordView === 'now')
 const emit = defineEmits<{ records: [items: FeedRecord[]] }>()
 const app = useApp()
 const results = ref<(Place | Question | FeedRecord | MatePost | Topic | User)[]>([])
@@ -30,6 +38,14 @@ const filterCount = computed(
       .filter((x) => x !== false).length,
 )
 let seq = 0
+useExpiry(
+  () => (props.scope === 'records' ? (results.value as FeedRecord[]) : []),
+  () => {
+    results.value = (results.value as FeedRecord[]).filter((record) => !hasExpired(record))
+    load()
+  },
+  () => load(),
+)
 
 async function load(more = false) {
   const current = ++seq
@@ -42,7 +58,11 @@ async function load(more = false) {
   const params = new URLSearchParams({ scope: props.scope, q: props.q.trim() })
   if (props.node) params.set('node_id', props.node)
   if (cursor.value) params.set('cursor', cursor.value)
-  if (props.scope === 'records') {
+  if (journal.value) {
+    params.set('scope', props.recordView === 'mine' ? 'mine' : 'public')
+    if (props.recordView === 'now') params.set('recent', 'true')
+  } else if (props.scope === 'records') {
+    if (props.recordView) params.set('record_kind', props.recordView)
     const f = applied.value
     if (f.has_media) params.set('has_media', 'true')
     if (f.since) params.set('since', f.since)
@@ -51,11 +71,20 @@ async function load(more = false) {
     if (f.wait !== '') params.set('max_wait_min', String(f.wait))
   }
   try {
-    const data = await api<Page<(typeof results.value)[number]>>('/search?' + params)
+    const data = await api<Page<(typeof results.value)[number]>>(
+      (journal.value ? '/records?' : '/search?') + params,
+    )
     if (current !== seq) return
     results.value = more ? results.value.concat(data.items) : data.items
     cursor.value = data.next_cursor
-    if (!more && props.scope === 'records' && props.node && !props.q && !filterCount.value)
+    if (
+      !more &&
+      props.scope === 'records' &&
+      !props.recordView &&
+      props.node &&
+      !props.q &&
+      !filterCount.value
+    )
       emit('records', data.items as FeedRecord[])
   } catch (e) {
     if (current === seq) error.value = (e as Error).message
@@ -69,7 +98,7 @@ function apply(clear = false) {
   load()
 }
 watch(
-  () => [props.scope, props.q, props.node, props.refreshKey, app.me?.id],
+  () => [props.scope, props.q, props.node, props.refreshKey, app.me?.id, props.recordView],
   () => load(),
   { immediate: true },
 )
@@ -78,7 +107,7 @@ onUnmounted(() => seq++)
 
 <template>
   <div class="stack results">
-    <div v-if="scope === 'records'" class="row wrap">
+    <div v-if="scope === 'records' && !journal" class="row wrap">
       <button
         class="chip"
         :class="{ active: applied.has_media }"
@@ -114,7 +143,7 @@ onUnmounted(() => seq++)
           >
         </RouterLink>
         <RouterLink :to="{ path: '/home/discover', query: { node_id: item.id } }" class="chip"
-          >地图</RouterLink
+          ><MapIcon :size="15" />地图</RouterLink
         >
       </div>
     </template>
@@ -178,10 +207,21 @@ onUnmounted(() => seq++)
 .results {
   overflow-wrap: anywhere;
 }
+.result-place {
+  padding: 14px 16px;
+  transition: border-color 0.18s;
+}
+.result-place:hover,
+a.card:hover {
+  border-color: #a4cfae;
+}
+.result-place .grow:hover {
+  color: var(--brand);
+}
 .result-place small {
   display: block;
   color: var(--muted);
-  margin-top: 5px;
+  margin-top: 2px;
 }
 .result-place a {
   min-width: 0;
@@ -197,6 +237,6 @@ onUnmounted(() => seq++)
   color: var(--brand);
   width: 44px;
   height: 44px;
-  border-radius: 14px;
+  border-radius: 50% 50% 50% 26%;
 }
 </style>

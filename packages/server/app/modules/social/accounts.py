@@ -3,6 +3,7 @@ import os
 import re
 from datetime import timedelta
 from tempfile import SpooledTemporaryFile
+from typing import Annotated, Literal
 from zipfile import ZIP_DEFLATED, ZipFile
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -10,8 +11,8 @@ from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError
 from fastapi import APIRouter, Request, Response
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, Field
-from sqlalchemy import delete, func, or_, select
+from pydantic import BaseModel, Field, StringConstraints, model_validator
+from sqlalchemy import delete, func, or_, select, update
 
 from app.core import (
     COOKIE,
@@ -61,6 +62,34 @@ class Credentials(BaseModel):
     display_name: str | None = Field(None, max_length=30)
 
 
+class QuickRecordSettings(BaseModel):
+    shown: list[Literal[
+        "text", "photo", "voice", "location", "time", "topics", "review", "audience", "shortcuts", "drafts"
+    ]] = Field(max_length=10)
+    photo_limit: Literal[1, 3, 9]
+    visibility: Literal["private", "selected", "public"]
+    share_duration: Literal["30m", "2h", "tonight", "24h"] | None
+    show_location: bool
+    review: bool
+    topics: list[Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)]] = Field(
+        max_length=20
+    )
+
+    @model_validator(mode="after")
+    def validate_editor(self):
+        fields = set(self.shown)
+        content = fields & {"text", "photo", "voice"}
+        if len(fields) != len(self.shown) or (not content and "location" not in fields):
+            raise ValueError("请至少保留文字、照片、语音或地点中的一项")
+        if "review" in fields and (not content or "location" not in fields):
+            raise ValueError("探店需要地点和至少一种内容")
+        if self.visibility != "private" and "audience" not in fields:
+            raise ValueError("分享给他人时必须显示可见范围")
+        if (self.topics and "topics" not in fields) or (self.review and "review" not in fields):
+            raise ValueError("默认主题和探店信息需在编辑时展示")
+        return self
+
+
 class Preferences(BaseModel):
     allow_stranger_contact: bool = True
     personalization: bool = False
@@ -69,6 +98,7 @@ class Preferences(BaseModel):
     default_recipient_ids: list[str] = Field(default_factory=list)
     muted: list[str] = Field(default_factory=list)
     home_node_id: str | None = None
+    quick_record: QuickRecordSettings | None = None
 
 
 class ProfileInput(BaseModel):
@@ -104,6 +134,14 @@ def verify_password(user, password):
     fail(401, "用户号或密码有误", "INVALID_PASSWORD")
 
 
+def profile_settings(settings):
+    # Earlier quick-record presets could hide the location-sharing switch while leaving it on.
+    quick = settings.get("quick_record")
+    if quick and quick.get("show_location") and not {"location", "audience"}.issubset(quick.get("shown", [])):
+        return {**settings, "quick_record": {**quick, "show_location": False}}
+    return settings
+
+
 def me_dict(db, actor):
     from .messaging import unread_total
     from app.modules.visits.models import Task
@@ -112,7 +150,7 @@ def me_dict(db, actor):
         **public_user(actor),
         "role": actor.role,
         "timezone": actor.timezone,
-        "settings": {**Preferences().model_dump(), **actor.settings},
+        "settings": {**Preferences().model_dump(), **profile_settings(actor.settings)},
         "interests": actor.interests,
         "version": actor.version,
         "unread_count": unread_total(db, actor),
@@ -156,11 +194,12 @@ def login(payload: Credentials, db: DB, request: Request, response: Response):
 def enter_demo(db: DB, request: Request, response: Response):
     if os.getenv("TRACE_SAMPLE") != "1":
         fail(404, "展示账号暂不可用")
-    from app.samples import DEMO_ID, demo_available
+    from app.samples import DEMO_ID, campus_signals, demo_available
 
     actor = db.get(User, DEMO_ID, with_for_update=True)
     if actor is None or not demo_available(db):
         fail(404, "展示账号暂不可用")
+    campus_signals(db)
     logout_session(db, request, response)
     login_session(db, actor, response)
     return me_dict(db, actor)
@@ -211,7 +250,7 @@ def update_profile(payload: ProfileInput, request: Request, db: DB, actor: Actor
             from app.core import get_place
 
             get_place(db, prefs["home_node_id"], actor)
-        actor.settings = {**actor.settings, **prefs}
+        actor.settings = profile_settings({**actor.settings, **prefs})
     db.flush()
     return me_dict(db, actor)
 
@@ -252,7 +291,7 @@ def profile(user_id: str, db: DB, viewer: Viewer):
             .order_by(Group.name)
         ).all()
 
-    public_records = (Record.author_id == user_id, Record.visibility == "public")
+    public_records = (Record.author_id == user_id, Record.visibility == "public", Record.share_active)
     record_count, place_count = db.execute(
         select(func.count(Record.id), func.count(Place.id.distinct()))
         .outerjoin(
@@ -328,6 +367,7 @@ def update_password(payload: PasswordChange, db: DB, actor: Actor, response: Res
 def delete_account(payload: PasswordState, db: DB, actor: Actor, response: Response):
     from app.modules.capsules import Capsule
     from app.modules.record_engagement import RecordComment, RecordLike
+    from app.modules.records import Draft
 
     verify_password(actor, payload.current_password)
     uid = actor.id
@@ -347,8 +387,17 @@ def delete_account(payload: PasswordState, db: DB, actor: Actor, response: Respo
     related.update(c.user_high if c.user_low == uid else c.user_low for c in chats)
     for other in sorted(related):
         end_connections(db, uid, other)
+    db.execute(
+        update(Record)
+        .where(Record.author_id == uid, Record.voice_ms.is_not(None))
+        .values(voice=None, voice_ms=None)
+    )
+    for draft in db.scalars(select(Draft).filter_by(owner_id=uid)):
+        if draft.payload.get("voice_pcm"):
+            draft.payload = {**draft.payload, "voice_pcm": None}
     for model, field in [
         (Capsule, Capsule.owner_id),
+        (Capsule, Capsule.sender_id),
         (SessionToken, SessionToken.user_id),
         (ExportJob, ExportJob.user_id),
         (Favorite, Favorite.user_id),
@@ -413,6 +462,7 @@ def stream_zip(file):
 @router.get("/me/exports/{job_id}/download")
 def download_export(job_id: str, db: DB, actor: Actor):
     from app.media import original_path
+    from app.modules.record_engagement import wav_bytes
 
     current_job(db, job_id, actor)
     archive = SpooledTemporaryFile(max_size=8 * 1024 * 1024)
@@ -422,6 +472,8 @@ def download_export(job_id: str, db: DB, actor: Actor):
     with ZipFile(archive, "w", ZIP_DEFLATED) as zipped:
         documents = []
         for row in records:
+            if row.voice_ms and row.voice:
+                zipped.writestr(f"voice/{row.id}.wav", wav_bytes(row.voice))
             documents.append(
                 {
                     key: getattr(row, key)
@@ -430,15 +482,20 @@ def download_export(job_id: str, db: DB, actor: Actor):
                         "kind",
                         "body",
                         "location_id",
-                        "display_location_id",
-                        "visibility",
+                        "duration_minutes",
                         "topics",
                         "experience",
                         "media_ids",
+                        "voice_ms",
                         "timezone",
                     ]
                 }
-                | {"occurred_at": utc(row.occurred_at).isoformat()}
+                | {
+                    "occurred_at": utc(row.occurred_at).isoformat(),
+                    "visibility": row.current_visibility,
+                    "display_location_id": row.display_location_id if row.share_active else None,
+                    "expires_at": utc(row.expires_at).isoformat() if row.expires_at else None,
+                }
             )
         photos = db.scalars(
             select(MediaAsset).where(MediaAsset.owner_id == actor.id, MediaAsset.kind != "temporary")

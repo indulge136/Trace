@@ -77,6 +77,9 @@ def bind_media(db, actor, ids: list[str], kind: str, target_id: str, *, draft_id
 
 
 def allowed(db, asset, viewer):
+    if asset.kind == "duet":
+        from app.modules.atlas.duets import media_allowed
+        return media_allowed(db, asset, viewer)
     if asset.kind == "atlas":
         from app.modules.atlas.access import media_allowed
         return media_allowed(db, asset, viewer)
@@ -96,6 +99,20 @@ def allowed(db, asset, viewer):
 
         obj = db.get(Record, asset.target_id)
         return obj and asset.id in obj.media_ids and can_read(db, obj, viewer)
+    if asset.kind == "record_comment":
+        from app.modules.record_engagement import RecordComment
+        from app.modules.records import can_read
+
+        comment = db.get(RecordComment, asset.target_id)
+        if not comment or comment.status != "active" or asset.id not in comment.media_ids:
+            return False
+        record = db.get(Record, comment.record_id)
+        return (
+            record
+            and record.current_visibility == comment.visibility == "selected"
+            and user_id in (record.author_id, comment.author_id)
+            and can_read(db, record, viewer)
+        )
     if asset.kind in ("question", "answer"):
         from app.modules.places import Answer, Question
 

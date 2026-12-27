@@ -36,6 +36,10 @@ async function select(files: Pending[]) {
     emit('busy', false)
   }
 }
+function addPhoto(file: File) {
+  return select([{ file, key: requestKey(), index: props.modelValue.length }])
+}
+defineExpose({ addPhoto })
 function read(e: Event) {
   const target = e.target as HTMLInputElement
   const files = Array.from(target.files || []).map((file, i) => ({
@@ -108,7 +112,7 @@ function move(i: number) {
   height: 94px;
   width: 94px;
   max-width: 100%;
-  border-radius: 14px;
+  border-radius: 18px;
   position: relative;
   overflow: hidden;
 }
@@ -119,10 +123,14 @@ function move(i: number) {
   gap: 5px;
   flex-direction: column;
   background: var(--soft);
-  border: 1px dashed #a5cabe;
+  border: 1px dashed #79c18b;
   color: var(--brand);
   font-size: 13px;
   cursor: pointer;
+}
+.add-img:hover {
+  border-color: var(--brand);
+  background: #d8f5df;
 }
 .add-img input {
   opacity: 0;

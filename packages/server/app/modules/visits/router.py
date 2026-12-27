@@ -165,7 +165,7 @@ def mutate(db, user, request, id, action, data=None):
     check_version(t, request)
     if role == "visitor" and not admin and action != "claim":
         fail(403, "无权操作")
-    if action in ("review", "cancel", "decision") and role != "owner":
+    if action in ("review", "cancel", "decision", "thanks", "withdraw-thanks") and role != "owner":
         fail(403, "仅发布人可操作")
     if action in ("draft", "reports", "release", "check-in") and role != "helper":
         fail(403, "仅接单人可操作")
@@ -192,6 +192,10 @@ def mutate(db, user, request, id, action, data=None):
         s.deliver(db, t, user.id, data, stamp, action == "draft")
     elif action == "review":
         s.review(db, t, user.id, data, stamp)
+    elif action == "thanks":
+        s.send_thanks(db, t, data.body, stamp)
+    elif action == "withdraw-thanks":
+        s.withdraw_thanks(db, t)
     elif action == "decision":
         if t.status not in ("submitted", "accepted", "revision") or not set(
             data.checks
@@ -324,6 +328,22 @@ def visit_reports(id: str, db: DB, actor: Actor, request: Request, data: dto.Del
 )
 def visit_review(id: str, db: DB, actor: Actor, request: Request, data: dto.Review):
     return mutate(db, actor, request, id, "review", data)
+
+
+@router.post(
+    ROOT + "/{id}/thanks", response_model=dto.TaskView, response_model_exclude_none=True
+)
+def visit_thanks(id: str, db: DB, actor: Actor, request: Request, data: dto.Thanks):
+    return mutate(db, actor, request, id, "thanks", data)
+
+
+@router.post(
+    ROOT + "/{id}/withdraw-thanks",
+    response_model=dto.TaskView,
+    response_model_exclude_none=True,
+)
+def withdraw_visit_thanks(id: str, db: DB, actor: Actor, request: Request):
+    return mutate(db, actor, request, id, "withdraw-thanks")
 
 
 @router.post(

@@ -69,6 +69,211 @@ def test_invitation_requires_consent(make_user):
     assert get(a, "/atlases") == []
 
 
+def test_pair_replay_and_pinned_shares_obey_display_location_and_revocation(pair):
+    from datetime import timedelta
+
+    from app.core import Record, SessionLocal, now
+
+    a, b, c, root, *_ = pair
+    me = get(a, "/me")["id"]
+    friend = get(b, "/me")["id"]
+    city = a.post(API + "/places", json={"name": "晴川", "kind": "city"}).json()["id"]
+    pin = a.post(API + "/places", json={
+        "name": "南门", "kind": "place", "parent_id": city, "lat": 30.4, "lon": 110.1,
+    }).json()["id"]
+
+    def share(client, recipient, at, shown=pin):
+        response = client.post(API + "/records", json={
+            "visibility": "selected", "body": "路过", "location_id": pin,
+            "display_location_id": shown, "recipient_ids": [recipient],
+            "occurred_at": at, "share_duration": "2h",
+        })
+        assert response.status_code == 201, response.text
+        return response.json()["id"]
+
+    yesterday = share(a, friend, "2025-04-01T15:59Z", city)
+    mine = share(a, friend, "2025-04-01T16:03Z")
+    other = share(b, me, "2025-04-01T18:05Z")
+    private = a.post(API + "/records", json={"body": "家里"}).json()["id"]
+    path = "/pair-days/" + friend
+    call(c, path, method="GET", status=404)
+    replay = get(a, path)
+    assert replay["day"] == "2025-04-02" and replay["previous"] == "2025-04-01"
+    assert replay["segments"] == [[mine], [other]]
+    assert [m["id"] for m in replay["moments"]] == [mine, other]
+    # Only the person who recorded the visit can replay its precise location.
+    personal = get(a, path + "?day=2025-04-01")
+    assert personal["segments"] == [[yesterday]]
+    assert personal["moments"][0]["place_id"] == pin
+    assert not personal["moments"][0]["place_shared"]
+    assert all(m["place_shared"] for m in replay["moments"])
+    earlier = get(b, "/pair-days/" + me + "?day=2025-04-01")
+    assert earlier["following"] == "2025-04-02" and earlier["segments"] == []
+    point = earlier["moments"][0]
+    assert point["id"] == yesterday and point["place_id"] is point["lat"] is None
+    call(a, root + "/moments/" + private, {"wanted": True}, "PUT", status=404)
+    saved = root + "/moments/" + other
+    for client in (a, b):
+        call(client, saved, {"wanted": True}, "PUT")
+        album = get(client, root + "/map")
+        assert [r["id"] for r in album["moments"]] == [other]
+        assert len(album["crossings"]) == 1
+    assert get(a, path)["moments"][1]["saved"]
+    with SessionLocal.begin() as db:
+        db.get(Record, other).expires_at = now() - timedelta(seconds=1)
+    assert [m["id"] for m in get(a, path)["moments"]] == [mine]
+    expired = get(b, "/pair-days/" + me)["moments"][1]
+    assert expired["id"] == other and not expired["shared_in_pair"]
+    assert not expired["saved"] and expired["expires_at"] is None
+    assert not get(b, root + "/map").get("moments")
+    assert not get(a, root + "/map").get("crossings")
+    call(a, root + "/moments/" + mine, {"wanted": True}, "PUT")
+    call(a, "/records/" + mine + "/audience", {"visibility": "private"}, "PUT")
+    assert not get(b, root + "/map").get("moments")
+    call(a, "/friends/" + friend, method="DELETE", status=204)
+    call(b, "/pair-days/" + me, method="GET", status=404)
+
+
+def test_joint_moment_requires_both_eligible_shares_and_follows_each_revocation(pair):
+    a, b, outsider, root, *_ = pair
+    me, other = get(a, "/me")["id"], get(b, "/me")["id"]
+
+    def publish(client, recipient, at):
+        data = {"body": "在看窗外", "occurred_at": "2025-04-02T" + at + "Z"}
+        if recipient:
+            data.update(visibility="selected", recipient_ids=[recipient])
+        result = client.post(API + "/records", json=data)
+        assert result.status_code == 201, result.text
+        return result.json()["id"]
+
+    mine = publish(a, other, "08:00")
+    later = publish(a, other, "08:30")
+    theirs = publish(b, me, "09:00")
+    distant = publish(b, me, "09:01")
+    private = publish(b, None, "08:01")
+    path = root + "/moments/" + mine
+    together = {"wanted": True, "paired_with": theirs}
+    call(outsider, path, together, "PUT", status=404)
+    for invalid, code in [(private, 404), (mine, 422), (later, 422), (distant, 422)]:
+        call(a, path, {"wanted": True, "paired_with": invalid}, "PUT", status=code)
+    assert not get(b, root + "/map").get("moments")
+    call(a, path, {"wanted": True}, "PUT")
+    for client in (b, a):
+        call(client, path, together, "PUT")
+        assert [m["id"] for m in get(client, root + "/map")["moments"]] == [theirs, mine]
+    call(b, "/records/" + theirs + "/audience", {"visibility": "private"}, "PUT")
+    call(a, path, together, "PUT", status=404)
+    assert [m["id"] for m in get(a, root + "/map")["moments"]] == [mine]
+    call(a, path, {"wanted": False}, "PUT")
+    assert not get(b, root + "/map").get("moments")
+
+
+def test_pair_calendar_uses_replay_permissions_dates_and_expiry(pair):
+    from datetime import timedelta
+
+    from app.core import Record, SessionLocal, now
+
+    a, b, c, *_ = pair
+    me, friend = get(a, "/me")["id"], get(b, "/me")["id"]
+    own, shared, hidden = upload(a), upload(b), upload(b)
+    path = f"/pair-days/{friend}/calendar?since=2025-04-01&until=2025-04-30"
+    call(c, path, method="GET", status=404)
+    call(a, path.replace("04-30", "05-25"), method="GET", status=422)
+    for user, at, photo in [(b, "2025-04-01T15:59Z", hidden), (a, "2025-04-01T16:00Z", own)]:
+        call(user, "/records", {"occurred_at": at, "media_ids": [photo]}, status=201)
+    grant = b.post(API + "/records", json={
+        "occurred_at": "2025-04-01T17:00Z", "media_ids": [shared], "visibility": "selected",
+        "recipient_ids": [me], "share_duration": "2h",
+    })
+    assert grant.status_code == 201
+    month = get(a, path)
+    assert len(month) == 1 and month[0]["day"] == "2025-04-02"
+    assert month[0]["own_count"] == month[0]["friend_count"] == 1
+    assert month[0]["own_photo"] == own and month[0]["friend_photo"] == shared
+    assert month[0]["expires_at"] and hidden not in str(month)
+    assert own not in str(get(b, path.replace(friend, me)))
+    with SessionLocal.begin() as db:
+        db.get(Record, grant.json()["id"]).expires_at = now() - timedelta(seconds=1)
+    day = get(a, path)[0]
+    assert day["friend_count"] == 0 and day["friend_photo"] is None
+    assert day["own_photo"] == own and day["expires_at"] is None
+    call(a, "/friends/" + friend, method="DELETE", status=204)
+    call(a, path, method="GET", status=404)
+
+
+def test_replay_merges_all_my_stops_with_only_the_chosen_friends_grants(pair):
+    a, b, c, root, *_ = pair
+    friends(a, c)
+    me, friend, third = [get(u, "/me")["id"] for u in (a, b, c)]
+    place = a.post(API + "/places", json={
+        "name": "自家楼下", "kind": "place", "scope": "private", "lat": 30.4, "lon": 110.1,
+    }).json()["id"]
+
+    def write(client, at, **options):
+        result = client.post(API + "/records", json={"occurred_at": at, "body": at, **options})
+        assert result.status_code == 201, result.text
+        return result.json()["id"]
+
+    yesterday = write(a, "2025-05-01T15:59Z")
+    first = write(a, "2025-05-01T16:00Z", location_id=place)
+    message = write(b, "2025-05-02T02:00Z", visibility="selected", recipient_ids=[me])
+    write(b, "2025-05-02T03:00Z")
+    write(b, "2025-05-02T04:00Z", visibility="public")
+    group = write(a, "2025-05-02T05:00Z", visibility="selected", recipient_ids=[friend, third])
+    call(c, "/records/" + group + "/reaction", {"kind": "pat"}, "PUT")
+    public = write(a, "2025-05-02T06:00Z", visibility="public")
+    last = write(a, "2025-05-02T15:59Z", visibility="selected", recipient_ids=[third])
+    tomorrow = write(a, "2025-05-02T16:00Z")
+    path = "/pair-days/" + friend
+    day = get(a, path)
+    assert (day["previous"], day["day"], day["following"]) == ("2025-05-01", "2025-05-02", "2025-05-03")
+    assert [m["id"] for m in day["moments"]] == [first, message, group, public, last]
+    assert [m["shared_in_pair"] for m in day["moments"]] == [False, True, True, False, False]
+    assert day["moments"][0]["place_id"] == place
+    assert day["moments"][2]["reaction"] is None
+    assert get(a, path + "?day=2025-05-01")["moments"][0]["id"] == yesterday
+    assert get(a, path + "?day=2025-05-03")["moments"][0]["id"] == tomorrow
+    assert get(b, "/pair-days/" + me)["previous"] is None
+    assert [m["id"] for m in get(b, "/pair-days/" + me)["moments"] if m["author_id"] == me] == [group]
+    other = get(a, "/pair-days/" + third)["moments"]
+    assert [m["id"] for m in other] == [first, group, public, last]
+    assert other[1]["reaction"] == "pat"
+    for record_id in (first, public, last):
+        call(a, root + "/moments/" + record_id, {"wanted": True}, "PUT", status=404)
+
+
+def test_voice_replies_are_private_to_author_and_sender(pair):
+    from base64 import b64encode
+
+    a, b, c, *_ = pair
+    friends(a, c)
+    data = {
+        "body": "猫猫", "visibility": "selected",
+        "recipient_ids": [get(user, "/me")["id"] for user in (b, c)],
+    }
+    record = a.post(API + "/records", json=data).json()
+    path = API + "/records/" + record["id"]
+    thread = path + "/comments"
+    for invalid in ("oops", "bad~", b64encode(bytes(480002)).decode()):
+        assert b.post(thread, json={"voice_pcm": invalid}).status_code == 422
+    frames = b64encode(bytes(32000)).decode()
+    reply = b.post(thread, json={"voice_pcm": frames}).json()
+    assert reply["voice_ms"] == 1000 and "voice_pcm" not in reply
+    url = thread + "/" + reply["id"] + "/voice"
+    for user in (a, b):
+        audio = user.get(url)
+        assert audio.headers["content-type"] == "audio/wav"
+        assert audio.content.startswith(b"RIFF") and len(audio.content) == 32044
+    assert c.get(url).status_code == 404
+    assert not c.get(thread).json()["items"]
+    assert a.delete(thread + "/" + reply["id"]).status_code == 204
+    assert b.get(url).status_code == 404
+    reply = b.post(thread, json={"voice_pcm": frames}).json()
+    assert a.put(path + "/audience", json={"visibility": "public"}).is_success
+    assert a.get(thread + "/" + reply["id"] + "/voice").status_code == 404
+    assert b.post(thread, json={"voice_pcm": frames}).status_code == 422
+
+
 def test_wishes_history_and_revisit(pair):
     a, b, c, root, place, trip = pair
     call(b, root + "/places/" + place + "/interest", {"wanted": True}, "PUT")
@@ -239,6 +444,73 @@ def test_scopes_block_and_private_locations(pair):
     assert get(a, second + "/map")["places"][0]["id"] == other_place
 
 
+def test_duet_both_must_answer_before_reveal_and_either_can_withdraw(pair):
+    a, b, c, root, *_ = pair
+    topic = "路上遇到的猫"
+    first, other = upload(a), upload(b)
+    data = {"prompt": topic, "photo": first, "caption": "悄悄藏在车底"}
+    photos = root + "/duets"
+    published = call(a, photos, data, key="mine")
+    assert call(a, photos, data, key="mine") == published
+    url = photos + "/" + published["id"]
+    file = API + "/media/" + first
+    assert get(a, root + "/map")["duets"][0]["frames"][0]["photo"] == first
+    hidden = get(b, root + "/map")["duets"]
+    assert hidden[0]["frames"] == [] and hidden[0]["prompt"] == topic
+    assert first not in str(hidden) and data["caption"] not in str(hidden)
+    notice = get(b, "/notifications?kind=duet")["items"][0]
+    assert notice["subject"] == topic and "view=duets" in notice["path"]
+    assert a.get(file).is_success
+    assert b.get(file).status_code == b.get(file + "?variant=thumb").status_code == 404
+    assert c.get(file).status_code == 404
+    answer = {"photo": other, "caption": "这只在晒太阳"}
+    call(c, url, answer, "PUT", status=404, version=1)
+    call(a, url, answer, "PUT", status=403, version=1)
+    call(b, url, {"photo": first}, "PUT", version=1, status=422)
+    call(b, url, answer, "PUT", status=412, version=3)
+    assert b.get(file).status_code == 404
+    call(b, url, answer, "PUT", key="return", version=1)
+    call(b, url, answer, "PUT", key="return", version=1)
+    call(b, url, answer, "PUT", status=409, version=2)
+    assert b.get(file).is_success and a.get(API + "/media/" + other).is_success
+    assert c.get(file).status_code == 404
+    assert get(b, "/notifications?kind=duet")["items"] == []
+    assert len(get(a, "/notifications?kind=duet")["items"]) == 1
+    assert get(a, root + "/map")["duets"] == get(b, root + "/map")["duets"]
+    call(a, url, method="DELETE", status=412, version=1)
+    call(b, url, method="DELETE", version=2)
+    assert not get(a, root + "/map").get("duets")
+    assert not get(a, "/notifications?kind=duet")["items"]
+    assert b.get(file).status_code == a.get(API + "/media/" + other).status_code == 404
+    own = get(a, "/atlas-archive")[0]
+    assert own["photos"] == [first]
+    assert get(b, "/atlas-archive")[0]["photos"] == [other]
+    archived = API + "/atlas-archive/" + own["id"] + "/" + first
+    assert a.get(archived).is_success and b.get(archived).status_code == 404
+    call(a, "/atlas-archive/" + own["id"], method="DELETE", version=own["version"])
+    assert a.get(archived).status_code == 404
+    assert not get(a, "/atlas-archive")
+
+
+def test_duet_rejection_and_membership_revision(pair):
+    a, b, _, root, *_ = pair
+    url = root + "/duets"
+    shot = upload(a)
+    ask = call(a, url, {"prompt": "今天的晚饭", "photo": shot})
+    call(b, url + "/" + ask["id"], method="DELETE", version=1)
+    assert b.get(API + "/media/" + shot).status_code == 404
+    assert not get(b, "/atlas-archive")
+    second = upload(b)
+    ask = call(b, url, {"prompt": "在看什么书", "photo": second})
+    call(a, url + "/" + ask["id"], {"photo": upload(a)}, "PUT", version=1)
+    assert a.get(API + "/media/" + second).is_success
+    call(b, root + "/membership", method="DELETE", version=get(b, "/atlases")[0]["version"])
+    assert a.get(API + "/media/" + second).status_code == 404
+    assert not get(b, "/notifications?kind=duet")["items"]
+    assert get(b, "/atlas-archive")[0]["photos"] == [second]
+    call(a, url, {"prompt": "在看什么书", "photo": upload(a)}, status=404)
+
+
 def test_sample_atlas_keeps_books(monkeypatch):
     from app.core import SessionLocal, User
     from app.modules.atlas.models import Atlas
@@ -325,3 +597,96 @@ def test_overlap_explicit_choices_revocation_and_privacy(pair):
     assert not get(a, url)["matches"]
     call(a, root + "/membership", method="DELETE", version=2)
     call(a, url, method="GET", status=404)
+
+
+def test_overlap_requires_new_consent_when_timed_share_expires(pair):
+    from datetime import timedelta
+
+    from app.core import Place, Record, SessionLocal, now
+
+    a, b, _, root, *_ = pair
+    url = root + "/overlap"
+    with SessionLocal.begin() as db:
+        db.add(Place(id="park", name="花园", kind="place"))
+    data = {"location_id": "park", "body": "散步"}
+    timed = a.post(API + "/records", json={
+        **data, "display_location_id": "park", "visibility": "public", "share_duration": "30m",
+    }).json()
+    other = b.post(API + "/records", json=data).json()
+    first = {"choices": {timed["id"]: timed["version"]}}
+    call(a, url, first, "PUT", version=0)
+    call(b, url, {"choices": {other["id"]: other["version"]}}, "PUT", version=0)
+    assert get(b, url)["matches"]
+    with SessionLocal.begin() as db:
+        db.get(Record, timed["id"]).expires_at = now() - timedelta(seconds=1)
+    assert not get(b, url)["matches"]
+    candidate = get(a, url)["candidates"][0]
+    assert candidate["private"] and not candidate["selected"]
+    call(a, url, first, "PUT", version=1, status=422)
+    fresh = {"choices": {timed["id"]: candidate["version"]}}
+    assert call(a, url, fresh, "PUT", version=1)["matches"]
+
+
+def test_together_wishes_need_a_live_pair_and_explicit_public_place(pair):
+    a, b, c, root, *_ = pair
+    friends(a, c)
+    other = call(a, "/atlases/invitations", {"user_id": get(c, "/me")["id"]})["id"]
+    call(c, "/atlases/invitations/" + other + "/accept", version=1)
+    aid = root.split("/")[-1]
+    members = [get(x, "/me")["id"] for x in (b, c)]
+    city = a.post(API + "/places", json={"name": "晴川", "kind": "city"}).json()["id"]
+    pin = a.post(API + "/places", json={
+        "name": "小书亭", "kind": "place", "parent_id": city, "lat": 30.4, "lon": 110.1,
+    }).json()["id"]
+    add = {"public_id": pin, "wanted": True}
+
+    def post(shown):
+        r = a.post(API + "/records", json={
+            "visibility": "selected", "body": "多了一架书", "location_id": pin,
+            "display_location_id": shown, "recipient_ids": members,
+        })
+        assert r.status_code == 201, r.text
+        return "/records/" + r.json()["id"]
+
+    for shown in (None, city):
+        hidden = post(shown)
+        call(b, hidden + "/reaction", {"kind": "together"}, "PUT")
+        for viewer in (a, b):
+            assert get(viewer, hidden + "/wishes") == []
+            call(viewer, hidden + "/wishes/" + aid, add, "PUT", status=404)
+
+    path = post(pin)
+    wishes = path + "/wishes"
+    save = wishes + "/" + aid
+    assert get(b, wishes) == []
+    call(b, save, add, "PUT", status=404)
+    call(b, path + "/reaction", {"kind": "together"}, "PUT")
+    assert get(c, wishes) == []
+    assert not get(a, wishes)[0]["partner_wants"]
+    assert len(get(b, root + "/map")["places"]) == 1
+    call(b, save, {**add, "public_id": city}, "PUT", status=404)
+    call(a, wishes + "/" + other, add, "PUT", status=404)
+    call(c, save, add, "PUT", status=404)
+    call(c, path + "/reaction", {"kind": "together"}, "PUT")
+    assert {item["atlas_id"] for item in get(a, wishes)} == {aid, other}
+    assert [item["atlas_id"] for item in get(b, wishes)] == [aid]
+    for _ in range(2):
+        mine = call(b, save, add, "PUT")
+        assert mine["wanted"] and not mine["partner_wants"]
+    both = call(a, save, add, "PUT")
+    assert both["wanted"] and both["partner_wants"] and both["name"] == "小书亭"
+    assert both["spot_id"] == mine["spot_id"]
+    assert not get(c, wishes)[0]["partner_wants"]
+    call(b, save, {**add, "wanted": False}, "PUT")
+    assert get(b, wishes)[0]["partner_wants"] and not get(b, wishes)[0]["wanted"]
+    call(b, path + "/reaction", {"kind": "seen"}, "PUT")
+    assert get(b, wishes) == []
+    call(b, save, add, "PUT", status=404)
+    call(a, path + "/audience", {"visibility": "private"}, "PUT")
+    assert get(c, wishes) == []
+    call(c, wishes + "/" + other, add, "PUT", status=404)
+    # Withdrawing the original share never adds the private record to the atlas.
+    album = get(a, root + "/map")
+    assert not album.get("moments") and len(album["places"]) == 2
+    saved = next(p for p in album["places"] if p.get("public_id") == pin)
+    assert saved["wishes"] == [get(a, "/me")["id"]]

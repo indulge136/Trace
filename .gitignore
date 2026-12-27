@@ -3,6 +3,8 @@ node_modules/
 dist/
 .venv/
 packages/server/data/
+packages/server/app/campus.local.json
+packages/web/src/assets/campus-map.local.json
 playwright-report/
 test-results/
 __pycache__/

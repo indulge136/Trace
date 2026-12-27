@@ -1,15 +1,17 @@
 <script setup lang="ts">
-import { computed, ref, onMounted, onBeforeUnmount } from 'vue'
+import { computed, ref, onMounted, onBeforeUnmount, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   Compass,
+  MapPin,
+  Trees,
   Users,
   SquarePen,
   Heart,
   UserRound,
-  Bell,
+  MessageCircleMore,
+  Soup,
   LogIn,
-  Route,
   Plus,
   ShieldCheck,
   ChevronLeft,
@@ -21,15 +23,15 @@ import {
 import { useApp } from './store'
 import Avatar from './components/Avatar.vue'
 import Modal from './components/Modal.vue'
+import CaptureRuntime from './pages/records/CaptureRuntime.vue'
 const app = useApp()
 const view = useRoute(),
   router = useRouter()
 const items = [
   { path: '/home/discover', name: '发现', icon: Compass },
-  { path: '/home/friends', name: '亲友', icon: Heart },
-  { path: '/mates', name: '找搭子', icon: Users },
+  { path: '/mates', name: '饭搭子', icon: Soup },
   { path: '/record', name: '记足迹', icon: SquarePen },
-  { path: '/inbox', name: '消息', icon: Bell },
+  { path: '/home/friends', name: '好友', icon: Users },
   { path: '/me', name: '我的', icon: UserRound },
 ]
 const navigation = computed(() =>
@@ -39,15 +41,24 @@ const navigation = computed(() =>
     return [n]
   }),
 )
-const homeActive = computed(() => view.path.startsWith('/home/') || view.path === '/visits')
-const navByPath = (path: string) => items.find((item) => item.path === path)!
-const bottom = computed(() => [
-  navByPath(view.path === '/home/friends' ? '/home/friends' : '/home/discover'),
-  ...['/mates', '/record', '/inbox', '/me'].map(navByPath),
-])
+const homeActive = computed(() => view.path === '/home/discover' || view.path === '/visits')
+const unreadLabel = computed(() => (app.unread > 99 ? '99+' : app.unread))
+const showHeader = computed(
+  () =>
+    !view.path.startsWith('/users/') && !['/me', '/me/atlas', '/mates', '/home/friends'].includes(view.path),
+)
 const selected = (path: string) => view.path === path || view.path.startsWith(path + '/')
 const pageKey = computed(
   () => (app.me?.id || 'guest') + ':' + view.path + (view.path === '/record' ? view.fullPath : ''),
+)
+// A session can end in a different tab without triggering the navigation guard.
+const loginRequired = computed(() => !app.me && view.meta.requiresAccount)
+watch(
+  loginRequired,
+  (required) => {
+    if (required) router.replace({ path: '/login', query: { redirect: view.fullPath } })
+  },
+  { flush: 'post' },
 )
 let timer = 0
 const refreshing = ref(false)
@@ -62,7 +73,12 @@ async function refresh() {
   }
 }
 function back() {
-  history.state?.back ? router.back() : router.replace('/')
+  if (history.state?.back) return router.back()
+  if (view.path.startsWith('/visits/')) return router.replace('/visits')
+  if (view.path.startsWith('/mates/')) return router.replace('/mates')
+  if (view.path.startsWith('/conversations/')) return router.replace('/inbox?tab=chats')
+  if (view.path.startsWith('/me/')) return router.replace('/me')
+  router.replace('/')
 }
 onMounted(() => {
   window.addEventListener('focus', refresh)
@@ -74,11 +90,10 @@ onBeforeUnmount(() => {
 })
 </script>
 <template>
-  <div class="app-frame">
+  <div class="app-frame" :class="{ focused: view.meta.focused }">
+    <CaptureRuntime />
     <aside class="side-nav">
-      <RouterLink class="brand" to="/"
-        ><span class="logo"><Route /></span>Trace</RouterLink
-      >
+      <RouterLink class="brand" to="/"><img class="logo" src="/trace.svg" alt="" />Trace</RouterLink>
       <nav aria-label="主导航">
         <RouterLink
           v-for="nav in navigation"
@@ -88,13 +103,24 @@ onBeforeUnmount(() => {
           :class="{ selected: selected(nav.path) }"
         >
           <component :is="nav.icon" :size="22" />{{ nav.name }}
-          <b v-if="nav.name === '消息' && app.unread" class="count">{{ app.unread }}</b>
         </RouterLink>
         <RouterLink class="write" to="/record"><Plus :size="22" />记足迹</RouterLink>
       </nav>
       <div class="nav-bottom">
+        <div class="nav-landscape" aria-hidden="true">
+          <Trees class="nav-forest" :size="29" fill="#bcf0c7" />
+          <div class="nav-pin">
+            <MapPin :size="44" fill="currentColor" />
+            <Heart :size="16" fill="currentColor" />
+          </div>
+        </div>
         <span v-if="app.config.sample" class="sample-label small muted">展示环境 · 含虚构样例</span>
         <template v-if="app.me">
+          <RouterLink class="minor mailbox" to="/inbox" aria-label="消息"
+            ><MessageCircleMore :size="18" />消息<b v-if="app.unread" class="count">{{
+              unreadLabel
+            }}</b></RouterLink
+          >
           <RouterLink v-if="app.me.role === 'admin'" class="minor" to="/admin"
             ><ShieldCheck :size="17" />管理中心</RouterLink
           >
@@ -111,39 +137,47 @@ onBeforeUnmount(() => {
         </template>
       </div>
     </aside>
-    <header v-if="!view.path.startsWith('/users/')" class="mobile-head">
+    <header v-if="showHeader" class="mobile-head" :class="{ 'home-head': homeActive }">
       <RouterLink v-if="homeActive" class="brand" to="/"
-        ><span class="logo"><Route /></span>Trace</RouterLink
+        ><img class="logo" src="/trace.svg" alt="" />Trace</RouterLink
       >
       <button v-else class="icon-btn" aria-label="返回" @click="back"><ChevronLeft /></button>
-      <div v-if="homeActive" class="mobile-switch">
-        <RouterLink to="/home/discover" :class="{ 'router-link-active': view.path === '/visits' }">发现</RouterLink>
-        <RouterLink to="/home/friends">亲友</RouterLink>
+      <div v-if="homeActive" id="discovery-actions"></div>
+      <RouterLink v-if="homeActive" to="/inbox" class="messages-link" aria-label="消息" title="消息">
+        <MessageCircleMore :size="25" />
+        <b v-if="app.unread" class="count" aria-live="polite">{{ unreadLabel }}</b>
+      </RouterLink>
+      <div v-else-if="view.path === '/me/life' || view.path === '/me/recap'" class="mobile-switch">
+        <RouterLink to="/me/life">人生地图</RouterLink>
+        <RouterLink to="/me/recap">足迹回忆</RouterLink>
       </div>
-      <span v-else class="mobile-label">{{ view.path.startsWith('/records/') ? '帖子详情' : 'Trace' }}</span>
-      <RouterLink v-if="app.me" to="/me" aria-label="我的"><Avatar :user="app.me" :size="32" /></RouterLink>
-      <RouterLink v-else-if="view.path !== '/login'" to="/login" class="mobile-sign">登录</RouterLink>
+      <span v-else class="mobile-label">{{ view.meta.title || 'Trace' }}</span>
+      <RouterLink
+        v-if="!homeActive && !app.me && !['/login', '/register'].includes(view.path)"
+        to="/login"
+        class="mobile-sign"
+        >登录</RouterLink
+      >
     </header>
     <main class="app-main">
-      <RouterView v-slot="{ Component }"><component :is="Component" :key="pageKey" /></RouterView>
+      <RouterView v-if="!loginRequired" v-slot="{ Component }"
+        ><component :is="Component" :key="pageKey"
+      /></RouterView>
     </main>
-    <nav class="bottom-nav" aria-label="移动导航">
+    <nav v-if="!view.meta.focused" class="bottom-nav" aria-label="移动导航">
       <RouterLink
-        v-for="nav in bottom"
+        v-for="nav in items"
         :key="nav.path"
         :to="nav.path"
         :class="{
-          selected: selected(nav.path) || (nav.path.startsWith('/home/') && view.path.startsWith('/visits')),
+          selected: selected(nav.path) || (nav.path === '/home/discover' && homeActive),
           newpost: nav.path === '/record',
         }"
       >
         <span
-          ><component
-            :is="nav.path === '/record' ? Plus : nav.icon"
-            :size="nav.path === '/record' ? 26 : 21"
-          /><b v-if="nav.name === '消息' && app.unread" class="count">{{ app.unread }}</b></span
-        >
-        {{ nav.path.startsWith('/home/') ? '首页' : nav.name }}
+          ><component :is="nav.path === '/record' ? Plus : nav.icon" :size="nav.path === '/record' ? 27 : 23"
+        /></span>
+        {{ nav.path === '/home/discover' ? '首页' : nav.name }}
       </RouterLink>
     </nav>
     <div v-if="app.message" role="status" class="notice" :class="{ warning: app.warning }">

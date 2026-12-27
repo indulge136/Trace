@@ -18,9 +18,11 @@
 - `packages/web/src/main.ts` 注册 Vue Router 与 Pinia。组件位于 `pages/` 与 `components/`。`api/client.ts` 通过同源 `/api/v1` 发起 fetch 请求。Vite 开发代理和 Nginx 保留浏览器的 Host。路由变化或登录主体变更时按用户和路径重建页面。
 - `app/main.py` 组装 FastAPI、校验来源、限频并记录请求编号、路由模板、状态和耗时。`core.py` 提供 SQLAlchemy 会话、授权与游标。PostgreSQL 的写入使用事务、行锁和唯一约束。轻量开发模式使用 SQLite WAL 和显式写事务。版本更新用 `If-Match` 检测冲突，带幂等键的内容创建和回执在同一事务内提交。
 - Compose 使用 PostgreSQL 16 与 PostGIS 3.5。`migrations/versions/` 提供初始结构和 PostGIS、pg_trgm 索引。地点树允许城市、嵌套区域、独立地点和本人私有点。地理坐标为 WGS84，按范围查询使用递归层级和经纬度，半径查询在 PostgreSQL 中先通过 GiST 筛选，再计算球面距离。
-- 未配置高德时浏览器通过 Leaflet 请求 OpenStreetMap 瓦片。启用[高德模式](../integration/amap.md)后使用地图 JS API 2.0 绘制底图，Leaflet 继续处理站内图层和事件。底图关闭或请求失败时仍保留坐标点位、文字目录、手动选址和列表。地点名称与内容来自站内目录，允许补录和纠错。位置权限仅在点击定位或开启行程后请求。
-- `POST /discovery/feed` 按独立帖子分页，同一地点可以有多条公开内容。「热门」按当前访问者可见的互动计算，分数为 `(1 + 赞数 + 2 × 收藏数 + 3 × 评论数) / (1 + 周龄)^1.4`。周龄按记录时间计算，精确到秒。「最新」按记录时间倒序。展示模式下第三项「探店」使用 `/visits` 委托数据，与热门和最新共用 `DiscoveryLayout.vue` 和地图组件。问答保留在地点页和个人问答页。
-- 地图标记只取公开展示的具体地点。邻近点聚合后可以展开查看每条帖子的类型、作者和内容。移动地图后点「搜索此区域」，请求携带地图中心和半径，默认 3 公里，可改为 1、5、10 公里。距离相同时按热度排序。用户点击定位时才请求当前位置。
+- 未配置高德时浏览器通过 Leaflet 请求 OpenStreetMap 瓦片。启用[高德模式](../integration/amap.md)后使用地图 JS API 2.0 绘制底图，Leaflet 继续处理站内图层和事件。底图关闭或请求失败时仍保留坐标点位、文字目录、手动选址和列表。地点名称与内容来自站内目录，允许补录和纠错。普通「附近」使用设备定位或手选地点。展示版从 `/home/discover?sort=nearby&demo=campus` 直接进入样例时，使用 `/api/v1/config` 的 `nearby_demo` 公开地点坐标，点「定位到我」时再请求位置权限。
+- `POST /discovery/feed` 按独立帖子分页，同一地点可以有多条公开内容。「热门」按当前访问者可见的互动计算，分数为 `(1 + 赞数 + 2 × 收藏数 + 3 × 评论数) / (1 + 周龄)^1.4`。周龄按记录时间计算，精确到秒。「最新」按记录时间倒序。展示模式下第四项「探店」使用 `/visits` 委托数据，与热门、附近和最新共用 `DiscoveryLayout.vue` 和地图组件。问答保留在地点页和个人问答页。
+- 地图标记只取公开展示的具体地点。邻近点聚合后可以展开查看每条帖子的类型、作者和内容。发现页按可见像素面积控制同屏图钉，每 10,500 平方像素对应一个名额，上限随尺寸在 6 至 24 之间变化，选中帖优先显示。缩放「热门」地图停稳 220 毫秒后使用当前视野的经纬度边界重新查询，将热帖与新近足迹穿插排列，每个地点先出一条再轮到下一条。
+- 「附近」按用户位置或手选中心点查询，默认只收录其他用户公开的日常足迹，范围可选 500 米或 1、3、5 公里。后端按展示地点计算球面距离，先筛选半径和可见范围，再按记录过去的小时数、距离占半径的比例乘 24、已有互动数乘 0.5（最多加 6 小时）之和升序排列。
+- 在「热门」或「最新」移动地图后点「搜索此区域」，请求携带地图中心和半径，默认 3 公里，可改为 1、5、10 公里。「热门」在此模式按距离优先排序，距离相同时按热度排序。「附近」搜索此区域时沿用已选半径。
 - 详情与卡片共用点赞、收藏、评论状态。点赞与收藏使用 PUT / DELETE，评论创建使用幂等键。评论范围与发布评论时的帖子范围绑定。指定亲友的评论只对评论者与帖子作者可见，公开评论支持举报。撤销分享、屏蔽或删除后，访问权限在服务器重新校验，收藏和通知按当前权限返回。
 - 搭子页支持自填主题、别名、正文、方式、地理范围、人数和可组合的时间条件。先校验条件再排序，每个周期时段单独保留星期、起始分钟、时长、时区和有效期。一次性时间按 UTC 做区间交集。开启个性化后可使用近期公开足迹的主题。`/mates/interpret` 用本地规则给出可修改的候选条件，用户确认后应用。
 - 地点问答允许多个答案及多项有帮助标记。贡献反馈为答主当前收到的感谢数。站内消息随业务写入，客户端轮询会话和未读变化。临时媒体由 API 进程按小时清理。外部大模型、宿主账号、现金结算、系统推送均为后续可独立接入的服务。
@@ -47,6 +49,8 @@
 
 展示版的 `packages/web/src/assets/wuhan.json` 是独立的武汉示例区简化地理数据集。在在线瓦片下方绘制道路、轨道、水系、绿地和行政区标注。数据通过 Overpass API 获取，选取范围约为北纬 30.474 至 30.682、东经 114.17 至 114.432。经坐标取整和折线简化，按图层存为纬度、经度数组，作为示意底图使用。该数据集以 ODbL 1.0 发布。© [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) · [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/)
 
-`app/samples.py` 在 `TRACE_SAMPLE=1` 环境下初始化空库，也能识别并补充上一版武汉样例。展示版的 `POST /auth/demo` 仅为已导入的普通展示账号创建会话。演示资料、地点、图文和互动是模拟内容，作者、关系和评论使用与常规账号相同的数据表。新增配图与出处见[图片清单](./sample-credits.md)。图片缓存于 `app/sample_media/`，根据 [Unsplash License](https://unsplash.com/license) 用于示例内容。原图链接如下。
+展示版的 `packages/server/app/campus.json` 包含虚构校区、昵称、足迹和互动。首次导入前，可按同一格式在该目录放置 `campus.local.json` 定制校园，`center` 必须对应 `on_campus` 中的地点名。`packages/web/src/assets/campus-map.local.json` 可选，用 `bounds` 标记范围，用 `water`、`courts`、`buildings` 和 `paths` 存储纬度、经度数组。展示版从 14 级起按需加载校内示意图层。两个本机文件由 Git 忽略，构建出的展示版会向其访问者提供相应的示例内容。已有校园数据按区域 ID 保留用户编辑。
+
+`app/samples.py` 在 `TRACE_SAMPLE=1` 环境下初始化空库，也能识别并补充上一版武汉样例。展示版的 `POST /auth/demo` 仅为已导入的普通展示账号创建会话。演示账号、图文和互动是模拟内容，作者、关系和评论使用与常规账号相同的数据表。新增配图与出处见[图片清单](./sample-credits.md)。图片缓存于 `app/sample_media/`，根据 [Unsplash License](https://unsplash.com/license) 用于示例内容。原图链接如下。
 
 [cafe.jpg](https://images.unsplash.com/photo-1509042239860-f550ce710b93) · [noodles.jpg](https://images.unsplash.com/photo-1569718212165-3a8278d5f624) · [book.jpg](https://images.unsplash.com/photo-1507842217343-583bb7270b66) · [pizza.jpg](https://images.unsplash.com/photo-1513104890138-7c749659a591) · [cat.jpg](https://images.unsplash.com/photo-1514888286974-6c03e2ca1dba) · [bread.jpg](https://images.unsplash.com/photo-1509440159596-0249088772ff) · [bike.jpg](https://images.unsplash.com/photo-1485965120184-e220f721d03e) · [game.jpg](https://images.unsplash.com/photo-1610890716171-6b1bb98ffd09) · [river.jpg](https://images.unsplash.com/photo-1500530855697-b586d89ba3ee)

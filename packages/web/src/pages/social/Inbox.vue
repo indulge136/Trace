@@ -7,17 +7,9 @@ import { useApp } from '@/store'
 import type { User } from '@/types'
 import Avatar from '@/components/Avatar.vue'
 import Panel from './Panel.vue'
+import NoticeFeed, { type Notice } from './NoticeFeed.vue'
 import { allRows, change, dateTime, notificationKinds, useAction, type Chat } from './common'
 
-type Notice = {
-  id: string
-  actor: User
-  kind: string
-  text: string
-  path: string
-  created_at: string
-  read_at?: string
-}
 type Offer = {
   id: string
   user: User
@@ -31,11 +23,22 @@ const app = useApp()
 const route = useRoute()
 const router = useRouter()
 const { busy, error, run } = useAction()
-const tabs: Record<string, string> = { alerts: '通知', requests: '申请', chats: '私信' }
+const tabs = {
+  alerts: { title: '通知', icon: Bell },
+  requests: { title: '申请', icon: UserRoundPlus },
+  chats: { title: '私信', icon: MessagesSquare },
+}
 const tab = computed(() =>
   Object.hasOwn(tabs, String(route.query.tab)) ? String(route.query.tab) : 'alerts',
 )
-const category = ref('')
+const category = computed(() =>
+  Object.hasOwn(notificationKinds, String(route.query.kind)) ? String(route.query.kind) : '',
+)
+const onlyUnread = computed(() => route.query.unread === '1')
+function filter(kind: string, unread: boolean) {
+  router.replace({ path: '/inbox', query: { kind: kind || undefined, unread: unread ? '1' : undefined } })
+}
+const loading = ref(false)
 const notices = ref<Notice[]>([])
 const chats = ref<Chat[]>([])
 const requests = ref<(Offer & { kind: string })[]>([])
@@ -45,54 +48,65 @@ let seq = 0
 async function load(more = false) {
   if (!app.me) return
   const request = ++seq
-  if (tab.value === 'alerts') {
-    const query = new URLSearchParams()
-    if (category.value) query.set('kind', category.value)
-    if (more && cursor.value) query.set('cursor', cursor.value)
-    const result = await api('/notifications?' + query)
-    if (request !== seq) return
-    notices.value = more ? [...notices.value, ...result.items] : result.items
-    cursor.value = result.next_cursor
-    unread.value = result.unread_count
-    if (!category.value) app.unread = result.unread_count
-  } else if (tab.value === 'chats') {
-    const list = await allRows<Chat>('/conversations')
-    if (request === seq) chats.value = list
-  } else {
-    const [contacts, friends] = await Promise.all([
-      allRows<Offer>('/contact-requests'),
-      allRows<Offer>('/friend-requests'),
-    ])
-    if (request !== seq) return
-    requests.value = [
-      ...contacts.map((r) => ({ ...r, kind: 'contact' })),
-      ...friends.map((r) => ({ ...r, kind: 'friend' })),
-    ].sort((a, b) => Number(b.incoming) - Number(a.incoming) || b.created_at.localeCompare(a.created_at))
+  loading.value = true
+  try {
+    if (tab.value === 'alerts') {
+      const query = new URLSearchParams()
+      if (category.value) query.set('kind', category.value)
+      if (onlyUnread.value) query.set('only_unread', 'true')
+      if (more && cursor.value) query.set('cursor', cursor.value)
+      const result = await api('/notifications?' + query)
+      if (request !== seq) return
+      notices.value = more ? [...notices.value, ...result.items] : result.items
+      cursor.value = result.next_cursor
+      unread.value = result.unread_count
+      if (!category.value) app.unread = result.unread_count
+    } else if (tab.value === 'chats') {
+      const list = await allRows<Chat>('/conversations')
+      if (request !== seq) return
+      chats.value = list
+    } else {
+      const [contacts, friends] = await Promise.all([
+        allRows<Offer>('/contact-requests'),
+        allRows<Offer>('/friend-requests'),
+      ])
+      if (request !== seq) return
+      requests.value = [
+        ...contacts.map((r) => ({ ...r, kind: 'contact' })),
+        ...friends.map((r) => ({ ...r, kind: 'friend' })),
+      ].sort((a, b) => Number(b.incoming) - Number(a.incoming) || b.created_at.localeCompare(a.created_at))
+    }
+    error.value = ''
+  } catch (e) {
+    if (request === seq) error.value = (e as Error).message
+  } finally {
+    if (request === seq) loading.value = false
   }
 }
 watch(
-  [tab, category, () => app.me?.id],
+  [tab, category, onlyUnread, () => app.me?.id],
   () => {
     notices.value = []
     requests.value = []
     chats.value = []
     cursor.value = null
+    unread.value = 0
+    error.value = ''
     seq++
-    load().catch((e) => {
-      error.value = e.message
-    })
+    load()
   },
   { immediate: true },
 )
-function mark(notice?: Notice) {
+function mark(rows?: Notice[]) {
   run(async () => {
-    const result = await post(
-      '/notifications/read',
-      { ids: notice ? [notice.id] : undefined, kind: category.value || null },
-      'PUT',
-    )
-    app.unread = result.unread_count
-    if (notice) await router.push(notice.path)
+    const previous = route.fullPath
+    const ids = rows?.filter((n) => !n.read_at).map((n) => n.id)
+    if (!ids || ids.length) {
+      const result = await post('/notifications/read', { ids, kind: category.value || null }, 'PUT')
+      app.unread = result.unread_count
+    }
+    if (route.fullPath !== previous) return
+    if (rows) await router.push(rows[0].path)
     else await load()
   })
 }
@@ -112,10 +126,7 @@ function decide(item: Offer & { kind: string }, status: string) {
   })
 }
 function refresh() {
-  if (!document.hidden && !busy.value && notices.value.length <= 20)
-    load().catch((e) => {
-      error.value = e.message
-    })
+  if (!document.hidden && !busy.value && !loading.value && notices.value.length <= 20) load()
 }
 let timer: number
 onMounted(() => {
@@ -134,43 +145,58 @@ onUnmounted(() => {
       ><RouterLink to="/me/settings?tab=alerts" class="soc-icon" aria-label="通知设置"
         ><Settings /></RouterLink
     ></template>
-    <nav class="soc-tabs">
+    <nav class="soc-tabs" aria-label="消息分类">
       <RouterLink
-        v-for="(title, k) in tabs"
+        v-for="(item, k) in tabs"
         :key="k"
         :to="{ path: '/inbox', query: { tab: k } }"
-        :class="{ chosen: k === tab }"
-        >{{ title
-        }}<span v-if="k === 'alerts' && app.unread" class="soc-count">{{ app.unread }}</span></RouterLink
+        :aria-current-value="k === tab ? 'page' : 'false'"
       >
+        <component :is="item.icon" :size="17" aria-hidden="true" />
+        {{ item.title }}
+        <span v-if="k === 'alerts' && app.unread" class="soc-count">{{ app.unread }}</span>
+      </RouterLink>
     </nav>
-    <section v-if="tab === 'alerts'" class="soc-stack">
-      <div class="soc-row">
-        <select v-model="category" class="soc-field soc-grow" aria-label="通知类型">
+    <section v-if="tab === 'alerts'" class="soc-stack alerts" :aria-busy="loading">
+      <div class="alert-tools">
+        <select
+          :value="category"
+          class="soc-field"
+          aria-label="通知类型"
+          :disabled="busy"
+          @change="filter(($event.target as HTMLSelectElement).value, onlyUnread)"
+        >
           <option value="">全部通知</option>
           <option v-for="(name, k) in notificationKinds" :key="k" :value="k">{{ name }}</option>
         </select>
-        <button class="soc-btn" :disabled="busy || !unread" @click="mark()"><CheckCheck />全部已读</button>
-      </div>
-      <div v-if="!notices.length" class="soc-card soc-blank">
-        <Bell />
-        <p>暂时没有新通知</p>
-      </div>
-      <div v-else class="soc-card soc-list">
-        <button v-for="row in notices" :key="row.id" class="soc-row notice-row" @click="mark(row)">
-          <Avatar v-if="row.actor" :user="row.actor" />
-          <div class="soc-grow">
-            <h3>{{ row.actor?.display_name || '系统通知' }}</h3>
-            <p>{{ row.text }}</p>
-          </div>
-          <time class="soc-muted">{{ dateTime(row.created_at) }}</time
-          ><span v-if="!row.read_at" class="unread" aria-label="未读" />
+        <button
+          type="button"
+          class="soc-tag"
+          :aria-pressed="onlyUnread"
+          :disabled="busy"
+          @click="filter(category, !onlyUnread)"
+        >
+          只看未读
+        </button>
+        <button type="button" class="soc-btn mark-all" :disabled="busy || !unread" @click="mark()">
+          <CheckCheck />{{ category ? '本类已读' : '全部已读' }}
         </button>
       </div>
-      <button v-if="cursor" class="soc-btn" @click="run(() => load(true))">更多通知</button>
+      <p v-if="loading && !notices.length" role="status" class="soc-muted">正在读取通知…</p>
+      <div v-else-if="!notices.length && !error" class="soc-card soc-blank">
+        <Bell />
+        <p>{{ onlyUnread ? '没有未读通知' : '暂时没有新通知' }}</p>
+        <button v-if="category || onlyUnread" class="soc-btn" @click="filter('', false)">查看全部通知</button>
+      </div>
+      <NoticeFeed v-else :items="notices" :busy="busy" @open="mark" />
+      <button v-if="cursor" :disabled="busy || loading" class="soc-btn" @click="load(true)">更多通知</button>
+      <button v-if="error" class="soc-btn" :disabled="loading" @click="load()">重试</button>
     </section>
+    <p v-else-if="loading && !requests.length && !chats.length" role="status" class="soc-muted">
+      正在读取消息…
+    </p>
     <section v-else-if="tab === 'requests'" class="soc-stack">
-      <div v-if="!requests.length" class="soc-card soc-blank">
+      <div v-if="!requests.length && !loading && !error" class="soc-card soc-blank">
         <UserRoundPlus />
         <p>没有待处理的好友或联系申请</p>
         <RouterLink class="soc-btn" to="/me/friends">查看好友</RouterLink>
@@ -202,52 +228,81 @@ onUnmounted(() => {
       </article>
     </section>
     <section v-else class="soc-card soc-list">
-      <div v-if="!chats.length" class="soc-blank">
+      <div v-if="!chats.length && !loading && !error" class="soc-blank">
         <MessagesSquare />
         <p>双方同意联系后，就能在这里聊天。</p>
-        <RouterLink class="soc-btn" to="/mates">去找搭子</RouterLink>
+        <RouterLink class="soc-btn" to="/mates">去找饭搭子</RouterLink>
       </div>
       <RouterLink v-for="chat in chats" :key="chat.id" class="soc-row" :to="'/conversations/' + chat.id">
-        <Avatar :user="chat.user" />
+        <Avatar :user="chat.user" :size="46" />
         <div class="soc-grow">
-          <h3>{{ chat.user.display_name }}</h3>
-          <p class="soc-ell soc-muted">
-            {{ chat.status === 'ended' ? '[已结束] ' : '' }}{{ chat.latest?.body || '可以开始聊天了' }}
-          </p>
+          <div class="summary">
+            <h3 class="soc-ell">{{ chat.user.display_name }}</h3>
+            <time :datetime="chat.latest?.created_at || chat.created_at">{{
+              dateTime(chat.latest?.created_at || chat.created_at)
+            }}</time>
+          </div>
+          <div class="summary">
+            <p class="soc-ell soc-muted">
+              {{ chat.status === 'ended' ? '[已结束] ' : '' }}{{ chat.latest?.body || '可以开始聊天了' }}
+            </p>
+            <span v-if="chat.unread_count" class="soc-count">{{ chat.unread_count }}</span>
+          </div>
         </div>
-        <time class="soc-muted">{{ dateTime(chat.latest?.created_at || chat.created_at) }}</time
-        ><span v-if="chat.unread_count" class="soc-count">{{ chat.unread_count }}</span>
       </RouterLink>
     </section>
   </Panel>
 </template>
 <style scoped>
-.notice-row {
-  cursor: pointer;
-  color: inherit;
-  background: none;
-  width: 100%;
-  text-align: left;
-  border: none;
-  border-radius: 0;
-  font: inherit;
+.alert-tools {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 8px;
+  align-items: center;
 }
-.notice-row p {
-  color: var(--muted);
+.alert-tools .soc-field {
   font-size: 14px;
+  border-radius: 22px;
+  min-height: 42px;
 }
-.unread {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--accent);
+.mark-all {
+  background: transparent;
+  padding-inline: 5px;
+  font-size: 13px;
+  gap: 3px;
 }
-.soc-tabs a.chosen {
-  color: var(--brand);
-  font-weight: 700;
-  border-bottom: 3px solid currentColor;
+.alert-tools .soc-tag[aria-pressed='false'] {
+  color: var(--muted);
+  background: var(--surface);
+  border-color: var(--line);
 }
-.soc-tabs .soc-count {
-  margin-left: 6px;
+@media (max-width: 380px) {
+  .alert-tools {
+    gap: 5px;
+  }
+  .alert-tools .soc-tag {
+    padding-inline: 8px;
+    font-size: 12px;
+  }
+  .alert-tools .soc-field {
+    font-size: 13px;
+    padding-inline: 9px 3px;
+  }
+  .mark-all {
+    font-size: 12px;
+    padding-inline: 2px;
+  }
+}
+.summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.summary time {
+  font-size: 12px;
+  color: var(--muted);
+  flex: none;
+  font-variant-numeric: tabular-nums;
 }
 </style>

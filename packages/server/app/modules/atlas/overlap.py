@@ -4,7 +4,7 @@ from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Request
 from pydantic import BaseModel, Field, StrictInt
-from sqlalchemy import select
+from sqlalchemy import case, select
 
 from app.core import DB, Actor, Place, Record, fail, utc
 
@@ -46,9 +46,15 @@ class Overlap(BaseModel):
 
 
 def eligible(user):
+    # Match record_dict's effective version even before an expired share is settled on edit.
+    active = Record.share_active
+    version = Record.version + case((active, 0), else_=1)
+    public = (
+        active & (Record.visibility == "public")
+        & Record.display_location_id.is_not_distinct_from(Record.location_id)
+    )
     return (
-        select(Record.id, Record.version, Record.occurred_at, Record.timezone,
-               Record.visibility, Place)
+        select(Record.id, version, Record.occurred_at, Record.timezone, public, Place)
         .join(Place, Record.location_id == Place.id)
         .where(Record.author_id == user, Record.status == "active",
                Place.scope == "public", Place.status == "active", Place.kind == "place")
@@ -67,12 +73,12 @@ def result(db, atlas, user):
     partner = theirs.choices if theirs else {}
     candidates, shared = [], []
     days = {}
-    for rid, version, stamp, zone, visibility, place in db.execute(eligible(user)):
+    for rid, version, stamp, zone, public, place in db.execute(eligible(user)):
         selected = choices.get(rid) == version
         day = utc(stamp).astimezone(ZoneInfo(zone)).date()
         candidates.append(Candidate(
             id=rid, version=version, name=place.name, day=day,
-            private=visibility != "public", selected=selected,
+            private=not public, selected=selected,
         ))
         if selected:
             days[place.id] = min(day, days.get(place.id, day))

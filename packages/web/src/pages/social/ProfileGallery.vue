@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Images, MapPin } from 'lucide-vue-next'
+import { AudioLines, Images, MapPin } from 'lucide-vue-next'
 import type { Engagement, FeedRecord } from '@/types'
 import { mediaUrl } from '@/api/client'
 import PostKind from '@/components/PostKind.vue'
@@ -24,13 +24,23 @@ function update(record: FeedRecord, state: Omit<Engagement, 'comment_count'>) {
             loading="lazy"
             :alt="record.body ? '' : '查看足迹照片'"
           />
-          <p v-else>{{ record.body }}</p>
+          <p v-else>
+            <span v-if="record.voice_ms" class="audio"
+              ><AudioLines :size="18" />语音 · {{ Math.ceil(record.voice_ms / 1000) }} 秒</span
+            >
+            {{ record.body || (record.voice_ms ? '' : record.place?.name || '到此一游') }}
+          </p>
           <PostKind :kind="record.kind" />
           <span v-if="record.media_ids.length > 1" class="photos"
             ><Images :size="14" />{{ record.media_ids.length }}</span
           >
         </div>
-        <p v-if="record.media_ids.length && record.body" class="caption">{{ record.body }}</p>
+        <p v-if="record.media_ids.length && (record.body || record.voice_ms)" class="caption">
+          <span v-if="record.voice_ms" class="audio"
+            ><AudioLines :size="18" />语音 · {{ Math.ceil(record.voice_ms / 1000) }} 秒</span
+          >
+          {{ record.body }}
+        </p>
       </RouterLink>
       <div class="meta">
         <RouterLink v-if="record.place" class="at" :to="'/places/' + record.place.id"
@@ -52,14 +62,15 @@ function update(record: FeedRecord, state: Omit<Engagement, 'comment_count'>) {
   gap: 16px;
 }
 .work {
+  --photo-radius: 17px;
   position: relative;
   isolation: isolate;
   display: flex;
   flex-direction: column;
   min-width: 0;
-  border-radius: 14px;
+  border-radius: var(--photo-radius);
   border: 1px solid var(--line);
-  background: #fff;
+  background: var(--surface);
   transition:
     transform 0.2s,
     box-shadow 0.2s;
@@ -68,30 +79,32 @@ function update(record: FeedRecord, state: Omit<Engagement, 'comment_count'>) {
   content: '';
   position: absolute;
   inset: 0;
-  border-radius: 14px;
+  border-radius: var(--photo-radius);
 }
 .entry:focus-visible::after {
   outline: 3px solid var(--brand);
 }
 .visual {
   position: relative;
-  border-radius: 13px 13px 0 0;
+  border-radius: var(--photo-radius) var(--photo-radius) 0 0;
   overflow: hidden;
   display: grid;
   align-items: center;
   aspect-ratio: 4/3;
-  background: linear-gradient(145deg, #eff8ed, #ddf0ec);
+  background-color: #e5f8e9;
 }
 .entry:has(.visual p) {
   display: grid;
   flex: 1;
 }
 .entry .visual:has(p) {
+  background-image: radial-gradient(#14362214 1px, transparent 1px);
+  background-size: 12px 12px;
   aspect-ratio: auto;
   min-height: 154px;
 }
 .review .visual {
-  background: linear-gradient(145deg, #fff5e6, #f9e6db);
+  background-color: #fff2d4;
 }
 .visual img {
   position: absolute;
@@ -115,9 +128,9 @@ function update(record: FeedRecord, state: Omit<Engagement, 'comment_count'>) {
   align-items: center;
   gap: 4px;
   color: white;
-  background: #1327279e;
+  background: #0d281cb3;
   padding: 2px 6px;
-  border-radius: 7px;
+  border-radius: 15px;
   font-size: 12px;
 }
 .entry p {
@@ -133,11 +146,21 @@ function update(record: FeedRecord, state: Omit<Engagement, 'comment_count'>) {
 .entry .visual p {
   -webkit-line-clamp: 4;
   margin: 38px 14px 12px;
+  font-family: var(--display);
   font-size: 16px;
+  font-weight: 700;
   white-space: pre-line;
 }
 .entry .caption {
   margin: 9px 11px 0;
+}
+.audio {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--brand);
 }
 .meta,
 .at {
@@ -174,18 +197,18 @@ time {
   position: relative;
   margin-inline: 6px;
   justify-content: space-around;
-  border-top: 1px solid #edf2ef;
+  border-top: 1px solid var(--line);
 }
 .work :deep(.engagement button) {
   flex: 1;
   min-width: 0;
   padding: 0;
-  min-height: 42px;
+  min-height: 44px;
 }
-@media (hover: hover) {
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
   .work:has(.entry:hover) {
     transform: translateY(-2px);
-    box-shadow: 0 7px 20px #09251e0d;
+    box-shadow: var(--shadow);
   }
   .entry:hover img {
     transform: scale(1.035);

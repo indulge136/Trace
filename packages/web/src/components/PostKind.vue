@@ -14,20 +14,20 @@ const icons = { review: Utensils, note: Footprints, question: MessageCircleQuest
   align-items: center;
   gap: 4px;
   flex: none;
-  border-radius: 7px;
+  border-radius: 20px;
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 650;
   padding: 2px 7px;
   line-height: 1.48;
   white-space: nowrap;
 }
 .note {
-  color: #08695b;
-  background: #def4ed;
+  color: var(--brand);
+  background: var(--soft);
 }
 .review {
-  color: #9b481e;
-  background: #fff0de;
+  color: #a14419;
+  background: #ffecdc;
 }
 .question {
   color: #6053a3;

@@ -2,10 +2,13 @@ import { ref } from 'vue'
 import { api } from '@/api/client'
 import { useApp } from '@/store'
 import type { User } from '@/types'
+import type { components } from '../../../../contracts/schema'
 
 export type Page<T> = { items: T[]; next_cursor?: string | null }
 export type Group = { id: string; name: string; member_ids: string[]; version: number }
 export type Message = { id: string; sender_id: string; body: string; created_at: string; read_at?: string }
+export type MealPlan = components['schemas']['MealDetails']
+export type MealDecision = components['schemas']['MealDecision']['status']
 export type Chat = {
   id: string
   user: User
@@ -20,13 +23,17 @@ export const notificationKinds: Record<string, string> = {
   visit_admin: '互助争议',
   friend: '好友申请',
   contact: '联系申请',
-  record: '亲友分享',
+  record: '好友分享',
+  atlas: '双人地图册',
+  duet: '同题一拍',
+  capsule: '地点来信',
+  relay: '街角接力',
   record_like: '帖子获赞',
   record_comment: '帖子评论',
   reaction: '足迹回应',
   question: '地点问答',
   answer: '回答反馈',
-  mate: '招募更新',
+  mate: '邀约更新',
   reply: '讨论回应',
   message: '私信',
 }
@@ -36,7 +43,7 @@ export const targetLabels: Record<string, string> = {
   record_comment: '帖子评论',
   question: '问题',
   answer: '回答',
-  mate: '搭子帖',
+  mate: '约饭帖',
   mate_reply: '帖子回应',
   message: '私信',
   user: '个人资料',

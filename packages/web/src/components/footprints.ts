@@ -1,4 +1,5 @@
 import type { components } from '../../../contracts/schema'
+import type { FeedRecord } from '@/types'
 
 export type FootprintData = components['schemas']['RouteMap']
 export type RoutePoint = components['schemas']['RoutePoint']
@@ -21,8 +22,44 @@ export interface Trail {
   dayCount: number
 }
 
+// Use the completed day's lane numbers even while revealing a single leg. Otherwise
+// an outbound arc jumps sideways as soon as the return trip is revealed.
+export function trailThrough(trail: Trail, arrived: Set<string>): Trail {
+  const points = trail.points.filter((p) => arrived.has(p.id))
+  return {
+    mode: trail.mode,
+    points,
+    stops: trail.stops.filter((p) => arrived.has(p.id)),
+    legs: trail.legs.filter((leg) => arrived.has(leg.from.id) && arrived.has(leg.to.id)),
+    dayCount: new Set(points.map((p) => p.occurred_at.slice(0, 10))).size,
+  }
+}
+
 export const frequencyColors = ['#097c86', '#7253bf', '#cf571e']
-const dayColors = ['#0a8174', '#7854bf', '#c85e24', '#2266ac', '#ba4678', '#648328', '#88622f']
+const dayColors = ['#168545', '#7854bf', '#c85e24', '#2266ac', '#ba4678', '#648328', '#88622f']
+
+export function buildDayTrail(records: FeedRecord[], segments: string[][]) {
+  const points = records.flatMap((r) => {
+    const p = r.place
+    if (!p || p.kind !== 'place' || p.lat == null || p.lon == null) return []
+    return [
+      {
+        id: r.id,
+        place_id: p.id,
+        name: p.name,
+        lat: p.lat,
+        lon: p.lon,
+        occurred_at: r.occurred_at,
+        media_id: r.media_ids[0] ?? null,
+        body: r.body,
+        reactions: r.my_reaction
+          ? [r.my_reaction]
+          : (r.recipients ?? []).flatMap((user) => user.reaction ?? []),
+      },
+    ]
+  })
+  return buildTrail({ points, segments }, 'today')
+}
 
 export function buildTrail(data: Pick<FootprintData, 'points' | 'segments'>, mode: RouteMode): Trail {
   const days = new Map<string, Set<string>>()
@@ -67,7 +104,7 @@ export function buildTrail(data: Pick<FootprintData, 'points' | 'segments'>, mod
         from,
         to: point,
         count: 1,
-        color: mode === 'all' ? dayColors[dayIndex % dayColors.length] : '#00765d',
+        color: mode === 'all' ? dayColors[dayIndex % dayColors.length] : '#168545',
         width: mode === 'all' ? 1.65 : 3.6,
         lane: 0,
         lanes: 1,

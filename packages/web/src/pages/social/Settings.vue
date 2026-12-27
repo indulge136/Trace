@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import TimeZoneField from '@/components/TimeZoneField.vue'
 import { ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Camera, Check, Download, LogOut, ShieldCheck, Trash2 } from 'lucide-vue-next'
@@ -39,7 +40,7 @@ const options = [
   { key: 'discoverable', name: '允许通过昵称找到我', hint: '关闭后仍能用完整用户号查找。' },
   { key: 'show_interests', name: '在资料页展示兴趣', hint: '你可以随时修改兴趣列表。' },
   { key: 'allow_stranger_contact', name: '接受陌生人的联系申请', hint: '申请通过后才可以私聊。' },
-  { key: 'personalization', name: '个性化推荐', hint: '从近期公开足迹中提取兴趣，辅助匹配搭子。' },
+  { key: 'personalization', name: '个性化推荐', hint: '从近期公开足迹中提取兴趣，辅助匹配饭搭子。' },
 ]
 async function loadSecurity() {
   ;[devices.value, blocks.value] = await Promise.all([
@@ -220,14 +221,10 @@ function unblock(id: string) {
       </div>
       <form v-else class="soc-stack" @submit.prevent="save">
         <section v-if="tab === 'profile'" class="soc-card soc-stack">
-          <div class="soc-flex">
+          <div class="soc-flex edit-avatar">
             <Avatar :user="profile" :size="62" />
-            <label class="soc-btn"
-              ><Camera />更换头像<input
-                type="file"
-                hidden
-                accept="image/jpeg,image/png,image/webp"
-                @change="photo"
+            <label class="soc-btn replace"
+              ><Camera />更换头像<input type="file" accept="image/jpeg,image/png,image/webp" @change="photo"
             /></label>
             <button
               type="button"
@@ -238,7 +235,7 @@ function unblock(id: string) {
               移除头像
             </button>
           </div>
-          <p class="soc-muted">用户号 @{{ profile.handle }}</p>
+          <p class="soc-muted soc-long">用户号 @{{ profile.handle }}</p>
           <label class="soc-label"
             >昵称<input v-model="profile.display_name" class="soc-field" maxlength="30" required
           /></label>
@@ -257,23 +254,14 @@ function unblock(id: string) {
           <div class="soc-label">
             常驻地（仅自己可见）<PlacePicker v-model="home" placeholder="选择常驻地" />
           </div>
-          <label class="soc-label"
-            >时区<input v-model="profile.timezone" class="soc-field" list="timezones" required
-          /></label>
-          <datalist id="timezones">
-            <option
-              v-for="zone in ['Asia/Shanghai', 'Asia/Tokyo', 'America/New_York', 'Europe/London', 'UTC']"
-              :key="zone"
-              :value="zone"
-            />
-          </datalist>
+          <TimeZoneField v-model="profile.timezone" label="时区" />
         </section>
         <template v-else-if="tab === 'privacy'">
           <section class="soc-list soc-card">
             <label class="soc-row" v-for="option in options" :key="option.key"
               ><span class="soc-grow"
                 >{{ option.name }}<br /><span class="soc-muted">{{ option.hint }}</span></span
-              ><input type="checkbox" v-model="settings[option.key]"
+              ><input class="toggle" type="checkbox" v-model="settings[option.key]"
             /></label>
           </section>
           <section class="soc-card soc-stack">
@@ -294,11 +282,11 @@ function unblock(id: string) {
             </div>
           </section>
         </template>
-        <section v-else class="soc-card soc-stack">
+        <section v-else class="soc-card soc-list">
           <h2>静音以下通知</h2>
           <label class="soc-row" v-for="(name, k) in notificationKinds" :key="k">
             <span class="soc-grow">{{ name }}</span
-            ><input type="checkbox" v-model="settings.muted" :value="k" />
+            ><input class="toggle" type="checkbox" v-model="settings.muted" :value="k" />
           </label>
         </section>
         <button v-if="stale" type="button" class="soc-btn" @click="run(load)">
@@ -323,3 +311,64 @@ function unblock(id: string) {
     </div>
   </Panel>
 </template>
+
+<style scoped>
+.edit-avatar {
+  gap: 12px;
+}
+.edit-avatar :deep(.user-pic) {
+  box-shadow: 0 0 0 4px var(--soft);
+  margin: 4px;
+}
+.replace {
+  position: relative;
+  overflow: hidden;
+}
+.replace input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.replace:focus-within {
+  outline: 3px solid var(--brand);
+  outline-offset: 2px;
+}
+label.soc-row {
+  cursor: pointer;
+}
+@media (forced-colors: none) {
+  .soc-row input.toggle {
+    cursor: pointer;
+    appearance: none;
+    width: 44px;
+    height: 26px;
+    padding: 3px;
+    margin: 0;
+    border: 0;
+    background: #78897d;
+    border-radius: 16px;
+  }
+  .toggle::before {
+    content: '';
+    display: block;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: var(--surface);
+    box-shadow: 0 1px 4px #0b23182e;
+  }
+  .soc-row input.toggle:checked {
+    background: var(--brand);
+  }
+  .toggle:checked::before {
+    transform: translateX(18px);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .toggle::before {
+    transition: transform 180ms;
+  }
+}
+</style>

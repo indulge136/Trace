@@ -24,6 +24,14 @@ class Wish(Input):
     wanted: bool
 
 
+class PlaceWishInput(Wish):
+    public_id: str
+
+
+class MomentSelection(Wish):
+    paired_with: str | None = Field(default=None, min_length=1, max_length=80)
+
+
 class TripInput(Input):
     title: str = Field(min_length=1, max_length=80)
     start: date
@@ -96,6 +104,16 @@ class Membership(Item):
     demo: bool
 
 
+class SharedWish(BaseModel):
+    atlas_id: str
+    partner: Person
+    public_id: str
+    name: str
+    spot_id: str | None
+    wanted: bool
+    partner_wants: bool
+
+
 class AtlasPlace(Item):
     public_id: str | None = None
     name: str
@@ -143,6 +161,68 @@ class AtlasBook(Item):
     stops: list[AtlasStop]
 
 
+class SharedMoment(BaseModel):
+    id: str
+    author_id: str
+    shared_in_pair: bool
+    place_shared: bool = False
+    occurred_at: AwareDatetime
+    body: str
+    media_id: str | None
+    expires_at: AwareDatetime | None
+    reaction: str | None
+    saved: bool
+    place_id: str | None
+    name: str | None
+    lat: float | None
+    lon: float | None
+
+
+class PairCalendarDay(BaseModel):
+    day: date
+    own_count: int = 0
+    friend_count: int = 0
+    own_photo: str | None = None
+    friend_photo: str | None = None
+    expires_at: AwareDatetime | None = None
+
+
+class PairDay(BaseModel):
+    partner: Person
+    atlas_id: str | None
+    day: date
+    previous: date | None
+    following: date | None
+    moments: list[SharedMoment]
+    segments: list[list[str]]
+
+
+class DuetPhoto(Input):
+    photo: str = Field(min_length=1, max_length=80)
+    caption: str = Field(default="", max_length=48)
+
+
+class DuetStart(DuetPhoto):
+    prompt: str = Field(min_length=1, max_length=36)
+
+
+class DuetFrame(BaseModel):
+    author_id: str
+    photo: str
+    caption: str
+
+
+class AtlasDuet(Item):
+    sender_id: str
+    prompt: str
+    created_at: AwareDatetime
+    completed_at: AwareDatetime | None
+    frames: list[DuetFrame]
+
+
 class AtlasMap(BaseModel):
     places: list[AtlasPlace]
     trips: list[AtlasBook]
+    duets: list[AtlasDuet] = Field(default_factory=list)
+    moments: list[SharedMoment] = Field(default_factory=list)
+    crossings: list[tuple[SharedMoment, SharedMoment]] = Field(default_factory=list)

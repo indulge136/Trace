@@ -362,6 +362,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/visits/{id}/thanks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Visit Thanks */
+        post: operations["visit_thanks_api_v1_visits__id__thanks_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/visits/{id}/withdraw-thanks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Withdraw Visit Thanks */
+        post: operations["withdraw_visit_thanks_api_v1_visits__id__withdraw_thanks_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/visits/{id}/disputes": {
         parameters: {
             query?: never;
@@ -982,6 +1016,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/conversations/{cid}/meal-draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Meal Draft */
+        get: operations["meal_draft_api_v1_conversations__cid__meal_draft_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/conversations/{cid}/meals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Propose */
+        post: operations["propose_api_v1_conversations__cid__meals_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/conversations/{cid}/meals/{mid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Decide */
+        put: operations["decide_api_v1_conversations__cid__meals__mid__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/favorites": {
         parameters: {
             query?: never;
@@ -1403,6 +1488,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/place-signals/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Board */
+        post: operations["board_api_v1_place_signals_search_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/places/{place_id}/signals/{topic}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update */
+        put: operations["update_api_v1_places__place_id__signals__topic__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/mates": {
         parameters: {
             query?: never;
@@ -1431,6 +1550,23 @@ export interface paths {
         put?: never;
         /** Suggest Conditions */
         post: operations["suggest_conditions_api_v1_mates_interpret_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mates/week": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Weekly Meals */
+        post: operations["weekly_meals_api_v1_mates_week_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1774,6 +1910,23 @@ export interface paths {
         patch: operations["edit_api_v1_records__id__patch"];
         trace?: never;
     };
+    "/api/v1/records/{id}/voice": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Record Voice */
+        get: operations["record_voice_api_v1_records__id__voice_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/records/{id}/audience": {
         parameters: {
             query?: never;
@@ -1846,6 +1999,23 @@ export interface paths {
         patch: operations["modify_draft_api_v1_record_drafts__id__patch"];
         trace?: never;
     };
+    "/api/v1/record-drafts/{id}/voice": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Draft Voice */
+        get: operations["draft_voice_api_v1_record_drafts__id__voice_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/record-drafts/{id}/publish": {
         parameters: {
             query?: never;
@@ -1857,6 +2027,111 @@ export interface paths {
         put?: never;
         /** Publish Draft */
         post: operations["publish_draft_api_v1_record_drafts__id__publish_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/relays/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Album */
+        get: operations["album_api_v1_relays__key__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/records/{key}/relay": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start */
+        post: operations["start_api_v1_records__key__relay_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/relays/{key}/frames": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Contribute */
+        post: operations["contribute_api_v1_relays__key__frames_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/relays/{key}/frames/{record_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove Frame */
+        delete: operations["remove_frame_api_v1_relays__key__frames__record_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/calendar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Calendar Days
+         * @description Summarize the owner's local days, including entries without a map location.
+         */
+        get: operations["calendar_days_api_v1_me_calendar_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/life": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Journal */
+        get: operations["journal_api_v1_me_life_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1875,6 +2150,58 @@ export interface paths {
         put?: never;
         /** Seal */
         post: operations["seal_api_v1_me_capsules_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/capsules/sent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Sent */
+        get: operations["sent_api_v1_me_capsules_sent_get"];
+        put?: never;
+        /** Send */
+        post: operations["send_api_v1_me_capsules_sent_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/capsules/sent/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Recall */
+        delete: operations["recall_api_v1_me_capsules_sent__key__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/capsules/{key}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Accept */
+        post: operations["accept_api_v1_me_capsules__key__accept_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1945,6 +2272,23 @@ export interface paths {
         put?: never;
         /** Add Comment */
         post: operations["add_comment_api_v1_records__id__comments_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/records/{id}/comments/{comment_id}/voice": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Voice Reply */
+        get: operations["voice_reply_api_v1_records__id__comments__comment_id__voice_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2241,6 +2585,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/pair-days/{uid}/calendar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Pair Calendar */
+        get: operations["pair_calendar_api_v1_pair_days__uid__calendar_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pair-days/{uid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Pair Day */
+        get: operations["pair_day_api_v1_pair_days__uid__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/atlases/{aid}/moments/{rid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Remember */
+        put: operations["remember_api_v1_atlases__aid__moments__rid__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/atlases/{aid}/overlap": {
         parameters: {
             query?: never;
@@ -2255,6 +2650,41 @@ export interface paths {
         post?: never;
         /** Revoke */
         delete: operations["revoke_api_v1_atlases__aid__overlap_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/atlases/{aid}/duets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start */
+        post: operations["start_api_v1_atlases__aid__duets_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/atlases/{aid}/duets/{did}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Answer */
+        put: operations["answer_api_v1_atlases__aid__duets__did__put"];
+        post?: never;
+        /** Withdraw */
+        delete: operations["withdraw_api_v1_atlases__aid__duets__did__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2372,6 +2802,40 @@ export interface paths {
         get?: never;
         /** Wish */
         put: operations["wish_api_v1_atlases__aid__places__pid__interest_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/records/{rid}/wishes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Record Wishes */
+        get: operations["record_wishes_api_v1_records__rid__wishes_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/records/{rid}/wishes/{aid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Change Record Wish */
+        put: operations["change_record_wish_api_v1_records__rid__wishes__aid__put"];
         post?: never;
         delete?: never;
         options?: never;
@@ -2508,6 +2972,26 @@ export interface components {
              */
             another: boolean;
         };
+        /** AtlasDuet */
+        AtlasDuet: {
+            /** Id */
+            id: string;
+            /** Version */
+            version: number;
+            /** Sender Id */
+            sender_id: string;
+            /** Prompt */
+            prompt: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Completed At */
+            completed_at: string | null;
+            /** Frames */
+            frames: components["schemas"]["DuetFrame"][];
+        };
         /** AtlasEntry */
         AtlasEntry: {
             /** Id */
@@ -2529,6 +3013,15 @@ export interface components {
             places: components["schemas"]["AtlasPlace"][];
             /** Trips */
             trips: components["schemas"]["AtlasBook"][];
+            /** Duets */
+            duets?: components["schemas"]["AtlasDuet"][];
+            /** Moments */
+            moments?: components["schemas"]["SharedMoment"][];
+            /** Crossings */
+            crossings?: [
+                components["schemas"]["SharedMoment"],
+                components["schemas"]["SharedMoment"]
+            ][];
         };
         /** AtlasPlace */
         AtlasPlace: {
@@ -2629,6 +3122,8 @@ export interface components {
              * @enum {string}
              */
             visibility: "private" | "selected" | "public";
+            /** Share Duration */
+            share_duration?: ("30m" | "2h" | "tonight" | "24h") | null;
             /** Display Location Id */
             display_location_id?: string | null;
             /** Recipient Ids */
@@ -2653,6 +3148,20 @@ export interface components {
             /** North */
             north: number;
         };
+        /** CalendarDay */
+        CalendarDay: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Count */
+            count: number;
+            /** Cover Id */
+            cover_id: string | null;
+            /** Has Voice */
+            has_voice: boolean;
+        };
         /** Candidate */
         Candidate: {
             /** Id */
@@ -2670,6 +3179,21 @@ export interface components {
             private: boolean;
             /** Selected */
             selected: boolean;
+        };
+        /** CapsuleDelivery */
+        CapsuleDelivery: {
+            /** Place Id */
+            place_id: string;
+            /** Letter */
+            letter: string;
+            /** Recipient Id */
+            recipient_id: string;
+            /**
+             * Days
+             * @default 90
+             * @enum {integer}
+             */
+            days: 7 | 30 | 90 | 365;
         };
         /** Center */
         Center: {
@@ -2702,8 +3226,15 @@ export interface components {
         };
         /** CommentInput */
         CommentInput: {
-            /** Body */
+            /**
+             * Body
+             * @default
+             */
             body: string;
+            /** Media Ids */
+            media_ids?: string[];
+            /** Voice Pcm */
+            voice_pcm?: string | null;
         };
         /** Contribution */
         Contribution: {
@@ -2764,6 +3295,37 @@ export interface components {
              */
             limit: number;
         };
+        /** DiscoveryFeed */
+        DiscoveryFeed: {
+            /** Node Id */
+            node_id?: string | null;
+            bounds?: components["schemas"]["Bounds"] | null;
+            center?: components["schemas"]["Point"] | null;
+            /** Radius M */
+            radius_m?: number | null;
+            /** Topic Ids */
+            topic_ids?: string[];
+            /** Kind */
+            kind?: ("city" | "area" | "place" | "review" | "note" | "all") | null;
+            /**
+             * Sort
+             * @default hot
+             * @enum {string}
+             */
+            sort: "hot" | "latest" | "unanswered" | "distance" | "pending" | "nearby";
+            /**
+             * Q
+             * @default
+             */
+            q: string;
+            /** Cursor */
+            cursor?: string | null;
+            /**
+             * Limit
+             * @default 20
+             */
+            limit: number;
+        };
         /** DraftInput */
         DraftInput: {
             /** Source Record Id */
@@ -2776,6 +3338,37 @@ export interface components {
             };
             /** Media Ids */
             media_ids?: string[];
+        };
+        /** DuetFrame */
+        DuetFrame: {
+            /** Author Id */
+            author_id: string;
+            /** Photo */
+            photo: string;
+            /** Caption */
+            caption: string;
+        };
+        /** DuetPhoto */
+        DuetPhoto: {
+            /** Photo */
+            photo: string;
+            /**
+             * Caption
+             * @default
+             */
+            caption: string;
+        };
+        /** DuetStart */
+        DuetStart: {
+            /** Photo */
+            photo: string;
+            /**
+             * Caption
+             * @default
+             */
+            caption: string;
+            /** Prompt */
+            prompt: string;
         };
         /** Engagement */
         Engagement: {
@@ -2809,6 +3402,11 @@ export interface components {
             opened_at: string | null;
             /** Ready */
             ready: boolean;
+            sender: components["schemas"]["Person"] | null;
+            /** Accepted At */
+            accepted_at: string | null;
+            /** Expires At */
+            expires_at: string | null;
         };
         /** Experience */
         Experience: {
@@ -2869,6 +3467,8 @@ export interface components {
              * @enum {string}
              */
             visibility: "private" | "selected" | "public";
+            /** Share Duration */
+            share_duration?: ("30m" | "2h" | "tonight" | "24h") | null;
             /** Display Location Id */
             display_location_id?: string | null;
             /** Recipient Ids */
@@ -2886,6 +3486,8 @@ export interface components {
              * @default
              */
             body: string;
+            /** Voice Pcm */
+            voice_pcm?: string | null;
             /** Media Ids */
             media_ids?: string[];
             /**
@@ -2909,6 +3511,13 @@ export interface components {
             /** User Id */
             user_id: string;
         };
+        /** JournalPage */
+        JournalPage: {
+            /** Items */
+            items: components["schemas"]["LifeEntry"][];
+            /** After */
+            after: string | null;
+        };
         /** Leg */
         Leg: {
             start: components["schemas"]["Point"];
@@ -2925,8 +3534,60 @@ export interface components {
             /** Letter */
             letter: string;
         };
+        /** LifeEntry */
+        LifeEntry: {
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "note" | "review";
+            /**
+             * Occurred At
+             * Format: date-time
+             */
+            occurred_at: string;
+            /** Body */
+            body: string;
+            /** Media Ids */
+            media_ids: string[];
+            /** Topics */
+            topics: string[];
+            place: components["schemas"]["LifeLocation"] | null;
+            /** Duration Minutes */
+            duration_minutes: number | null;
+            /** Voice Ms */
+            voice_ms: number | null;
+            /** Shared With */
+            shared_with: {
+                [key: string]: string;
+            };
+        };
+        /** LifeLocation */
+        LifeLocation: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** City */
+            city: string | null;
+            /** Area */
+            area: string | null;
+            /** Lat */
+            lat: number | null;
+            /** Lon */
+            lon: number | null;
+        };
         /** MateSearch */
         MateSearch: {
+            /**
+             * Meals Only
+             * @default false
+             */
+            meals_only: boolean;
+            /** Meal Type */
+            meal_type?: ("早餐" | "午餐" | "下午茶" | "晚餐" | "夜宵" | "不限餐次") | null;
             /**
              * Q
              * @default
@@ -2999,6 +3660,122 @@ export interface components {
              */
             limit: number;
         };
+        /** MealDay */
+        MealDay: {
+            /**
+             * Start At
+             * Format: date-time
+             */
+            start_at: string;
+            /**
+             * End At
+             * Format: date-time
+             */
+            end_at: string;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Counts */
+            counts?: {
+                [key: string]: number;
+            };
+        };
+        /** MealDecision */
+        MealDecision: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "accepted" | "declined" | "cancelled";
+        };
+        /** MealDetails */
+        MealDetails: {
+            /**
+             * Meal Type
+             * @enum {string}
+             */
+            meal_type: "早餐" | "午餐" | "下午茶" | "晚餐" | "夜宵" | "不限餐次";
+            /**
+             * Starts At
+             * Format: date-time
+             */
+            starts_at: string;
+            /** Venue */
+            venue: string;
+            /** Place Id */
+            place_id?: string | null;
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+            /** Id */
+            id: string;
+            /** Sender Id */
+            sender_id: string;
+            /** Version */
+            version: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "accepted" | "declined" | "cancelled" | "expired" | "elapsed";
+        };
+        /** MealDraft */
+        MealDraft: {
+            /** Post Id */
+            post_id: string;
+            /** Version */
+            version: number;
+            /**
+             * Meal Type
+             * @enum {string}
+             */
+            meal_type: "早餐" | "午餐" | "下午茶" | "晚餐" | "夜宵" | "不限餐次";
+            /** Starts At */
+            starts_at: string | null;
+            /** Venue */
+            venue: string;
+            /** Place Id */
+            place_id: string | null;
+        };
+        /** MealProposal */
+        MealProposal: {
+            /**
+             * Meal Type
+             * @enum {string}
+             */
+            meal_type: "早餐" | "午餐" | "下午茶" | "晚餐" | "夜宵" | "不限餐次";
+            /**
+             * Starts At
+             * Format: date-time
+             */
+            starts_at: string;
+            /** Venue */
+            venue: string;
+            /** Place Id */
+            place_id?: string | null;
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+        };
+        /** MealWeek */
+        MealWeek: {
+            /** Days */
+            days: components["schemas"]["MealDay"][];
+            /** Flexible Count */
+            flexible_count: number;
+        };
+        /** MealWeekQuery */
+        MealWeekQuery: {
+            /** Timezone */
+            timezone: string;
+            filters?: components["schemas"]["MateSearch"];
+        };
         /** MembersInput */
         MembersInput: {
             /** Member Ids */
@@ -3032,6 +3809,13 @@ export interface components {
         Message: {
             /** Body */
             body: string;
+        };
+        /** MomentSelection */
+        MomentSelection: {
+            /** Wanted */
+            wanted: boolean;
+            /** Paired With */
+            paired_with?: string | null;
         };
         /** Move */
         Move: {
@@ -3078,6 +3862,8 @@ export interface components {
         };
         /** NewPost */
         NewPost: {
+            /** Meal Type */
+            meal_type?: ("早餐" | "午餐" | "下午茶" | "晚餐" | "夜宵" | "不限餐次") | null;
             /** Title */
             title?: string | null;
             /** Body */
@@ -3159,6 +3945,49 @@ export interface components {
             /** Matches */
             matches: components["schemas"]["SharedPlace"][];
         };
+        /** PairCalendarDay */
+        PairCalendarDay: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /**
+             * Own Count
+             * @default 0
+             */
+            own_count: number;
+            /**
+             * Friend Count
+             * @default 0
+             */
+            friend_count: number;
+            /** Own Photo */
+            own_photo?: string | null;
+            /** Friend Photo */
+            friend_photo?: string | null;
+            /** Expires At */
+            expires_at?: string | null;
+        };
+        /** PairDay */
+        PairDay: {
+            partner: components["schemas"]["Person"];
+            /** Atlas Id */
+            atlas_id: string | null;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Previous */
+            previous: string | null;
+            /** Following */
+            following: string | null;
+            /** Moments */
+            moments: components["schemas"]["SharedMoment"][];
+            /** Segments */
+            segments: string[][];
+        };
         /** ParseIntent */
         ParseIntent: {
             /** Text */
@@ -3168,6 +3997,11 @@ export interface components {
              * @default Asia/Shanghai
              */
             timezone: string;
+            /**
+             * Dining
+             * @default false
+             */
+            dining: boolean;
         };
         /** PasswordChange */
         PasswordChange: {
@@ -3192,6 +4026,13 @@ export interface components {
             /** Avatar Id */
             avatar_id: string | null;
         };
+        /** PlaceWishInput */
+        PlaceWishInput: {
+            /** Wanted */
+            wanted: boolean;
+            /** Public Id */
+            public_id: string;
+        };
         /** PlanInput */
         PlanInput: {
             /** Place Id */
@@ -3213,6 +4054,8 @@ export interface components {
         };
         /** PostPatch */
         PostPatch: {
+            /** Meal Type */
+            meal_type?: ("早餐" | "午餐" | "下午茶" | "晚餐" | "夜宵" | "不限餐次") | null;
             /** Title */
             title?: string | null;
             /** Body */
@@ -3272,6 +4115,7 @@ export interface components {
             muted?: string[];
             /** Home Node Id */
             home_node_id?: string | null;
+            quick_record?: components["schemas"]["QuickRecordSettings"] | null;
         };
         /** ProfileInput */
         ProfileInput: {
@@ -3393,13 +4237,36 @@ export interface components {
             /** Due At */
             due_at?: string | null;
         };
+        /** QuickRecordSettings */
+        QuickRecordSettings: {
+            /** Shown */
+            shown: ("text" | "photo" | "voice" | "location" | "time" | "topics" | "review" | "audience" | "shortcuts" | "drafts")[];
+            /**
+             * Photo Limit
+             * @enum {integer}
+             */
+            photo_limit: 1 | 3 | 9;
+            /**
+             * Visibility
+             * @enum {string}
+             */
+            visibility: "private" | "selected" | "public";
+            /** Share Duration */
+            share_duration: ("30m" | "2h" | "tonight" | "24h") | null;
+            /** Show Location */
+            show_location: boolean;
+            /** Review */
+            review: boolean;
+            /** Topics */
+            topics: string[];
+        };
         /** Reaction */
         Reaction: {
             /**
              * Kind
              * @enum {string}
              */
-            kind: "seen" | "like" | "laugh";
+            kind: "seen" | "like" | "laugh" | "pat" | "sticker" | "together";
         };
         /** ReadItems */
         ReadItems: {
@@ -3417,6 +4284,79 @@ export interface components {
         Redeem: {
             /** Token */
             token: string;
+        };
+        /** RelayAlbum */
+        RelayAlbum: {
+            /** Id */
+            id: string;
+            /** Source Id */
+            source_id: string;
+            /** Prompt */
+            prompt: string;
+            /** Photos */
+            photos: number;
+            /** Contributors */
+            contributors: number;
+            /** Expires At */
+            expires_at: string | null;
+            /** Place Id */
+            place_id: string;
+            /** Place Name */
+            place_name: string;
+            /** Items */
+            items: components["schemas"]["RelayPicture"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
+        /** RelayPicture */
+        RelayPicture: {
+            /** Id */
+            id: string;
+            author: components["schemas"]["Person"];
+            /** Image Id */
+            image_id: string;
+            /** Body */
+            body: string;
+            /**
+             * Published At
+             * Format: date-time
+             */
+            published_at: string;
+            /** Expires At */
+            expires_at: string | null;
+        };
+        /** RelayResult */
+        RelayResult: {
+            /** Id */
+            id: string;
+            /** Record Id */
+            record_id: string;
+        };
+        /** RelayShot */
+        RelayShot: {
+            /** Place Id */
+            place_id: string;
+            /** Image Id */
+            image_id: string;
+            /**
+             * Body
+             * @default
+             */
+            body: string;
+            /**
+             * Timezone
+             * @default Asia/Shanghai
+             */
+            timezone: string;
+            /** Share Duration */
+            share_duration?: ("30m" | "2h" | "tonight" | "24h") | null;
+        };
+        /** RelayStart */
+        RelayStart: {
+            /** Prompt */
+            prompt: string;
+            /** Version */
+            version: number;
         };
         /** ReplyPatch */
         ReplyPatch: {
@@ -3546,6 +4486,10 @@ export interface components {
             media_id: string | null;
             /** Body */
             body: string;
+            /** Reactions */
+            reactions?: string[];
+            /** Expires At */
+            expires_at?: string | null;
         };
         /** RouteSearch */
         RouteSearch: {
@@ -3598,6 +4542,63 @@ export interface components {
             /** Body */
             body: string;
         };
+        /** SentEnvelope */
+        SentEnvelope: {
+            /** Id */
+            id: string;
+            /** Place Id */
+            place_id: string;
+            /** Place Name */
+            place_name: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            recipient: components["schemas"]["Person"];
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+        };
+        /** SharedMoment */
+        SharedMoment: {
+            /** Id */
+            id: string;
+            /** Author Id */
+            author_id: string;
+            /** Shared In Pair */
+            shared_in_pair: boolean;
+            /**
+             * Place Shared
+             * @default false
+             */
+            place_shared: boolean;
+            /**
+             * Occurred At
+             * Format: date-time
+             */
+            occurred_at: string;
+            /** Body */
+            body: string;
+            /** Media Id */
+            media_id: string | null;
+            /** Expires At */
+            expires_at: string | null;
+            /** Reaction */
+            reaction: string | null;
+            /** Saved */
+            saved: boolean;
+            /** Place Id */
+            place_id: string | null;
+            /** Name */
+            name: string | null;
+            /** Lat */
+            lat: number | null;
+            /** Lon */
+            lon: number | null;
+        };
         /** SharedPlace */
         SharedPlace: {
             /** Id */
@@ -3619,6 +4620,89 @@ export interface components {
              */
             theirs: string;
         };
+        /** SharedWish */
+        SharedWish: {
+            /** Atlas Id */
+            atlas_id: string;
+            partner: components["schemas"]["Person"];
+            /** Public Id */
+            public_id: string;
+            /** Name */
+            name: string;
+            /** Spot Id */
+            spot_id: string | null;
+            /** Wanted */
+            wanted: boolean;
+            /** Partner Wants */
+            partner_wants: boolean;
+        };
+        /** SignalAtPlace */
+        SignalAtPlace: {
+            /** Place Id */
+            place_id: string;
+        };
+        /** SignalBoard */
+        SignalBoard: {
+            /** Items */
+            items: components["schemas"]["SignalStatus"][];
+            /** Nearby */
+            nearby: components["schemas"]["SignalSite"][];
+        };
+        /** SignalNearby */
+        SignalNearby: {
+            center: components["schemas"]["Point"];
+            /** Radius M */
+            radius_m: number;
+        };
+        /** SignalReport */
+        SignalReport: {
+            /** State */
+            state: boolean | null;
+            /** Revision */
+            revision?: string | null;
+        };
+        /** SignalSite */
+        SignalSite: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Lat */
+            lat: number | null;
+            /** Lon */
+            lon: number | null;
+            /** Distance M */
+            distance_m: number | null;
+        };
+        /** SignalStatus */
+        SignalStatus: {
+            place: components["schemas"]["SignalSite"];
+            /**
+             * Topic
+             * @enum {string}
+             */
+            topic: "seat" | "queue" | "power" | "water" | "event" | "passage";
+            /** State */
+            state: boolean;
+            /** Count */
+            count: number;
+            /**
+             * Observed At
+             * Format: date-time
+             */
+            observed_at: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /** Revision */
+            revision: string;
+            /** Mine */
+            mine: boolean | null;
+            /** Sample */
+            sample: boolean;
+        };
         /** StopInput */
         StopInput: {
             /** Name */
@@ -3637,6 +4721,10 @@ export interface components {
              * Format: date-time
              */
             departed_at: string;
+            /** Duration Minutes */
+            duration_minutes?: number | null;
+            /** Media Ids */
+            media_ids?: string[];
             /** Timezone */
             timezone: string;
             /**
@@ -3716,6 +4804,10 @@ export interface components {
             decision?: {
                 [key: string]: unknown;
             } | null;
+            /** Thanks Body */
+            thanks_body?: string | null;
+            /** Thanked At */
+            thanked_at?: string | null;
             /** Claim Id */
             claim_id?: string | null;
             /** Checked In At */
@@ -3765,6 +4857,11 @@ export interface components {
             topics?: components["schemas"]["TopicRef"][];
             /** Preferences */
             preferences?: components["schemas"]["TopicRef"][];
+        };
+        /** Thanks */
+        Thanks: {
+            /** Body */
+            body: string;
         };
         /** TimeRange */
         TimeRange: {
@@ -4630,6 +5727,72 @@ export interface operations {
                 "application/json": components["schemas"]["Review"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    visit_thanks_api_v1_visits__id__thanks_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Thanks"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    withdraw_visit_thanks_api_v1_visits__id__withdraw_thanks_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {
@@ -5769,6 +6932,7 @@ export interface operations {
                 kind?: string | null;
                 cursor?: string | null;
                 limit?: number;
+                only_unread?: boolean;
             };
             header?: never;
             path?: never;
@@ -5987,6 +7151,110 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    meal_draft_api_v1_conversations__cid__meal_draft_get: {
+        parameters: {
+            query?: {
+                post_id?: string | null;
+            };
+            header?: never;
+            path: {
+                cid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MealDraft"] | null;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    propose_api_v1_conversations__cid__meals_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MealProposal"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MealDetails"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    decide_api_v1_conversations__cid__meals__mid__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cid: string;
+                mid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MealDecision"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MealDetails"];
                 };
             };
             /** @description Validation Error */
@@ -6639,6 +7907,7 @@ export interface operations {
                 cursor?: string | null;
                 limit?: number;
                 topic_id?: string | null;
+                record_kind?: ("note" | "review") | null;
                 has_media?: boolean;
                 since?: string | null;
                 until?: string | null;
@@ -6680,7 +7949,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["Discovery"];
+                "application/json": components["schemas"]["DiscoveryFeed"];
             };
         };
         responses: {
@@ -7133,6 +8402,75 @@ export interface operations {
             };
         };
     };
+    board_api_v1_place_signals_search_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SignalNearby"] | components["schemas"]["SignalAtPlace"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignalBoard"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_api_v1_places__place_id__signals__topic__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                place_id: string;
+                topic: "seat" | "queue" | "power" | "water" | "event" | "passage";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SignalReport"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignalStatus"] | null;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     create_mate_api_v1_mates_post: {
         parameters: {
             query?: never;
@@ -7199,6 +8537,39 @@ export interface operations {
             };
         };
     };
+    weekly_meals_api_v1_mates_week_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MealWeekQuery"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MealWeek"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     filter_mates_api_v1_mates_search_post: {
         parameters: {
             query?: never;
@@ -7236,6 +8607,7 @@ export interface operations {
         parameters: {
             query?: {
                 scope?: "created" | "replied";
+                collection?: "all" | "meals" | "legacy";
                 cursor?: string | null;
                 limit?: number;
             };
@@ -7822,6 +9194,8 @@ export interface operations {
                 q?: string;
                 visibility?: string | null;
                 topic_ids?: string;
+                recent?: boolean;
+                kind?: ("note" | "review") | null;
                 limit?: number;
                 cursor?: string | null;
             };
@@ -8069,6 +9443,35 @@ export interface operations {
                 content: {
                     "application/json": unknown;
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    record_voice_api_v1_records__id__voice_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
@@ -8342,6 +9745,35 @@ export interface operations {
             };
         };
     };
+    draft_voice_api_v1_record_drafts__id__voice_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     publish_draft_api_v1_record_drafts__id__publish_post: {
         parameters: {
             query?: never;
@@ -8360,6 +9792,205 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    album_api_v1_relays__key__get: {
+        parameters: {
+            query?: {
+                cursor?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RelayAlbum"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_api_v1_records__key__relay_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RelayStart"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RelayResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    contribute_api_v1_relays__key__frames_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RelayShot"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RelayResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_frame_api_v1_relays__key__frames__record_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+                record_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    calendar_days_api_v1_me_calendar_get: {
+        parameters: {
+            query: {
+                since: string;
+                until: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarDay"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    journal_api_v1_me_life_get: {
+        parameters: {
+            query?: {
+                after?: string;
+                limit?: number;
+                place_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JournalPage"];
                 };
             };
             /** @description Validation Error */
@@ -8419,6 +10050,119 @@ export interface operations {
         responses: {
             /** @description Successful Response */
             201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    sent_api_v1_me_capsules_sent_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SentEnvelope"][];
+                };
+            };
+        };
+    };
+    send_api_v1_me_capsules_sent_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CapsuleDelivery"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SentEnvelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    recall_api_v1_me_capsules_sent__key__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    accept_api_v1_me_capsules__key__accept_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -8616,6 +10360,36 @@ export interface operations {
                 content: {
                     "application/json": unknown;
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    voice_reply_api_v1_records__id__comments__comment_id__voice_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                comment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
@@ -9213,6 +10987,109 @@ export interface operations {
             };
         };
     };
+    pair_calendar_api_v1_pair_days__uid__calendar_get: {
+        parameters: {
+            query: {
+                since: string;
+                until: string;
+            };
+            header?: never;
+            path: {
+                uid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PairCalendarDay"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    pair_day_api_v1_pair_days__uid__get: {
+        parameters: {
+            query?: {
+                day?: string | null;
+            };
+            header?: never;
+            path: {
+                uid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PairDay"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remember_api_v1_atlases__aid__moments__rid__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                aid: string;
+                rid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MomentSelection"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     read_api_v1_atlases__aid__overlap_get: {
         parameters: {
             query?: never;
@@ -9297,6 +11174,109 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Overlap"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_api_v1_atlases__aid__duets_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                aid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DuetStart"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    answer_api_v1_atlases__aid__duets__did__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                aid: string;
+                did: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DuetPhoto"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    withdraw_api_v1_atlases__aid__duets__did__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                aid: string;
+                did: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */
@@ -9514,6 +11494,73 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    record_wishes_api_v1_records__rid__wishes_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedWish"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    change_record_wish_api_v1_records__rid__wishes__aid__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rid: string;
+                aid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlaceWishInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedWish"];
                 };
             };
             /** @description Validation Error */

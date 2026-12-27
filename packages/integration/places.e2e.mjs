@@ -181,11 +181,18 @@ test('发现按帖子展示和排序，支持地图预览、整卡跳转、互�
   const neighbor = await publish(outside, '沿江走走' + suffix)
 
   const discover = '/home/discover?node_id=' + city.id
+  await mobile.emulateMedia({ reducedMotion: 'no-preference' })
   await mobile.goto(discover)
   const cards = mobile.locator('.discover .record-card')
-  const cat = cards.filter({ hasText: note.body })
+  const cat = mobile.locator('[data-spot="' + note.id + '"]')
   await cat.waitFor()
   assert.equal(await cards.count(), 2)
+  const pins = mobile.locator('.trace-pin .pin-face')
+  const delays = await pins.evaluateAll((items) =>
+    items.map((el) => parseFloat(getComputedStyle(el).animationDelay)),
+  )
+  assert.equal(delays.length, 2)
+  assert.ok(delays[1] > delays[0] && delays[1] - delays[0] < 0.1)
   assert.equal(await cards.first().locator('.summary').textContent(), review.body)
   assert.equal(await cards.first().locator('.post-kind').textContent(), '探店')
   assert.equal(await cat.locator('.post-kind').textContent(), '足迹')
@@ -269,11 +276,249 @@ test('发现按帖子展示和排序，支持地图预览、整卡跳转、互�
 
   // The final card cannot reach the top. A map-initiated scroll must keep that card selected.
   await preview.locator('.cluster').click()
+  const stack = dialog(mobile, '同一地点 · 4 条动态')
+  await stack.waitFor()
+  assert.equal(await stack.locator('button[aria-current]').count(), 1)
+  await mobile.keyboard.press('Escape')
+  await stack.waitFor({ state: 'hidden' })
+  await mobile.locator('.pin-face b').first().click()
+  await stack.waitFor()
   await mobile.locator('.group-list button').filter({ hasText: older[2].body }).click()
   await mobile.waitForFunction(() => {
     const list = document.querySelector('.spot-list')
     return list.scrollHeight - list.clientHeight - list.scrollTop <= 1
   })
   await selected(older[2])
+
+  // User zoom scopes the hot feed to the visible box. Regular panning still uses the explicit search above.
+  await click(mobile, '热门')
+  await mobile.locator('.spot-list[aria-busy="false"] .record-card').first().waitFor()
+  const zoomRequest = mobile.waitForRequest(
+    (r) => r.url().endsWith('/discovery/feed') && !!r.postDataJSON()?.bounds,
+  )
+  await mobile.locator('button[title="放大"]').click()
+  const viewport = (await zoomRequest).postDataJSON()
+  assert.equal(viewport.sort, 'hot')
+  assert.equal(viewport.node_id, city.id)
+  assert.ok(viewport.bounds.west < viewport.bounds.east && viewport.bounds.south < viewport.bounds.north)
+  await click(mobile, '返回原范围')
+  await cat.waitFor()
+
+  await mobile.context().grantPermissions(['geolocation'])
+  await mobile.context().setGeolocation({ latitude: garden.lat, longitude: garden.lon, accuracy: 10 })
+  const local = mobile.waitForRequest(
+    (r) => r.url().endsWith('/discovery/feed') && r.postDataJSON()?.sort === 'nearby',
+  )
+  await click(mobile, '附近')
+  const params = (await local).postDataJSON()
+  assert.equal(params.radius_m, 500)
+  assert.equal(params.kind, 'note')
+  assert.ok(!params.node_id && !params.bounds)
+  assert.deepEqual(params.center, { lat: garden.lat, lon: garden.lon })
+  await mobile.locator('.nearby-radius').waitFor()
+  await cat.waitFor()
+  await mobile.locator('.pin-face.pin-arrive').first().waitFor({ state: 'attached' })
+  const far = mobile.locator('[data-spot="' + neighbor.id + '"]')
+  assert.equal(await far.count(), 0)
+  await click(mobile, '1 公里')
+  await far.waitFor()
+  assert.equal(await mobile.locator('[data-spot="' + review.id + '"]').count(), 0)
+  await far.locator('.summary').click()
+  await mobile.waitForURL('**/records/' + neighbor.id)
+  await click(mobile, '返回')
+  await far.waitFor()
+  assert.equal(await mobile.getByRole('button', { name: '1 公里' }).getAttribute('aria-pressed'), 'true')
+  await pins.first().waitFor()
+  assert.equal(await mobile.locator('.pin-face.pin-arrive').count(), 0)
+
+  // 漫游只使用当前范围内的公开足迹。进入详情再返回时，应保留顺序、当前站和筛选。
+  const inRange = await cards.locator('a.summary').evaluateAll((links) => links.map((a) => a.pathname))
+  await click(mobile, '随心逛')
+  const walk = mobile.locator('.walk .illustration')
+  const first = await walk.getAttribute('href')
+  await click(mobile, '下一站')
+  const second = await walk.getAttribute('href')
+  assert.notEqual(first, second)
+  assert.ok(inRange.includes(first) && inRange.includes(second))
+  await walk.click()
+  await mobile.waitForURL('**' + second)
+  await click(mobile, '返回')
+  assert.equal(await walk.getAttribute('href'), second)
+  await click(mobile, '上一站')
+  assert.equal(await walk.getAttribute('href'), first)
+  await click(mobile, '列表')
+  await mobile.locator('.record-card.selected .summary[href="' + first + '"]').waitFor()
+  assert.equal(await mobile.getByRole('button', { name: '1 公里' }).getAttribute('aria-pressed'), 'true')
+  await click(mobile, '500 米')
+  await cat.waitFor()
+  await far.waitFor({ state: 'detached' })
+  assert.equal(
+    await mobile.getByRole('button', { name: '随心逛' }).count(),
+    Number((await cards.count()) > 1),
+  )
+  await mobile.emulateMedia({ reducedMotion: 'reduce' })
+  await click(mobile, '最新')
+  await mobile.locator('.nearby-radius').waitFor({ state: 'detached' })
+  await pins.first().waitFor()
+  assert.equal(await mobile.locator('.pin-face.pin-arrive').count(), 0)
+  assert.equal(await mobile.locator('.map-body').evaluate((el) => el.getAnimations().length), 0)
+
+  // These five places used to collapse into one bubble on a short phone screen.
+  for (const [i, [lat, lon]] of [
+    [31.72, 116.116],
+    [31.72, 116.124],
+    [31.7168, 116.12],
+    [31.7232, 116.12],
+  ].entries()) {
+    const p = await create('places', { kind: 'place', name: '校园街角' + i + suffix, lat, lon })
+    await publish(p, '课间散步 ' + i)
+  }
+  await mobile.setViewportSize({ width: 320, height: 685 })
+  await click(mobile, '附近')
+  await mobile.locator('.nearby-radius').waitFor()
+  await mobile.locator('.spot-list[aria-busy="false"] .record-card').nth(4).waitFor()
+  const count = await pins.count()
+  assert.ok(count >= 3 && count <= 6, 'nearby pins: ' + count)
+  const visible = await pins.evaluateAll((faces) =>
+    faces.every((el) => {
+      const card = el.getBoundingClientRect()
+      const map = el.closest('.map-body').getBoundingClientRect()
+      return (
+        card.top >= map.top && card.bottom <= map.bottom && card.left >= map.left && card.right <= map.right
+      )
+    }),
+  )
+  assert.ok(visible)
+  assert.deepEqual(errors, [])
+})
+
+test('手机发起街角接力，另一人从地图接拍，结束后各自保留足迹', options, async (t) => {
+  const { browser, site } = await start(t)
+  const suffix = randomUUID().slice(0, 8)
+  const errors = []
+  const host = await register(browser, site.origin, 'film_' + suffix, { width: 360, height: 760 }, errors)
+  const guest = await register(browser, site.origin, 'lens_' + suffix, { width: 390, height: 844 }, errors)
+  const create = async (path, data) => {
+    const response = await host.request.post('/api/v1/' + path, { data })
+    assert.ok(response.ok(), await response.text())
+    return response.json()
+  }
+  const place = await create('places', { kind: 'place', name: '树下长凳' + suffix, lat: 30.51, lon: 114.35 })
+  const cat = await readFile(new URL('../server/app/sample_media/cat.jpg', import.meta.url))
+  const first = await host.request.post('/api/v1/media', {
+    multipart: { file: { name: 'cat.jpg', mimeType: 'image/jpeg', buffer: cat } },
+  })
+  assert.ok(first.ok())
+  const source = await create('records', {
+    visibility: 'public',
+    location_id: place.id,
+    display_location_id: place.id,
+    body: '楼下的新邻居',
+    media_ids: [(await first.json()).id],
+  })
+  await host.goto('/records/' + source.id)
+  await click(host, '发起街角接力')
+  const starter = dialog(host, '发起街角接力')
+  await click(starter, '小动物')
+  await click(starter, '公开发起接力')
+  await host.locator('.counter').filter({ hasText: '1 / 1' }).waitFor()
+  const album = new URL(host.url()).pathname
+  await guest.goto('/home/discover?node_id=' + place.id)
+  await guest.locator('.relay-tag').click()
+  await click(guest, '我也拍一张')
+  const form = dialog(guest, '接着拍一张')
+  await form
+    .locator('input[type=file]')
+    .first()
+    .setInputFiles({
+      name: 'cat2.webp',
+      mimeType: 'image/webp',
+      buffer: await readFile(new URL('../server/app/sample_media/photo-007.webp', import.meta.url)),
+    })
+  await form.getByAltText('已选照片').waitFor()
+  await form.locator('textarea').fill('今天它举手了')
+  await form.getByLabel('接拍展示时长').selectOption('2h')
+  await click(form, '公开发布并接力')
+  await guest.locator('.counter').filter({ hasText: '2 / 2' }).waitFor()
+  await guest.locator('.words').filter({ hasText: '今天它举手了' }).waitFor()
+  const record = await guest.getByText('看足迹', { exact: true }).getAttribute('href')
+  await click(guest, '上一张接拍')
+  await click(guest, '播放接力')
+  await guest.locator('.counter').filter({ hasText: '2 / 2' }).waitFor()
+  await click(guest, '查看接力原图')
+  await guest.locator('dialog.viewer[open] .slide img').evaluate((img) => img.decode())
+  await click(guest.locator('dialog.viewer'), '关闭')
+  assert.ok(await guest.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+  await host.goto('/inbox?kind=relay')
+  await host.locator('.event-link').filter({ hasText: '街角接力' }).click()
+  await host.locator('.counter').filter({ hasText: '2 / 2' }).waitFor()
+  await click(host, '管理接力')
+  await click(host, '结束这场接力')
+  await click(dialog(host, '请确认'), '确定')
+  await host.waitForURL('**/records/' + source.id)
+  await click(guest, '管理接力')
+  await guest.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await guest.getByText('回到发现', { exact: true }).waitFor()
+  assert.equal(await guest.locator('.foreground').count(), 0)
+  assert.equal((await guest.request.get('/api/v1' + album)).status(), 404)
+  const own = await (await guest.request.get('/api/v1' + record)).json()
+  assert.equal(own.body, '今天它举手了')
+  assert.equal(own.share_duration, '2h')
+  assert.equal(own.relay, undefined)
+  assert.deepEqual(errors, [])
+})
+
+test('地点和附近共用路过提醒，另一位路人确认、更新和撤回后可重新核实', options, async (t) => {
+  const { browser, site } = await start(t)
+  const suffix = randomUUID().slice(0, 7)
+  const errors = []
+  const first = await register(browser, site.origin, 'near_' + suffix, { width: 360, height: 760 }, errors)
+  const second = await register(browser, site.origin, 'here_' + suffix, { width: 390, height: 840 }, errors)
+  const response = await first.request.post('/api/v1/places', {
+    data: { kind: 'place', name: '草坪书亭' + suffix, lat: 29.82, lon: 113.04 },
+  })
+  assert.ok(response.ok(), await response.text())
+  const place = await response.json()
+  await first.goto('/places/' + place.id)
+  await click(first, '路过提醒')
+  const report = dialog(first, '路过提醒')
+  await report.getByText('这里暂时没有提醒').waitFor()
+  await click(report, '留提醒')
+  const form = dialog(first, '留一条提醒')
+  await click(form, '还有空座')
+  await click(form, '发布提醒')
+  await report.getByText('1 人看到').waitFor()
+  await second.context().grantPermissions(['geolocation'])
+  await second.context().setGeolocation({ latitude: place.lat, longitude: place.lon, accuracy: 8 })
+  await second.goto('/home/discover?sort=nearby')
+  await second.locator('.signals-toggle b').waitFor()
+  await click(second, '路过提醒')
+  const nearby = dialog(second, '路过提醒')
+  await nearby.locator('.trace-pin').first().waitFor()
+  const localCard = nearby.locator('article').filter({ hasText: place.name })
+  await click(localCard, '我也看到了')
+  await localCard.getByText('2 人看到').waitFor()
+  await click(localCard, '情况变了')
+  await click(localCard, '改为「暂时满座」')
+  await localCard.getByText('暂时满座', { exact: true }).waitFor()
+  await click(report, '刷新提醒')
+  await report.getByText('暂时满座', { exact: true }).waitFor()
+  await click(localCard, '撤回我的')
+  await localCard.getByText('还有空座', { exact: true }).waitFor()
+  await click(nearby, '留提醒')
+  const other = dialog(second, '留一条提醒')
+  await click(other, '搜索地点')
+  const areaPicker = dialog(second, '选择地点')
+  await areaPicker.getByPlaceholder('搜索地点名称').fill(place.name)
+  await areaPicker.locator('.result').filter({ hasText: place.name }).click()
+  await click(other, '有空插座')
+  await click(other, '发布提醒')
+  await click(nearby, '插座')
+  await localCard.locator('.where').click()
+  await second.waitForURL('**/places/' + place.id)
+  await click(second, '路过提醒')
+  await nearby.getByText('有空插座', { exact: true }).waitFor()
+  assert.equal(await nearby.locator('article').count(), 2)
+  assert.ok(await nearby.evaluate((el) => el.scrollWidth <= el.clientWidth))
   assert.deepEqual(errors, [])
 })

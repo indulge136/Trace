@@ -61,6 +61,11 @@ def view(db, t, user, detail=True, admin=False):
                 actions.append("request_revision")
             if t.status in ("submitted", "revision", "accepted"):
                 actions.append("decision")
+            if t.status == "accepted" and t.helper_id:
+                if not t.thanked_at:
+                    actions.append("thanks")
+                elif t.thanks_body:
+                    actions.append("withdraw-thanks")
         if role == "helper":
             if t.status == "claimed":
                 actions.append("check-in")
@@ -88,6 +93,10 @@ def view(db, t, user, detail=True, admin=False):
         "questions": [] if hidden else t.questions,
         "allowed_actions": actions,
     }
+    if not hidden and role in ("owner", "helper") and t.thanks_body:
+        result["thanked_at"] = utc(t.thanked_at)
+        if detail:
+            result["thanks_body"] = t.thanks_body
     if not hidden and (poi := preview.location(t)):
         # Keep the original place ID for the sample illustration only. Never
         # attribute its reviews or address to the real shop.
@@ -181,6 +190,8 @@ def attach_place_photos(db, items, blocked_authors):
             Record.display_location_id.in_(place_ids),
             Record.status == "active",
             Record.visibility == "public",
+            # A task pin outlives the feed that supplied it. Only use permanent covers.
+            Record.expires_at.is_(None),
             User.status == "active",
             User.id.not_in(blocked_authors),
             MediaAsset.kind == "record",

@@ -34,6 +34,9 @@ export function useSpotList(followScroll = true) {
     const list = container.value
     if (!list) return
     const target = Math.max(0, Math.min(top, list.scrollHeight - list.clientHeight))
+    // A far-away card would otherwise spend nearly a second catching up with the map.
+    const far = Math.abs(target - list.scrollTop) > 2 * list.clientHeight
+    smooth = smooth && !far && !window.matchMedia('(prefers-reduced-motion: reduce)').matches
     destination = target === list.scrollTop ? undefined : { top: target, smooth }
     list.scrollTo({ top: target, behavior: smooth ? 'smooth' : 'instant' })
   }

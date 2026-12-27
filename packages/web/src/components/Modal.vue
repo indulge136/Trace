@@ -40,18 +40,27 @@ dialog {
   border: none;
   padding: 0;
   color: var(--ink);
-  border-radius: 22px;
+  border-radius: 24px;
   box-shadow: 0 22px 80px #0b281d26;
 }
 dialog::backdrop {
-  background: #102e285e;
+  background: #162e2166;
   backdrop-filter: blur(3px);
+}
+dialog[open] {
+  animation: surface-in 0.19s ease-out;
+}
+@keyframes surface-in {
+  from {
+    transform: translateY(8px);
+    opacity: 0.4;
+  }
 }
 header {
   position: sticky;
   top: 0;
   padding: 14px 20px;
-  background: white;
+  background: linear-gradient(115deg, var(--soft), white 75%);
   border-bottom: 1px solid var(--line);
   z-index: 5;
 }
@@ -59,10 +68,44 @@ header {
   padding: 20px;
 }
 footer {
-  padding: 0 20px 20px;
+  position: sticky;
+  bottom: 0;
+  padding: 10px 18px 14px;
+  background: var(--surface);
+  border-top: 1px solid var(--line);
+  z-index: 3;
 }
 h2 {
   margin: 0;
   font-size: 18px;
+}
+@media (max-width: 480px) {
+  dialog {
+    width: 100%;
+    max-width: 100%;
+    margin: auto 0 0;
+    border-radius: 24px 24px 0 0;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  header {
+    padding: 10px 14px 10px 18px;
+  }
+  .modal-main {
+    padding: 16px 18px 22px;
+  }
+}
+@media (max-height: 640px) {
+  dialog {
+    max-height: 97dvh;
+  }
+  header {
+    padding-block: 5px;
+  }
+  .modal-main {
+    padding-block: 12px;
+  }
+  footer {
+    padding-block: 8px;
+  }
 }
 </style>

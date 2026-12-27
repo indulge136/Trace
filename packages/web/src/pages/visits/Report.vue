@@ -3,7 +3,7 @@ import { ref, onMounted, computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '@/api/client'
 import { type Visit, type Answer, useWrite, sources, format } from '@/api/visits'
-import { localInput, instant } from '@/time'
+import { localInput, instant, zoneLabel } from '@/time'
 import { useApp } from '@/store'
 import PhotoInput from '@/components/PhotoInput.vue'
 const app = useApp(),
@@ -66,15 +66,18 @@ async function save(draft: boolean) {
 </script>
 <template>
   <section class="page stack visits">
-    <RouterLink class="v-link" :to="url">‹ 委托详情</RouterLink>
+    <RouterLink class="v-link only-desktop" :to="url">‹ 委托详情</RouterLink>
     <template v-if="task"
-      ><h1>{{ task.status === 'revision' ? '补充报告' : '现场报告' }}</h1>
+      ><header class="mobile-toolbar">
+        <h1>{{ task.status === 'revision' ? '补充报告' : '现场报告' }}</h1>
+      </header>
       <p>
         {{ task.place.name }} · {{ answers.filter((a) => a.body.trim()).length }} / {{ answers.length }} 题 ·
         {{ count }} / 9 张图
       </p>
       <div class="v-note">
-        请如实记录你看到的情况。不可偷拍，请裁掉人脸和个人信息。<br />{{ task.timezone }} · 交付截止
+        请如实记录你看到的情况。不可偷拍，请裁掉人脸和个人信息。<br />{{ zoneLabel(task.timezone) }} ·
+        交付截止
         {{ format(task.next_action_at, task.timezone) }}
         <p v-if="task.revision?.reason">
           补充原因：{{ task.revision.reason }}。首版及照片已保留，补充时无需再次到场。

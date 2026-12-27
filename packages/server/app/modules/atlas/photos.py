@@ -5,9 +5,10 @@ from sqlalchemy import select
 from app.core import DB, Actor, MediaAsset, fail, notify, receipt
 from app.media import bind_media, path_for
 
+from . import duets
 from . import schemas as dto
 from .access import entry_query, for_item, partner_id, require, update
-from .models import Atlas, Entry, Stop
+from .models import Atlas, DuetFrame, Entry, Stop
 
 router = APIRouter()
 
@@ -81,24 +82,42 @@ def archived(actor):
 
 @router.get("/atlas-archive")
 def archive(db: DB, actor: Actor) -> list[dto.AtlasEntry]:
-    return [
+    entries = [
         dto.AtlasEntry.model_validate(e)
         for e in db.scalars(archived(actor).order_by(Entry.created_at.desc()))
         if e.photos or e.caption
     ]
+    for frame in db.scalars(duets.archived(actor).order_by(DuetFrame.created_at.desc())):
+        entries.append(dto.AtlasEntry(
+            id=frame.id, author_id=frame.author_id, photos=[frame.photo], pick=frame.photo,
+            caption=frame.caption, version=frame.version,
+        ))
+    return entries
+
+
+def archive_item(db, actor, eid, *, write=False):
+    for query, model, kind in ((archived, Entry, "atlas"), (duets.archived, DuetFrame, "duet")):
+        statement = query(actor).where(model.id == eid)
+        if write:
+            statement = statement.with_for_update(of=model)
+        entry = db.scalar(statement)
+        if entry:
+            return entry, kind
+    fail(404, "这份投稿不可用")
 
 
 @router.get("/atlas-archive/{eid}/{photo}")
 def recover(eid: str, photo: str, db: DB, actor: Actor):
-    entry = require(db.scalar(archived(actor).where(Entry.id == eid)))
+    entry, kind = archive_item(db, actor, eid)
     asset = require(
         db.scalar(
             select(MediaAsset).filter_by(
-                id=photo, owner_id=actor.id, kind="atlas", target_id=eid
+                id=photo, owner_id=actor.id, kind=kind, target_id=eid
             )
         )
     )
-    if photo not in entry.photos or not path_for(asset).is_file():
+    photos = [entry.photo] if isinstance(entry, DuetFrame) else entry.photos
+    if photo not in photos or not path_for(asset).is_file():
         fail(404, "图片不可用")
     return FileResponse(
         path_for(asset), media_type="image/webp", filename=photo + ".webp"
@@ -107,8 +126,8 @@ def recover(eid: str, photo: str, db: DB, actor: Actor):
 
 @router.delete("/atlas-archive/{eid}")
 def erase(eid: str, db: DB, actor: Actor, request: Request):
-    entry = require(db.scalar(archived(actor).where(Entry.id == eid).with_for_update()))
+    entry, kind = archive_item(db, actor, eid, write=True)
     update(entry, request)
-    bind_media(db, actor, [], "atlas", eid)
+    bind_media(db, actor, [], kind, eid)
     db.delete(entry)
     return {"ok": True}

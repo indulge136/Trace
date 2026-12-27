@@ -13,6 +13,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { api, ApiError, requestKey } from '@/api/client'
 import { useApp } from '@/store'
 import { localInput } from '@/time'
+import { useExpiry, hasExpired } from '../records/expiry'
 import type { components } from '../../../../contracts/schema'
 
 type S = components['schemas']
@@ -22,6 +23,7 @@ export type Stop = S['AtlasStop']
 export type Spot = S['AtlasPlace']
 export type Entry = S['AtlasEntry']
 export type Member = S['Membership']
+export type Duet = S['AtlasDuet']
 export const photos = (t: Book) => t.stops.flatMap((s) => s.entries.flatMap((e) => e.photos))
 export const front = (s: Stop) => s.entries.find((e) => e.pick)?.pick || s.entries.flatMap((e) => e.photos)[0]
 export const short = (day: string) => day.slice(5).replace('-', '.')
@@ -68,6 +70,8 @@ export function createAtlas() {
     )
   const root = computed(() => '/atlases/' + member.value?.id)
   const state = ref<S['AtlasMap']>({ places: [], trips: [] })
+  const moments = computed(() => state.value.moments ?? [])
+  const crossings = computed(() => state.value.crossings ?? [])
   let loadedSpace: string | undefined
   const spots = computed(() => Object.fromEntries(state.value.places.map((p) => [p.id, p])))
   const trips = computed(() => state.value.trips)
@@ -106,8 +110,8 @@ export function createAtlas() {
     frame.value++
     filter.value = '全部'
   }
-  function focus(p: Spot) {
-    selected.value = p.id
+  function focus(p: Spot, entry?: Plan | Stop) {
+    selected.value = entry?.id ?? p.id
     center.value = p.lat != null && p.lon != null ? [p.lat, p.lon] : undefined
     frame.value++
   }
@@ -160,10 +164,21 @@ export function createAtlas() {
       query: { space, trip: t?.id, view: read ? 'read' : undefined, stop },
     })
   }
+  function showPage(id: string, animate = true) {
+    const page = document.getElementById('page-' + id)
+    if (!page) return
+    selected.value = id
+    const smooth = animate && !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    page.scrollIntoView({ block: 'start', behavior: smooth ? 'smooth' : 'auto' })
+  }
   async function jump() {
     await nextTick()
-    if (route.query.stop)
-      document.getElementById('page-' + route.query.stop)?.scrollIntoView({ block: 'start' })
+    if (route.query.stop) showPage(String(route.query.stop), false)
+    const { view, spot, space } = route.query
+    if (view === 'map' && typeof spot === 'string' && space === member.value?.id) {
+      const target = state.value.places.find((p) => p.id === spot)
+      if (target) focus(target)
+    }
   }
   watch(
     () => route.fullPath,
@@ -196,7 +211,11 @@ export function createAtlas() {
     try {
       const headers: Record<string, string> = { 'Idempotency-Key': key }
       if (version != null) headers['If-Match'] = String(version)
-      const response = await api<{ id: string }>(path, { method, headers, body: payload })
+      const response = await api<{ id: string }>(path, {
+        method,
+        headers,
+        body: payload,
+      })
       retry = undefined
       // The next dialog takes a snapshot of the current trip, including its photos.
       await refresh()
@@ -220,10 +239,20 @@ export function createAtlas() {
   function poll() {
     if (!document.hidden && !busy.value) void refresh(true)
   }
+  useExpiry(
+    () => [...moments.value, ...crossings.value.flat()],
+    () => {
+      state.value.moments = moments.value.filter((item) => !hasExpired(item))
+      state.value.crossings = crossings.value.filter((pair) => !pair.some(hasExpired))
+      if (filter.value === '都来过') resetMap()
+      poll()
+    },
+  )
   onMounted(async () => {
     timer = window.setInterval(poll, 15000)
     window.addEventListener('focus', poll)
     await refresh()
+    if (route.query.invite && member.value) open('manage')
     await jump()
   })
   onUnmounted(() => {
@@ -238,6 +267,8 @@ export function createAtlas() {
     member,
     root,
     state,
+    moments,
+    crossings,
     spots,
     trips,
     trip,
@@ -261,6 +292,7 @@ export function createAtlas() {
     open,
     refresh,
     go,
+    showPage,
     send,
   })
 }

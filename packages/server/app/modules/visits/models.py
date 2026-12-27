@@ -38,6 +38,8 @@ class Task(Entity, Base):
     reward_state: Mapped[str] = mapped_column(default="reserved")
     revision: Mapped[dict] = mapped_column(JSON, default=dict)
     rules_version: Mapped[int] = mapped_column(default=1)
+    thanks_body: Mapped[str | None]
+    thanked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class Claim(Entity, Base):

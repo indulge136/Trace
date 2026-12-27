@@ -2,14 +2,14 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ArrowLeft, MessageCircle, Pause, PencilLine, Play, RefreshCw, Square, Trash2 } from 'lucide-vue-next'
-import { api, requestKey } from '@/api/client'
+import { api, requestKey, serverNow } from '@/api/client'
 import { useApp } from '@/store'
 import Avatar from '@/components/Avatar.vue'
 import ContactButton from '@/components/ContactButton.vue'
 import ReportButton from '@/components/ReportButton.vue'
 import Modal from '@/components/Modal.vue'
 import MateCard from './MateCard.vue'
-import { shortDate } from './mates'
+import { shortDate, spanLabel } from './mates'
 import type { ListPage, MatePost, Reply } from './mates'
 
 const route = useRoute()
@@ -29,13 +29,35 @@ const topic = ref('')
 const editing = ref<Reply>()
 const parent = ref<Reply>()
 const continuing = computed(() => entry.value?.status === 'open' || entry.value?.status === 'paused')
+const starters = computed(() => {
+  const post = entry.value
+  if (!post?.meal_type) return []
+  const options = ['这顿饭可以算我一个吗？']
+  if (post.next_overlap)
+    options.push(spanLabel(post.next_overlap, app.me?.timezone) + ' 这个时段我有空，方便吗？')
+  const styles = post.preferences.map((t) => t.name)
+  if (styles.includes('随和不强求聊天') || styles.includes('慢热')) options.push('我也慢热，安静吃饭就挺好。')
+  if (styles.includes('长期饭搭子')) options.push('先约一顿试试，合得来再常约？')
+  if (styles.includes('刚来到这座城市')) options.push('欢迎来这儿！有想尝试的菜吗？')
+  if (styles.includes('各付各的')) options.push('各付各的挺好，店定了吗？')
+  if (post.meal_type === '下午茶') options.push('你想喝咖啡还是吃点甜的？')
+  options.push(post.node ? '具体在哪里碰面合适？' : '你更方便在哪一片吃？', '有什么想吃的菜吗？')
+  return options.slice(0, 3)
+})
+function useStarter(line: string) {
+  const text = comment.value.trim()
+  if (!text || starters.value.includes(text)) comment.value = line
+  else if (!text.includes(line) && text.length + line.length < 1000) comment.value = text + '\n' + line
+}
 const editorTitle = computed(() =>
   editing.value
     ? '编辑回应'
     : parent.value
       ? '回复 ' +
         (entry.value?.can_manage ? parent.value.author.display_name : entry.value?.author.display_name)
-      : '回应搭子帖',
+      : entry.value?.meal_type
+        ? '公开回应饭约'
+        : '回应搭子帖',
 )
 let key = requestKey()
 let lastPayload = ''
@@ -64,6 +86,16 @@ async function load(more = false, focusId = '') {
       rows.unshift(...specific.items)
     }
     if (id !== request) return
+    const match = history.state?.mealMatch
+    if (
+      match?.id === info.id &&
+      match.version === info.version &&
+      info.status === 'open' &&
+      Date.parse(match.end_at) > serverNow() &&
+      Date.parse(match.start_at) < Date.parse(match.end_at)
+    ) {
+      info.next_overlap = { start_at: match.start_at, end_at: match.end_at }
+    }
     entry.value = info
     threads.value = [...new Map(rows.map((row) => [row.id, row])).values()]
     cursor.value = replies.next_cursor
@@ -133,9 +165,9 @@ async function manage(action: 'paused' | 'closed' | 'open' | 'delete', reply?: R
     ? reply.root_id
       ? '删除这条回复？'
       : '删除这条回应及下面的整段讨论？'
-    : '删除这条搭子帖和全部公开讨论？'
+    : '删除这条邀请和全部公开讨论？'
   if (removing && !(await app.confirm(prompt))) return
-  if (action === 'closed' && !(await app.confirm('结束招募后不再接受公开回复。之后仍可重新开启。'))) return
+  if (action === 'closed' && !(await app.confirm('结束后将关闭公开回应，之后可以重新开启。'))) return
   busy.value = true
   try {
     await api(reply ? '/mate-replies/' + reply.id : removing ? path : path + '/status', {
@@ -143,7 +175,8 @@ async function manage(action: 'paused' | 'closed' | 'open' | 'delete', reply?: R
       headers: { 'If-Match': String(reply?.version ?? entry.value.version) },
       body: removing ? undefined : JSON.stringify({ status: action }),
     })
-    if (removing && !reply) await router.replace('/me/mates')
+    if (removing && !reply)
+      await router.replace(entry.value.meal_type ? '/me/mates' : '/me/mates?collection=legacy')
     else await load()
   } catch (e) {
     app.toast((e as Error).message, 'error')
@@ -182,7 +215,7 @@ onBeforeUnmount(() => {
         <div v-if="entry.can_manage" class="row wrap tools">
           <RouterLink class="btn sm" :to="path + '/edit'"><PencilLine :size="16" />编辑</RouterLink>
           <button class="btn sm" v-if="entry.status === 'open'" :disabled="busy" @click="manage('paused')">
-            <Pause :size="16" />暂停招募
+            <Pause :size="16" />{{ entry.meal_type ? '暂停饭约' : '暂停招募' }}
           </button>
           <button
             class="btn sm"
@@ -190,10 +223,11 @@ onBeforeUnmount(() => {
             :disabled="busy"
             @click="manage('open')"
           >
-            <Play :size="16" />{{ entry.status === 'paused' ? '恢复招募' : '重新招募' }}
+            <Play :size="16" />{{ entry.status === 'paused' ? '恢复' : '重新开启'
+            }}{{ entry.meal_type ? '饭约' : '招募' }}
           </button>
           <button class="btn sm" v-if="continuing" :disabled="busy" @click="manage('closed')">
-            <Square :size="15" />结束招募
+            <Square :size="15" />{{ entry.meal_type ? '结束饭约' : '结束招募' }}
           </button>
           <button class="icon-btn remove" :disabled="busy" aria-label="删除帖子" @click="manage('delete')">
             <Trash2 :size="17" />
@@ -201,13 +235,13 @@ onBeforeUnmount(() => {
         </div>
         <div v-else class="between tools wrap">
           <div class="row">
-            <ContactButton :user="entry.author" :post-id="entry.id" /><ReportButton
+            <ContactButton :meal="!!entry.meal_type" :user="entry.author" :post-id="entry.id" /><ReportButton
               kind="mate"
               :id="entry.id"
             />
           </div>
           <button class="btn primary" v-if="entry.status === 'open' && !entry.my_root_id" @click="compose()">
-            <MessageCircle :size="17" />我也想参加
+            <MessageCircle :size="17" />{{ entry.meal_type ? '想一起吃' : '我也想参加' }}
           </button>
         </div>
       </MateCard>
@@ -249,6 +283,7 @@ onBeforeUnmount(() => {
             </div>
             <div v-else class="row">
               <ContactButton
+                :meal="!!entry.meal_type"
                 v-if="!line.root_id && entry.can_manage"
                 :user="line.author"
                 :post-id="entry.id"
@@ -285,6 +320,22 @@ onBeforeUnmount(() => {
               # {{ t.name }}
             </button>
           </div>
+          <div
+            v-if="entry.meal_type && !editing && !parent"
+            class="starters"
+            role="group"
+            aria-label="选一句开场白"
+          >
+            <button
+              type="button"
+              v-for="line in starters"
+              :key="line"
+              :class="{ chosen: comment.includes(line) }"
+              @click="useStarter(line)"
+            >
+              <MessageCircle :size="15" />{{ line }}
+            </button>
+          </div>
           <textarea
             v-model="comment"
             rows="4"
@@ -314,10 +365,51 @@ onBeforeUnmount(() => {
   align-content: start;
 }
 .tools {
-  border-top: 1px solid var(--line);
+  border-top: 1px dashed var(--line);
   padding-top: 16px;
   margin-top: 18px;
   gap: 9px;
+}
+.starters {
+  display: grid;
+  gap: 7px;
+}
+.starters button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 43px;
+  text-align: left;
+  border-radius: 14px 14px 14px 4px;
+  padding: 8px 12px;
+  font-size: 14px;
+  line-height: 1.5;
+  background: #fff8e5;
+  color: #674111;
+  transition:
+    background 0.16s,
+    transform 0.16s;
+}
+.starters button svg {
+  flex: none;
+  opacity: 0.78;
+}
+.starters button:hover,
+.starters .chosen {
+  background: var(--soft);
+  color: var(--brand-strong);
+}
+.starters button:active {
+  transform: translateX(3px);
+}
+@media (max-width: 359px) {
+  .tools.between > .row {
+    gap: 2px;
+  }
+  .tools.between > .btn {
+    padding-inline: 10px;
+    gap: 4px;
+  }
 }
 .remove {
   color: var(--danger);
@@ -328,9 +420,17 @@ h2 {
   font-size: 19px;
 }
 h2 span {
-  font-size: 16px;
-  color: var(--muted);
+  display: inline-block;
+  font-size: 14px;
+  line-height: 24px;
+  min-width: 24px;
+  text-align: center;
   margin-left: 4px;
+  padding-inline: 6px;
+  color: var(--brand-strong);
+  background: var(--soft);
+  border-radius: 99px;
+  vertical-align: 2px;
 }
 .person {
   color: inherit;
@@ -351,7 +451,10 @@ h2 span {
 }
 .author-tag {
   margin-left: 8px;
-  font-size: 13px;
+  font-size: 12px;
+  padding: 2px 7px;
+  background: var(--soft);
+  border-radius: 99px;
 }
 .topic {
   margin-right: 8px;
@@ -363,11 +466,16 @@ h2 span {
 }
 .subreply,
 .excerpt {
-  border-radius: 12px;
+  border-radius: 4px 16px 16px;
+  margin-left: clamp(10px, 5vw, 44px);
   background: var(--bg);
   padding: 12px 15px;
   margin-top: 12px;
   font-size: 14px;
+}
+.excerpt {
+  margin-left: 0;
+  border-left: 3px solid var(--leaf);
 }
 .continue {
   margin-top: 14px;

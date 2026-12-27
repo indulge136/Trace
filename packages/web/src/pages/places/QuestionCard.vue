@@ -19,7 +19,7 @@ const target = computed(() =>
     <div class="row small muted">
       <MapPin :size="15" />{{ question.place.name }}<span class="grow" />{{ timeText(question.created_at) }}
     </div>
-    <h3>{{ question.body }}</h3>
+    <h3><span aria-hidden="true">Q</span>{{ question.body }}</h3>
     <p v-if="answer">{{ answer.author.display_name }}　{{ answer.body }}</p>
     <div class="row small">
       <MessageCircle :size="16" />{{ question.answer_count }} 条回答
@@ -34,6 +34,7 @@ const target = computed(() =>
 .question-result {
   display: grid;
   gap: 12px;
+  transition: border-color 0.15s;
   overflow-wrap: anywhere;
 }
 .question-result:hover {
@@ -44,7 +45,15 @@ h3 {
   font-size: 17px;
   line-height: 1.6;
 }
+h3 span {
+  color: var(--brand);
+  font: 1000 22px/1 var(--display);
+  margin-right: 8px;
+}
 p {
+  background: var(--bg);
+  padding: 10px 12px;
+  border-radius: 12px;
   display: -webkit-box;
   margin: 0;
   font-size: 14px;

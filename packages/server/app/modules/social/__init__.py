@@ -1,6 +1,6 @@
 from fastapi import APIRouter
 
-from . import accounts, library, messaging, relationships
+from . import accounts, library, meal_plans, messaging, relationships
 from .models import (
     ContactRequest,
     Conversation,
@@ -12,7 +12,7 @@ from .models import (
 )
 
 router = APIRouter(tags=["账号与互动"])
-for module in (accounts, relationships, messaging, library):
+for module in (accounts, relationships, messaging, meal_plans, library):
     router.include_router(module.router)
 
 __all__ = [

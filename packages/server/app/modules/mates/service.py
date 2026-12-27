@@ -1,5 +1,6 @@
 from collections import Counter
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, time, timedelta
+from zoneinfo import ZoneInfo
 
 from pydantic import TypeAdapter
 from sqlalchemy import select
@@ -24,7 +25,7 @@ from app.core import (
 
 from .models import MatePost, MateReply, Topic, TopicName
 from .schedule import Window, is_expired, next_overlap
-from .schemas import MateSearch
+from .schemas import MateSearch, MealDay, MealWeek, MealWeekQuery
 from .topics import canonical_topics, named_topic, normalize_topic, normalized
 
 windows_adapter = TypeAdapter(list[Window])
@@ -59,7 +60,7 @@ def source_for(db: Session, post: MatePost, viewer: User | None) -> dict | None:
     from app.modules.records import record_dict
 
     record = db.get(Record, post.source_record_id)
-    if not record or record.status != "active" or record.visibility != "public":
+    if not record or record.status != "active" or record.current_visibility != "public":
         return None
     if record.display_location_id != post.node_id:
         return None
@@ -79,7 +80,7 @@ def load_post(db: Session, post_id: str, viewer: User | None, *, lock: bool = Fa
     stmt = select(MatePost).where(MatePost.id == post_id)
     post = db.scalar(stmt.with_for_update() if lock else stmt)
     if not authorized_post(db, post, viewer):
-        fail(404, "这条搭子帖暂时无法查看")
+        fail(404, "这条邀请暂时无法查看")
     return post
 
 
@@ -111,6 +112,7 @@ def mate_dict(db: Session, post: MatePost, viewer: User | None) -> dict | None:
         "title": post.title,
         "body": post.body,
         "mode": post.mode,
+        "meal_type": post.meal_type,
         "author": public_user(author),
         "node": place_dict(node),
         "node_id": node.id if node else None,
@@ -152,6 +154,7 @@ def recent_topics(db: Session, viewer: User | None, now: datetime) -> set[str]:
             Record.author_id == viewer.id,
             Record.status == "active",
             Record.visibility == "public",
+            Record.share_active,
             Record.occurred_at >= now - timedelta(days=90),
             Record.occurred_at <= now,
         )
@@ -223,6 +226,10 @@ def find_matches(db: Session, viewer: User | None, query: MateSearch, *, exclude
     )
     if query.author_id:
         stmt = stmt.where(MatePost.author_id == query.author_id)
+    if query.meal_type:
+        stmt = stmt.where(MatePost.meal_type == query.meal_type)
+    elif query.meals_only:
+        stmt = stmt.where(MatePost.meal_type.is_not(None))
     if query.mode != "all":
         stmt = stmt.where(MatePost.mode.in_([query.mode, "either"]))
     matching_names = set()
@@ -244,7 +251,7 @@ def find_matches(db: Session, viewer: User | None, query: MateSearch, *, exclude
             continue
         node = public_location(db, post.node_id)
         if keyword and not matching_names.intersection(terms | styles):
-            text = " ".join([post.title or "", post.body, node.name if node else ""])
+            text = " ".join([post.title or "", post.body, post.meal_type or "", node.name if node else ""])
             if keyword not in normalized(text):
                 continue
         geographic, distance = geo.qualify(post, node)
@@ -272,7 +279,7 @@ def find_matches(db: Session, viewer: User | None, query: MateSearch, *, exclude
         if flexible:
             reasons.append("时间可商量")
         if overlap:
-            reasons.append(f"可一起参与 {int((overlap[1] - overlap[0]).total_seconds() // 60)} 分钟")
+            reasons.append(f"共同空闲 {int((overlap[1] - overlap[0]).total_seconds() // 60)} 分钟")
         common = len(terms & interests)
         if common:
             reasons.append("符合你的公开兴趣")
@@ -297,10 +304,41 @@ def find_matches(db: Session, viewer: User | None, query: MateSearch, *, exclude
     return sorted(results, key=lambda row: row[0])
 
 
+def meal_week(db: Session, viewer: User | None, query: MealWeekQuery) -> MealWeek:
+    """Count distinct open meals per local day using the same criteria as the board."""
+    now = core.now()
+    zone = ZoneInfo(query.timezone)
+    today = now.astimezone(zone).date()
+    # Compute both boundaries in the local zone. DST days need not be 24 hours long.
+    edges = [
+        datetime.combine(today + timedelta(days=i), time.min, zone).astimezone(UTC)
+        for i in range(8)
+    ]
+    days = [
+        MealDay(day=today + timedelta(days=i), start_at=edges[i], end_at=edges[i + 1])
+        for i in range(7)
+    ]
+    # The table replaces just the time and meal selectors. Keep place, topic and style constraints.
+    criteria = query.filters.model_copy(update={
+        "meals_only": True, "mode": "offline", "meal_type": None, "time_ranges": [],
+    })
+    flexible_count = 0
+    for _, post, _ in find_matches(db, viewer, criteria):
+        windows = windows_adapter.validate_python(post.windows)
+        if not windows:
+            flexible_count += 1
+            continue
+        expires = deadline(post)
+        for day in days:
+            if next_overlap(windows, [day], now, expires, 0):
+                day.counts[post.meal_type] = day.counts.get(post.meal_type, 0) + 1
+    return MealWeek(days=days, flexible_count=flexible_count)
+
+
 def search_mates(
     db: Session, viewer: User | None, q: str = "", node_id: str | None = None, author_id: str | None = None
 ) -> list[dict]:
-    # A place detail page only displays posts targeting that area and its descendants.
-    query = MateSearch(q=q, node_id=node_id, author_id=author_id, mode="offline" if node_id else "all")
+    # Global search and profiles expose the same meal board as the main feed.
+    query = MateSearch(q=q, node_id=node_id, author_id=author_id, mode="offline", meals_only=True)
     results = find_matches(db, viewer, query, exclude_own=False)
     return [data | match for _, post, match in results if (data := mate_dict(db, post, viewer))]

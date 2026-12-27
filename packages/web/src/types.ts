@@ -1,3 +1,10 @@
+import type { components } from '../../contracts/schema'
+
+export type RelayBadge = Pick<
+  components['schemas']['RelayAlbum'],
+  'id' | 'source_id' | 'prompt' | 'photos' | 'contributors' | 'expires_at'
+>
+
 export interface User {
   id: string
   handle: string
@@ -31,6 +38,7 @@ export interface Topic {
   name: string
 }
 export type Audience = 'private' | 'public' | 'selected'
+export type ShareDuration = '30m' | '2h' | 'tonight' | '24h' | null
 export interface Engagement {
   liked: boolean
   favorited: boolean
@@ -39,6 +47,7 @@ export interface Engagement {
   comment_count: number
 }
 export interface FeedRecord extends Engagement {
+  relay?: RelayBadge
   id: string
   author: User
   kind: 'note' | 'review'
@@ -51,6 +60,12 @@ export interface FeedRecord extends Engagement {
   distance_m?: number | null
   topics: Topic[]
   visibility: Audience
+  share_duration?: ShareDuration
+  expires_at?: string | null
+  published_at?: string | null
+  expired?: boolean
+  duration_minutes?: number | null
+  voice_ms?: number | null
   location_id?: string | null
   display_location_id?: string | null
   experience: {

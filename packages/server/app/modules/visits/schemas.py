@@ -122,6 +122,10 @@ class Review(Input):
     question_ids: list[str] = Field(default_factory=list, max_length=5)
 
 
+class Thanks(Input):
+    body: str = Field(min_length=1, max_length=100)
+
+
 class Reason(Input):
     reason: str = Field(min_length=1, max_length=500)
 
@@ -192,6 +196,8 @@ class TaskView(BaseModel):
     max_wait_minutes: int | None = None
     planned_visit_at: AwareDatetime | None = None
     decision: dict | None = None
+    thanks_body: str | None = None
+    thanked_at: AwareDatetime | None = None
     claim_id: str | None = None
     checked_in_at: AwareDatetime | None = None
     proximity: str | None = None

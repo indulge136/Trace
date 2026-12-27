@@ -1,20 +1,21 @@
 <script setup lang="ts">
+import TimeZoneField from '@/components/TimeZoneField.vue'
 import { computed, ref } from 'vue'
 import { CalendarClock, Check, Plus, X } from 'lucide-vue-next'
-import type { Availability } from './mates'
-import { instant, localInput, localZone, weekNames, windowLabel } from './mates'
+import { zoneLabel } from '@/time'
+import type { Availability, MealType } from './mates'
+import { instant, localInput, localZone, mealHours, weekNames, windowLabel } from './mates'
 
-const props = defineProps<{ search?: boolean; timezone?: string }>()
+const props = defineProps<{ search?: boolean; timezone?: string; meal?: MealType }>()
 const windows = defineModel<Availability[]>({ required: true })
 const expanded = ref(false)
-const kind = ref<'weekly' | 'once'>('weekly')
+const kind = ref<'weekly' | 'once'>(props.meal ? 'once' : 'weekly')
 const weekdays = ref<number[]>([])
 const from = ref('19:00')
 const to = ref('21:00')
 const validFrom = ref('')
 const validUntil = ref('')
 const zone = ref(props.timezone || localZone)
-const zones = Intl.supportedValuesOf('timeZone')
 const fold = ref<'auto' | '0' | '1'>('auto')
 const start = ref('')
 const end = ref('')
@@ -22,15 +23,38 @@ const issue = ref('')
 const minutes = (v: string) => Number(v.slice(0, 2)) * 60 + Number(v.slice(3))
 const hints = computed(() => props.search && windows.value.some((window) => window.kind === 'weekly'))
 
+function setDay(offset: number) {
+  try {
+    const today = localInput(new Date(), zone.value).slice(0, 10)
+    const date = new Date(Date.parse(today + 'T00:00Z') + offset * 86400000).toISOString().slice(0, 10)
+    start.value = date + 'T' + (start.value.slice(11) || from.value)
+    const overnight = end.value && end.value.slice(11) < start.value.slice(11)
+    const until = overnight
+      ? new Date(Date.parse(date + 'T00:00Z') + 86400000).toISOString().slice(0, 10)
+      : date
+    end.value = until + 'T' + (end.value.slice(11) || to.value)
+    issue.value = ''
+  } catch {
+    issue.value = '请输入有效时区'
+  }
+}
 function begin() {
-  if (!start.value) {
+  issue.value = ''
+  if (props.meal && props.meal !== '不限餐次') {
+    const [a, b] = mealHours[props.meal]
+    from.value = a
+    to.value = b
+    start.value = ''
+    end.value = ''
+    setDay(0)
+    if (!issue.value && start.value <= localInput(new Date(), zone.value)) setDay(1)
+  } else if (!start.value) {
     const first = new Date(Date.now() + 3600000)
     first.setMinutes(0, 0, 0)
     start.value = localInput(first, zone.value)
     end.value = localInput(new Date(first.getTime() + 7200000), zone.value)
   }
   expanded.value = true
-  issue.value = ''
 }
 
 function toggle(day: number) {
@@ -90,11 +114,12 @@ defineExpose({ commit })
 <template>
   <div class="availability stack">
     <div class="between wrap">
-      <span>{{ search ? '我有空的时段' : '可约时间' }}</span>
+      <strong>{{ search ? '我有空的时段' : '可约时间' }}</strong>
       <button v-if="!expanded" type="button" class="btn sm" @click="begin">
         <Plus :size="16" />添加时段
       </button>
     </div>
+    <p v-if="meal && !windows.length && !expanded && !search" class="muted small">时间可以商量</p>
     <div v-if="windows.length">
       <div v-for="(item, index) in windows" :key="index" class="selected row">
         <CalendarClock :size="17" />
@@ -175,13 +200,17 @@ defineExpose({ commit })
         <p v-else class="muted small">按所选时区查找未来 28 天的相同时段。</p>
       </template>
       <template v-else>
+        <div v-if="meal" class="row presets">
+          <button type="button" @click="setDay(0)">今天</button
+          ><button type="button" @click="setDay(1)">明天</button
+          ><button type="button" @click="setDay(2)">后天</button>
+        </div>
         <label class="field">开始时间<input v-model="start" type="datetime-local" /></label>
         <label class="field">结束时间<input v-model="end" type="datetime-local" /></label>
       </template>
       <details>
-        <summary>时区 · {{ zone }}</summary>
-        <label class="field">当地时区<input v-model.trim="zone" list="mate-timezones" /></label>
-        <datalist id="mate-timezones"><option v-for="tz in zones" :key="tz" :value="tz" /></datalist>
+        <summary>时区 · {{ zoneLabel(zone) }}</summary>
+        <TimeZoneField v-model="zone" label="当地时区" />
         <label class="field"
           >夏令时结束时的重复时刻
           <select v-model="fold">
@@ -215,8 +244,12 @@ defineExpose({ commit })
 .selected {
   font-size: 14px;
   color: var(--brand);
-  border-bottom: 1px solid var(--line);
-  padding-block: 3px;
+  background: var(--soft);
+  padding-left: 12px;
+  border-radius: 12px;
+}
+.selected + .selected {
+  margin-top: 6px;
 }
 .selected svg {
   flex-shrink: 0;
@@ -229,8 +262,14 @@ defineExpose({ commit })
 }
 .days .chip {
   padding: 8px 0;
+  min-height: 40px;
+  border-radius: 12px;
   justify-content: center;
   font-size: 13px;
+}
+.days .chip.active {
+  background: var(--brand);
+  color: white;
 }
 .pair {
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -244,14 +283,15 @@ defineExpose({ commit })
 }
 .presets button {
   cursor: pointer;
-  padding: 3px 0;
+  min-height: 36px;
+  padding: 3px 4px;
   background: transparent;
   border: none;
   color: var(--brand);
   font-size: 13px;
 }
 .presets {
-  gap: 16px;
+  gap: 4px 8px;
 }
 .actions {
   justify-content: flex-end;

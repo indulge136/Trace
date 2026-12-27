@@ -1,10 +1,14 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
+import { ref, computed, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Clock3 } from 'lucide-vue-next'
+import { ClipboardCheck, Coins, HeartHandshake, LockKeyhole, MapPinned } from 'lucide-vue-next'
 import VisitPlace from './VisitPlace.vue'
+import VisitSchedule from './VisitSchedule.vue'
+import VisitThanks from './VisitThanks.vue'
+import { zoneLabel } from '@/time'
 import GeoMap from '@/components/GeoMap.vue'
-import { api, mediaUrl } from '@/api/client'
+import { api } from '@/api/client'
+import Photos from '../places/Photos.vue'
 import { type Visit, type Answer, format, sources, useWrite, statusLabel, visitPin } from '@/api/visits'
 import { useApp } from '@/store'
 const route = useRoute(),
@@ -20,6 +24,13 @@ const t = ref<Visit>(),
   reason = ref(''),
   selected = ref<string[]>([])
 const mapCenter = ref<[number, number]>()
+const serverTime = ref(0)
+const checkInReady = computed(
+  () =>
+    t.value &&
+    serverTime.value >= Date.parse(t.value.starts_at) &&
+    serverTime.value < Date.parse(t.value.ends_at),
+)
 const choice = ref(''),
   outcome = ref('unknown'),
   checks = ref<Record<string, string>>({})
@@ -32,6 +43,8 @@ const outcomes: Record<string, string> = {
 const labels: Record<string, string> = {
   ...statusLabel,
   decision: '已反馈',
+  thanks: '寄出回信',
+  'withdraw-thanks': '已收回回信',
   assign: '已分派',
   escalate: '已提醒管理员',
   release: '已重新开放',
@@ -66,6 +79,8 @@ async function load(silent = false) {
   if (busy.value) return
   try {
     const item = await api<Visit>(url)
+    if (busy.value || item.version < (t.value?.version ?? 0)) return
+    serverTime.value = Date.parse(item.server_now)
     if (!silent || item.version !== t.value?.version || item.restricted !== t.value?.restricted) {
       t.value = item
       choice.value = item.decision?.choice || ''
@@ -94,6 +109,11 @@ async function send(action: string, data: unknown = {}) {
   if (!app.requireLogin()) return
   if (['cancel', 'release'].includes(action) && !(await app.confirm('确认放弃本次委托？此操作不能撤销。')))
     return
+  if (
+    action === 'withdraw-thanks' &&
+    !(await app.confirm('收回后，双方都无法再查看这封信，也无法再次寄出。确认收回吗？'))
+  )
+    return
   const result = await write(url + '/' + action, data, t.value, action === 'decision' ? 'PUT' : 'POST')
   if (!result) return
   if (admin) {
@@ -101,11 +121,18 @@ async function send(action: string, data: unknown = {}) {
     router.replace(back)
     return
   }
+  serverTime.value = Date.parse(result.server_now)
   t.value = result
   mode.value = ''
   reason.value = ''
   selected.value = []
   if (action === 'decision') app.toast('已保存行程反馈')
+  if (action === 'thanks') app.toast('回信已寄出')
+  if (action === 'withdraw-thanks') app.toast('回信已收回')
+  if (action === 'review' && result.status === 'accepted') {
+    await nextTick()
+    document.getElementById('visit-thanks')?.scrollIntoView({ block: 'nearest' })
+  }
 }
 function locate() {
   if (!navigator.geolocation) {
@@ -122,16 +149,19 @@ function locate() {
 </script>
 <template>
   <section class="page stack visits">
-    <div class="between">
-      <RouterLink class="v-link" :to="back">‹ {{ admin ? '争议队列' : '帮我看看' }}</RouterLink
+    <div class="between mobile-toolbar">
+      <strong class="only-mobile">{{ admin ? '互助争议' : '互助详情' }}</strong>
+      <RouterLink class="v-link only-desktop" :to="back">‹ {{ admin ? '争议队列' : '帮我看看' }}</RouterLink
       ><button class="v-link" @click="load()">刷新</button>
     </div>
     <template v-if="t">
-      <div class="card stack">
-        <div class="between">
-          <span class="v-tag">{{ statusLabel[t.status] }}</span
-          ><strong v-if="!t.reward.amount" class="v-tag">免费互助</strong>
-          <strong v-else class="v-amount">{{ t.reward.amount }} 积分 · {{ points[t.reward.status] }}</strong>
+      <div class="card stack v-summary request-info">
+        <div class="between wrap">
+          <span class="v-tag" :data-status="t.status">{{ statusLabel[t.status] }}</span>
+          <strong v-if="!t.reward.amount" class="v-tag">免费互助</strong>
+          <strong v-else class="v-amount">
+            <Coins :size="16" />{{ t.reward.amount }} 积分 · {{ points[t.reward.status] }}
+          </strong>
         </div>
         <h1>{{ t.title }}</h1>
         <p v-if="t.restricted">权限发生变化，现场材料已隐藏。未结案的委托由管理员复核。</p>
@@ -150,36 +180,49 @@ function locate() {
             >查看地点详情</RouterLink
           >
         </template>
-        <div class="v-note">
-          <b><Clock3 :size="16" /> 观察 {{ fmt(t.starts_at) }} 至 {{ fmt(t.ends_at) }}</b>
-          <p>交付截止 {{ fmt(t.due_at) }} · {{ t.timezone }}</p>
-          <p v-if="t.next_action_at">{{ nextLabel[t.status] }} {{ fmt(t.next_action_at) }}</p>
-        </div>
-        <p v-if="!t.reward.amount" class="small muted">
-          谢谢你愿意顺路帮忙。此单无报酬，交付后 24 小时无异议自动验收。
-        </p>
-        <p v-else class="small muted">
-          模拟赏金，不可提现。交付后 24 小时无异议自动验收，结论好坏不影响报酬。
+        <VisitSchedule
+          :start="fmt(t.starts_at)"
+          :end="fmt(t.ends_at)"
+          :due="fmt(t.due_at)"
+          :zone="t.timezone"
+          :action="nextLabel[t.status]"
+          :next="t.next_action_at ? fmt(t.next_action_at) : ''"
+        />
+        <p v-if="['open', 'claimed', 'observing', 'submitted'].includes(t.status)" class="small muted">
+          {{ t.reward.amount ? '模拟积分不可提现，结论好坏不影响报酬。' : '免费互助，无需支付积分。' }}交付后
+          24 小时无异议自动验收。
         </p>
       </div>
-      <div v-if="t.questions.length" class="card stack">
-        <h2>现场清单</h2>
-        <div v-for="q in order" :key="q.id">
-          <b v-if="q.priority" class="v-tag">关键</b> {{ q.prompt }}
-          <p class="small muted">
-            {{
-              q.evidence === 'detail'
-                ? '用文字描述可核对的现场细节'
-                : '附现场图，禁拍或闭店可替代为：' + q.alternative
-            }}
-          </p>
+      <VisitThanks
+        v-if="t.thanks_body || can('thanks')"
+        :task="t"
+        :error="error"
+        :busy="busy"
+        @send="send('thanks', { body: $event })"
+        @withdraw="send('withdraw-thanks')"
+      />
+      <div v-if="t.questions.length" class="card stack v-checklist">
+        <h2><ClipboardCheck :size="18" /> 现场清单</h2>
+        <div v-for="(q, index) in order" :key="q.id" class="check-item">
+          <span :class="{ priority: q.priority }">{{ index + 1 }}</span>
+          <div>
+            <b v-if="q.priority" class="v-tag">关键</b> {{ q.prompt }}
+            <p class="small muted">
+              {{
+                q.evidence === 'detail'
+                  ? '用文字描述现场细节'
+                  : '附现场图，禁拍或闭店时可改为：' + q.alternative
+              }}
+            </p>
+          </div>
         </div>
         <div
           v-if="t.role === 'owner' && (t.private_rule || t.planned_visit_at || t.max_wait_minutes)"
           class="v-note"
         >
-          仅你可见 · {{ t.private_rule }}
-          <span v-if="t.max_wait_minutes">最多等待 {{ t.max_wait_minutes }} 分钟</span>
+          <strong><LockKeyhole :size="14" /> 仅你可见</strong>
+          <p v-if="t.private_rule">{{ t.private_rule }}</p>
+          <p v-if="t.max_wait_minutes">最多等待 {{ t.max_wait_minutes }} 分钟</p>
           <span v-if="t.planned_visit_at">计划到访 {{ fmt(t.planned_visit_at) }}</span>
         </div>
       </div>
@@ -193,7 +236,8 @@ function locate() {
         <div v-for="ans in r.answers" :key="ans.question_id" class="stack v-answer">
           <b>{{ t.questions.find((q) => q.id === ans.question_id)?.prompt }}</b>
           <div class="small">
-            <span class="v-tag">{{ sources[ans.source] }}</span> {{ fmt(ans.observed_at) }} · {{ t.timezone }}
+            <span class="v-tag">{{ sources[ans.source] }}</span> {{ fmt(ans.observed_at) }} ·
+            {{ zoneLabel(t.timezone) }}
           </div>
           <p>{{ ans.body }}</p>
           <p v-if="ans.minutes != null">实测等候 {{ ans.minutes }} 分钟</p>
@@ -212,11 +256,7 @@ function locate() {
             }}
           </p>
           <p v-if="stale(ans)" class="v-warn">{{ stale(ans) }}</p>
-          <div class="row wrap" v-if="ans.media_ids.length">
-            <a v-for="id in ans.media_ids" :key="id" :href="mediaUrl(id)" target="_blank" rel="noopener"
-              ><img class="v-photo" :src="mediaUrl(id, true)" alt="现场照片"
-            /></a>
-          </div>
+          <Photos :ids="ans.media_ids" compact title="现场照片" />
         </div>
       </div>
       <div v-if="t.dispute" class="card stack">
@@ -225,10 +265,14 @@ function locate() {
         <p>{{ t.dispute.explanation || '等待人工复核。' }}</p>
       </div>
       <div v-if="can('claim')" class="card stack">
-        <h3>接单前确认</h3>
-        <p>
-          在观察开始或接单两者中较晚的时间起 15
-          分钟内签到。无需消费，禁拍可按约提供替代细节。未到场会释放委托。
+        <h3><HeartHandshake :size="19" /> 接单前确认</h3>
+        <p class="small muted">
+          {{
+            serverTime < Date.parse(t.starts_at)
+              ? '请在观察开始后 15 分钟内签到。'
+              : '请在接单后 15 分钟内签到。'
+          }}
+          逾时会重新开放接单。无需消费，遇到禁拍可按约提供替代细节。
         </p>
         <label class="row"><input type="checkbox" v-model="independent" />我与商家没有利益关系</label>
         <button class="btn primary" :disabled="busy || !independent" @click="send('claim', { independent })">
@@ -236,10 +280,15 @@ function locate() {
         </button>
       </div>
       <div v-if="can('check-in')" class="card stack">
-        <p>仅在现场开始。自愿定位仅核对距离，不保存坐标。也可以只提交现场依据。</p>
+        <h3><MapPinned :size="18" /> 到场签到</h3>
+        <p v-if="!checkInReady" class="v-note">
+          观察时间为 {{ fmt(t.starts_at) }} 至 {{ fmt(t.ends_at) }}，进入时段后可在现场签到。
+        </p>
+        <p class="small muted">在现场开始观察即可。自愿定位仅核对距离，不保存坐标。</p>
         <div class="row wrap">
-          <button class="btn primary" :disabled="busy" @click="send('check-in')">开始观察</button
-          ><button class="btn" :disabled="busy" @click="locate">定位并开始</button>
+          <button class="btn primary" :disabled="busy || !checkInReady" @click="send('check-in')">
+            开始观察</button
+          ><button class="btn" :disabled="busy || !checkInReady" @click="locate">定位并开始</button>
         </div>
       </div>
       <div v-if="can('decision')" class="card stack">
@@ -351,3 +400,47 @@ function locate() {
     <p v-if="error" role="alert" class="v-error">{{ error }}</p>
   </section>
 </template>
+<style scoped>
+.request-info {
+  gap: 10px;
+}
+.request-info h1 {
+  font-size: clamp(20px, 4.5vw, 24px);
+}
+.v-checklist {
+  gap: 12px;
+}
+.v-checklist h2 {
+  font-size: 17px;
+}
+h2 svg,
+h3 svg {
+  color: var(--brand);
+}
+.check-item {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+.check-item + .check-item {
+  border-top: 1px dashed var(--line);
+  padding-top: 12px;
+}
+.check-item p {
+  margin-top: 5px;
+}
+.check-item > span {
+  flex: none;
+  background: var(--soft);
+  color: var(--brand-strong);
+  width: 23px;
+  text-align: center;
+  font-weight: 750;
+  font-size: 14px;
+  border-radius: 50%;
+}
+.check-item .priority {
+  background: #fff1bd;
+  color: #80500b;
+}
+</style>

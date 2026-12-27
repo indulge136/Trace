@@ -1,19 +1,30 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useRouter } from 'vue-router'
-import { ChevronDown, LocateFixed, MapPin, Plus, RefreshCw, Search, SlidersHorizontal } from 'lucide-vue-next'
+import {
+  ChevronDown,
+  Clock3,
+  Flame,
+  LocateFixed,
+  MapPin,
+  Plus,
+  RefreshCw,
+  Search,
+  SlidersHorizontal,
+  Store,
+} from 'lucide-vue-next'
 import { useApp } from '@/store'
 
 const props = defineProps<{
-  mode: 'hot' | 'latest' | 'visits' | 'posted' | 'taken'
+  mode: 'hot' | 'nearby' | 'latest' | 'visits' | 'posted' | 'taken'
   placeId?: string
   positionLabel: string
   hasFilters: boolean
   pending: boolean
   busy: boolean
   locating: boolean
-  nearby?: boolean
   hideLocation?: boolean
+  strolling?: boolean
   personal?: boolean
 }>()
 const emit = defineEmits<{
@@ -28,17 +39,26 @@ const expanded = defineModel<boolean>('expanded', { required: true })
 const app = useApp()
 const router = useRouter()
 const tabs = computed(() => [
-  { id: 'hot', label: props.nearby ? '距离最近' : '热门' },
-  { id: 'latest', label: '最新' },
-  ...(app.config.visits_enabled || props.mode === 'visits' ? [{ id: 'visits', label: '帮我看看' }] : []),
+  { id: 'hot', icon: Flame, label: '热门' },
+  { id: 'nearby', icon: LocateFixed, label: '附近' },
+  { id: 'latest', icon: Clock3, label: '最新' },
+  ...(app.config.visits_enabled || props.mode === 'visits'
+    ? [{ id: 'visits', icon: Store, label: '帮我看看' }]
+    : []),
 ])
 function switchMode(id: string) {
   if (props.personal) return emit('sort', id)
-  if (id === props.mode) return
+  if (id === props.mode) {
+    if (id !== 'visits') emit('sort', id)
+    return
+  }
   expanded.value = false
   if (id === 'visits') router.push({ path: '/visits', query: { place_id: props.placeId || undefined } })
   else if (props.mode === 'visits')
-    router.replace({ path: '/home/discover', query: { sort: id, node_id: props.placeId || undefined } })
+    router.replace({
+      path: '/home/discover',
+      query: { sort: id, node_id: id === 'nearby' ? undefined : props.placeId || undefined },
+    })
   else emit('sort', id)
 }
 let startY = 0
@@ -52,15 +72,16 @@ function finishSwipe(e: TouchEvent) {
 </script>
 
 <template>
-  <section class="discover" :class="{ 'is-expanded': expanded }">
-    <header class="discover-controls">
+  <section class="discover" :class="{ 'is-expanded': expanded && !strolling, 'is-strolling': strolling }">
+    <header v-if="strolling" class="walk-heading"><slot name="walk-heading" /></header>
+    <header v-else class="discover-controls">
       <div class="search-row">
         <slot name="search">
-          <RouterLink to="/search" class="search-link" aria-label="搜索地点、足迹、问答与搭子">
-            <Search :size="19" />搜索地点、足迹、问答…
+          <RouterLink to="/search" class="search-link" aria-label="搜索地点、足迹、问答与饭搭子">
+            <Search :size="19" /><span>搜索地点、足迹、问答…</span>
           </RouterLink>
         </slot>
-        <button class="choose-area" @click="emit('pick')">
+        <button class="choose-area" :title="positionLabel" @click="emit('pick')">
           <MapPin :size="17" /><span>{{ positionLabel }}</span
           ><ChevronDown :size="14" />
         </button>
@@ -86,7 +107,7 @@ function finishSwipe(e: TouchEvent) {
             :aria-pressed="mode === tab.id"
             @click="switchMode(tab.id)"
           >
-            {{ tab.label }}
+            <component :is="tab.icon" :size="16" />{{ tab.label }}
           </button>
         </div>
         <button class="filter" :class="{ on: hasFilters }" @click="emit('filter')">
@@ -97,10 +118,10 @@ function finishSwipe(e: TouchEvent) {
     </header>
     <div class="map-panel">
       <slot name="map" />
-      <button v-if="pending" class="map-query" :disabled="busy" @click="emit('search')">
+      <button v-if="pending && !strolling" class="map-query" :disabled="busy" @click="emit('search')">
         <RefreshCw :size="15" />搜索此区域
       </button>
-      <div class="map-tools" v-if="!hideLocation">
+      <div class="map-tools" v-if="!hideLocation && !strolling">
         <button aria-label="定位到我" title="定位到我" :disabled="locating" @click="emit('locate')">
           <LocateFixed :size="22" />
         </button>
@@ -111,6 +132,7 @@ function finishSwipe(e: TouchEvent) {
     </div>
     <div class="sheet">
       <button
+        v-if="!strolling"
         class="drag"
         :aria-expanded="expanded"
         :aria-label="expanded ? '收起帖子' : '展开帖子'"
@@ -128,7 +150,7 @@ function finishSwipe(e: TouchEvent) {
 <style scoped>
 .discover {
   display: grid;
-  grid-template-columns: clamp(390px, 31vw, 420px) minmax(0, 1fr);
+  grid-template-columns: clamp(376px, 32vw, 464px) minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr);
   height: 100dvh;
   isolation: isolate;
@@ -138,11 +160,27 @@ function finishSwipe(e: TouchEvent) {
 .discover-controls {
   position: relative;
   z-index: 2;
+  container-type: inline-size;
   grid-column: 1;
   grid-row: 1;
-  padding: 24px 20px 0;
+  padding: 22px 20px 0;
   border-bottom: 1px solid var(--line);
   background: var(--surface);
+}
+.walk-heading {
+  grid-area: 1 / 1;
+  background: var(--surface);
+}
+.is-strolling .sheet {
+  background: var(--surface);
+  border-radius: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+@media (max-width: 899px) and (min-height: 521px), (max-width: 539px) {
+  .discover.is-strolling {
+    grid-template-rows: auto minmax(120px, 1fr) minmax(0, 62%);
+  }
 }
 .search-row,
 .search-link,
@@ -168,10 +206,14 @@ function finishSwipe(e: TouchEvent) {
   color: var(--muted);
   background: var(--bg);
   border: 1px solid var(--line);
-  border-radius: 14px;
+  border-radius: 26px;
+  transition:
+    background 0.18s,
+    border-color 0.18s;
 }
 .search-link:hover {
-  border-color: var(--brand);
+  border-color: var(--leaf);
+  background: var(--surface);
 }
 .choose-area,
 .filter,
@@ -182,7 +224,7 @@ function finishSwipe(e: TouchEvent) {
   color: var(--ink);
   min-height: 44px;
   cursor: pointer;
-  font-weight: 550;
+  font-weight: 600;
   padding: 0;
 }
 .choose-area {
@@ -191,6 +233,7 @@ function finishSwipe(e: TouchEvent) {
   gap: 4px;
   font-size: 14px;
 }
+.search-link span,
 .choose-area span {
   min-width: 0;
   overflow: hidden;
@@ -203,43 +246,51 @@ function finishSwipe(e: TouchEvent) {
 }
 .choose-area svg:first-child {
   color: var(--brand);
+  fill: var(--soft);
 }
 .discover-switches {
-  height: 57px;
-  gap: 12px;
+  height: 66px;
+  gap: 6px;
 }
 .modes {
-  height: 100%;
-  gap: 24px;
+  gap: 3px;
 }
 .modes button {
-  position: relative;
-  font-size: 15px;
+  font-size: 14px;
   color: var(--muted);
-  height: 100%;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 36px;
+  padding: 0 10px;
+  border-radius: 22px;
+  white-space: nowrap;
+  transition:
+    background 0.16s,
+    color 0.16s;
+}
+.modes button:hover,
+.filter:hover,
+.choose-area:hover {
+  color: var(--brand);
 }
 .modes button.current {
-  color: var(--brand);
+  color: white;
   font-weight: 700;
+  background: var(--brand);
 }
-.modes button.current:after {
-  content: '';
-  position: absolute;
-  bottom: 0;
-  left: 50%;
-  width: 26px;
-  height: 3px;
-  background: currentColor;
-  transform: translateX(-50%);
-  border-radius: 3px;
+.modes button.current svg {
+  stroke-width: 2.4;
 }
 .filter {
+  white-space: nowrap;
   font-size: 13px;
   color: var(--muted);
   gap: 6px;
 }
 .filter.on {
   color: var(--brand);
+  font-weight: 700;
 }
 :slotted(.current-filters) {
   padding: 0 0 12px;
@@ -252,7 +303,7 @@ function finishSwipe(e: TouchEvent) {
   min-width: 0;
   isolation: isolate;
   overflow: hidden;
-  background: #e8ede3;
+  background: #ecf2e6;
 }
 .map-panel > :first-child {
   height: 100%;
@@ -271,7 +322,10 @@ function finishSwipe(e: TouchEvent) {
   border: 1px solid #153b2e0d;
   background: var(--surface);
   color: var(--ink);
-  box-shadow: 0 2px 12px #18383022;
+  box-shadow: 0 3px 14px #19342226;
+  transition:
+    background 0.16s,
+    color 0.16s;
   cursor: pointer;
   font-weight: 600;
 }
@@ -279,7 +333,7 @@ function finishSwipe(e: TouchEvent) {
   width: 44px;
   height: 44px;
   justify-content: center;
-  border-radius: 14px;
+  border-radius: 50%;
 }
 .map-query {
   position: absolute;
@@ -294,11 +348,15 @@ function finishSwipe(e: TouchEvent) {
   font-size: 14px;
   color: var(--brand);
 }
-.map-tools button:hover {
+.map-tools button:first-child {
+  color: var(--brand);
+}
+.map-tools button:hover,
+.map-query:hover {
   background: var(--soft);
 }
 .sheet {
-  background: var(--surface);
+  background: var(--bg);
   grid-column: 1;
   grid-row: 2;
   min-height: 0;
@@ -314,25 +372,33 @@ function finishSwipe(e: TouchEvent) {
   position: relative;
   overflow: auto;
   min-height: 0;
-  padding: 14px 16px 24px;
+  padding: 16px 15px 24px;
   overscroll-behavior: contain;
   scrollbar-width: thin;
+  scrollbar-color: #ccdace transparent;
 }
 @media (max-width: 899px) {
+  .discover.is-strolling {
+    height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  }
   .discover {
-    height: calc(100dvh - 56px - 68px - env(safe-area-inset-bottom));
+    height: calc(100dvh - var(--mobile-top) - var(--mobile-bottom) - env(safe-area-inset-bottom));
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr) minmax(0, 46%);
   }
   .discover-controls {
-    padding: 10px 16px 0;
+    padding: 3px 16px 0;
   }
   .search-link {
     height: 42px;
     font-size: 13px;
   }
   .discover-switches {
-    height: 46px;
+    height: 54px;
+  }
+  .modes button {
+    min-height: 34px;
+    padding-inline: 8px;
   }
   .map-panel {
     grid-row: 2;
@@ -354,7 +420,7 @@ function finishSwipe(e: TouchEvent) {
   }
   .sheet {
     grid-row: 3;
-    border-radius: 22px 22px 0 0;
+    border-radius: 24px 24px 0 0;
     box-shadow: 0 -6px 22px #18383017;
     overflow: hidden;
   }
@@ -371,14 +437,14 @@ function finishSwipe(e: TouchEvent) {
     width: 38px;
     height: 4px;
     border-radius: 4px;
-    background: var(--line);
     position: absolute;
     top: 9px;
-    background: #c0d0ca;
+    background: #b4c7b8;
     transition: width 0.2s;
   }
   :slotted(.spot-list) {
-    padding: 2px 12px 20px;
+    padding: 2px 12px 22px;
+    scrollbar-width: none;
   }
   .discover.is-expanded .sheet {
     grid-row: 2/4;
@@ -423,7 +489,101 @@ function finishSwipe(e: TouchEvent) {
     padding-top: 2px;
   }
   .discover-switches {
-    height: 40px;
+    height: 44px;
+  }
+}
+@media (max-width: 379px), (min-width: 900px) and (max-width: 1220px) {
+  .discover-controls {
+    padding-inline: 12px;
+  }
+  .modes {
+    gap: 2px;
+  }
+  .modes button {
+    padding-inline: 8px;
+    gap: 4px;
+  }
+  .filter {
+    gap: 4px;
+  }
+  .search-row {
+    gap: 7px;
+  }
+  .search-link {
+    padding-inline: 10px;
+    gap: 5px;
+  }
+}
+@container (max-width: 342px) {
+  .choose-area {
+    max-width: min(48%, 136px);
+  }
+}
+@container (max-width: 374px) {
+  .modes button {
+    padding-inline: 8px;
+  }
+  .modes button:not(.current) svg {
+    display: none;
+  }
+}
+@container (max-width: 282px) {
+  .modes button {
+    padding-inline: 4px;
+    font-size: 13px;
+  }
+  .modes button svg {
+    display: none;
+  }
+  .filter {
+    gap: 3px;
+  }
+}
+@media (max-width: 899px) and (max-height: 520px) {
+  .discover {
+    min-height: 435px;
+  }
+}
+@media (min-width: 540px) and (max-width: 899px) and (max-height: 520px) {
+  .discover {
+    min-height: 228px;
+    grid-template-columns: min(48%, 360px) minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .discover-controls {
+    padding-inline: 10px;
+  }
+  .modes {
+    gap: 2px;
+  }
+  .modes button svg,
+  .drag {
+    display: none;
+  }
+  .search-link {
+    padding-inline: 8px;
+    gap: 4px;
+  }
+  .search-row {
+    gap: 6px;
+  }
+  .choose-area {
+    font-size: 13px;
+    max-width: 40%;
+    gap: 2px;
+  }
+  .map-panel {
+    grid-column: 2;
+    grid-row: 1/-1;
+  }
+  .sheet,
+  .discover.is-expanded .sheet {
+    grid-row: 2;
+    border-radius: 0;
+    box-shadow: none;
+  }
+  :slotted(.spot-list) {
+    padding: 8px;
   }
 }
 </style>
