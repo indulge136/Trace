@@ -108,6 +108,7 @@ let picked: L.CircleMarker | undefined
 let fitting = false
 let fittedRadius = false
 let faceOffset: L.Point | undefined
+let pressedBadge: Element | null = null
 let lastZoom = 0
 let following = false
 
@@ -630,7 +631,10 @@ function draw() {
     }
     marker.on('click', ({ originalEvent }) => {
       if (group.length === 1 || first.author) {
-        const hitCount = originalEvent.target instanceof HTMLElement && originalEvent.target.tagName === 'B'
+        const hitCount =
+          pressedBadge === wrap ||
+          (originalEvent.target instanceof HTMLElement && originalEvent.target.tagName === 'B')
+        pressedBadge = null
         if (first.author && group.length > 1 && (hitCount || (active && showPin.value))) openGroup(group)
         else select(first.id)
       } else if (map && map.getZoom() < 17 && group.some((p) => p.lat !== first.lat || p.lon !== first.lon))
@@ -747,7 +751,14 @@ onMounted(() => {
     }
     viewChanged()
   })
-  function interrupt() {
+  function interrupt(event: Event) {
+    // Settling a growing pin can put its photo under the pointer between down
+    // and up. Keep the press on the count badge tied to that same marker.
+    const target = event.target
+    pressedBadge =
+      event.type === 'pointerdown' && target instanceof HTMLElement && target.tagName === 'B'
+        ? target.closest('.pin-face')
+        : null
     stopFollow()
     motion.settle()
   }
