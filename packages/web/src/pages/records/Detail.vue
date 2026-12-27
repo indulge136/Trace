@@ -17,6 +17,7 @@ import { api, mediaUrl } from '@/api/client'
 import { localInput } from '@/time'
 import { markRead, countdown, useMomentClock } from '../places/freshness'
 import { useExpiry } from './expiry'
+import { usePlaceLetters } from './placeLetters'
 import ReactionBar from './ReactionBar.vue'
 import { useApp } from '@/store'
 import { permissions, reactions, recordTime } from './shared'
@@ -38,7 +39,9 @@ const item = ref<FeedRecord>(),
   loading = ref(false),
   photo = ref('')
 const mine = computed(() => !!item.value && item.value.author.id === app.me?.id)
-const readyPlace = ref('')
+const { hint: letterHint, unread: letters } = usePlaceLetters(() =>
+  mine.value && item.value?.place?.kind === 'place' ? item.value.place.id : undefined,
+)
 const comments = ref<InstanceType<typeof Comments>>()
 function back() {
   history.state?.back ? router.back() : router.replace('/')
@@ -104,15 +107,6 @@ async function act(type: 'delete' | 'private') {
 let timer = 0
 onMounted(() => {
   load()
-    .then(async () => {
-      const id = item.value?.place?.id
-      if (!mine.value || !id) return
-      const rows = await api<{ ready: boolean; opened_at: string | null }[]>(
-        '/me/capsules?place_id=' + encodeURIComponent(id),
-      )
-      if (rows.some((c) => c.ready && !c.opened_at)) readyPlace.value = id
-    })
-    .catch(() => {})
   window.addEventListener('focus', load)
   timer = window.setInterval(() => {
     if (!document.hidden && !loading.value) load()
@@ -244,10 +238,10 @@ onBeforeUnmount(() => {
       <footer v-if="mine" class="row wrap controls">
         <template v-if="item.place?.kind === 'place'">
           <RouterLink
-            v-if="readyPlace === item.place.id"
+            v-if="letters.length"
             class="btn primary sm"
             :to="{ path: '/me/capsules', query: { at: item.place.id } }"
-            >有一封信可以拆开</RouterLink
+            >{{ letterHint }}</RouterLink
           >
           <RouterLink class="btn sm" :to="{ path: '/me/capsules', query: { write: item.place.id } }"
             >写时光胶囊</RouterLink

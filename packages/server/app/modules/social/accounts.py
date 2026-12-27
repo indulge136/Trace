@@ -396,6 +396,7 @@ def delete_account(payload: PasswordState, db: DB, actor: Actor, response: Respo
             draft.payload = {**draft.payload, "voice_pcm": None}
     for model, field in [
         (Capsule, Capsule.owner_id),
+        (Capsule, Capsule.sender_id),
         (SessionToken, SessionToken.user_id),
         (ExportJob, ExportJob.user_id),
         (Favorite, Favorite.user_id),

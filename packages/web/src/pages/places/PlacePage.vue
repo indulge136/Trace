@@ -26,12 +26,16 @@ import PlaceHistory from '../life/PlaceHistory.vue'
 import Modal from '@/components/Modal.vue'
 import PublicResults from './PublicResults.vue'
 import { hasExpired, useExpiry } from '../records/expiry'
+import { usePlaceLetters } from '../records/placeLetters'
 
 const route = useRoute()
 const router = useRouter()
 const app = useApp()
 const place = ref<PlaceDetails>()
 const publicRecords = ref<FeedRecord[]>([])
+const { hint: letterHint } = usePlaceLetters(() =>
+  app.me && place.value?.kind === 'place' ? place.value.id : undefined,
+)
 const canVisit = computed(
   () => app.config.visits_enabled && place.value?.kind === 'place' && place.value.scope === 'public',
 )
@@ -273,6 +277,14 @@ onUnmounted(() => {
           <button @click="modal = app.requireLogin()">{{ isPrivate ? '编辑地点' : '地点纠错' }}</button>
           <button v-if="isPrivate" class="remove" :disabled="saving" @click="manage('delete')">移除</button>
         </div>
+        <RouterLink
+          v-if="letterHint"
+          class="row mail-hint"
+          :to="{ path: '/me/capsules', query: { at: place.id } }"
+        >
+          <Mail :size="17" /><span class="grow">{{ letterHint }}</span
+          ><ChevronRight :size="16" />
+        </RouterLink>
         <MateSuggestion v-if="!isPrivate" :place="place" :records="publicRecords" />
       </div>
       <template v-if="!isPrivate">
@@ -382,6 +394,15 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
+.mail-hint {
+  margin: 4px 12px 12px;
+  padding: 10px 13px;
+  border-radius: 13px;
+  background: #fff5d7;
+  color: #784921;
+  font-size: 14px;
+  font-weight: 700;
+}
 .place-tabs {
   gap: 2px;
   justify-content: space-between;

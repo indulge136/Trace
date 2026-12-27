@@ -18,7 +18,7 @@ from starlette.exceptions import HTTPException
 from app import media
 from app.core import COOKIE, DATA_DIR, DB, SessionLocal, page_context, token_hash, uid
 from app.modules import life, maps, mates, places, record_engagement, records, social
-from app.modules.capsules import router as capsule_router
+from app.modules.capsules import cleanup_expired as cleanup_letters, router as capsule_router
 from app.modules.health import router as health_router
 from app.modules.atlas.router import router as atlas_router
 from app.modules.visits.router import router as visits_router
@@ -27,6 +27,8 @@ from app.modules.visits.service import enabled as visits_enabled
 
 
 def maintenance():
+    with SessionLocal.begin() as db:
+        cleanup_letters(db)
     with SessionLocal() as db:
         media.cleanup(db)
 
@@ -37,7 +39,7 @@ async def worker():
         try:
             await asyncio.to_thread(maintenance)
         except Exception as exc:
-            logging.getLogger("uvicorn.error").error("Media cleanup failed (%s)", type(exc).__name__)
+            logging.getLogger("uvicorn.error").error("Scheduled cleanup failed (%s)", type(exc).__name__)
 
 
 @asynccontextmanager

@@ -44,6 +44,11 @@ const date = route.query.date
 const backfill =
   !restoring && isDay(date) && date < localInput(new Date(), calendarZone).slice(0, 10) ? date : ''
 const defaults = quickRecord(restoring ? null : app.me?.settings?.quick_record)
+// A letter should not reveal a visit just because the usual quick-record preset is public.
+if (!restoring && route.query.from === 'letter') {
+  defaults.visibility = 'private'
+  defaults.show_location = false
+}
 let canPrefillLocation = !restoring && defaults.show_location
 const expanded = ref(false)
 const compact = computed(

@@ -7264,6 +7264,147 @@
         }
       }
     },
+    "/api/v1/me/capsules/sent": {
+      "get": {
+        "tags": [
+          "地点时光胶囊"
+        ],
+        "summary": "Sent",
+        "operationId": "sent_api_v1_me_capsules_sent_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SentEnvelope"
+                  },
+                  "type": "array",
+                  "title": "Response Sent Api V1 Me Capsules Sent Get"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "地点时光胶囊"
+        ],
+        "summary": "Send",
+        "operationId": "send_api_v1_me_capsules_sent_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CapsuleDelivery"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SentEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/capsules/sent/{key}": {
+      "delete": {
+        "tags": [
+          "地点时光胶囊"
+        ],
+        "summary": "Recall",
+        "operationId": "recall_api_v1_me_capsules_sent__key__delete",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Key"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/capsules/{key}/accept": {
+      "post": {
+        "tags": [
+          "地点时光胶囊"
+        ],
+        "summary": "Accept",
+        "operationId": "accept_api_v1_me_capsules__key__accept_post",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/me/capsules/{key}/open": {
       "post": {
         "tags": [
@@ -10135,6 +10276,43 @@
         ],
         "title": "Candidate"
       },
+      "CapsuleDelivery": {
+        "properties": {
+          "place_id": {
+            "type": "string",
+            "title": "Place Id"
+          },
+          "letter": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Letter"
+          },
+          "recipient_id": {
+            "type": "string",
+            "title": "Recipient Id"
+          },
+          "days": {
+            "type": "integer",
+            "enum": [
+              7,
+              30,
+              90,
+              365
+            ],
+            "title": "Days",
+            "default": 90
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "place_id",
+          "letter",
+          "recipient_id"
+        ],
+        "title": "CapsuleDelivery"
+      },
       "Center": {
         "properties": {
           "lon": {
@@ -10779,6 +10957,40 @@
           "ready": {
             "type": "boolean",
             "title": "Ready"
+          },
+          "sender": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Person"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "accepted_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Accepted At"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
           }
         },
         "type": "object",
@@ -10789,7 +11001,10 @@
           "created_at",
           "unlock_at",
           "opened_at",
-          "ready"
+          "ready",
+          "sender",
+          "accepted_at",
+          "expires_at"
         ],
         "title": "Envelope"
       },
@@ -14010,6 +14225,45 @@
           "body"
         ],
         "title": "SendText"
+      },
+      "SentEnvelope": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "place_id": {
+            "type": "string",
+            "title": "Place Id"
+          },
+          "place_name": {
+            "type": "string",
+            "title": "Place Name"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "recipient": {
+            "$ref": "#/components/schemas/Person"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Expires At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "place_id",
+          "place_name",
+          "created_at",
+          "recipient",
+          "expires_at"
+        ],
+        "title": "SentEnvelope"
       },
       "SharedMoment": {
         "properties": {

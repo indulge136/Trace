@@ -89,6 +89,7 @@ const state = app.runWithContext(() => useApp(pinia))
 const initialized = state.init()
 router.beforeEach(async (to) => {
   await initialized
+  if (to.path === '/me/capsules') to.meta.focused = !!(to.query.write || to.query.to || to.query.compose)
   to.meta.requiresAccount =
     !!to.meta.visitAuth ||
     /^\/(?:record(?:$|\/)|inbox|admin|me(?:$|\/)|day\/|conversations\/|home\/friends|questions\/new|mates\/new|mates\/[^/]+\/edit)/.test(

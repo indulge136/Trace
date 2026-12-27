@@ -68,6 +68,12 @@ def notification_target(db, actor, item) -> NotificationTarget | None:
     # Resolve the preview and link together, using the current grant even for old notifications.
     target = item.target_id
     kind = item.kind
+    if kind == "capsule":
+        from app.modules.capsules import Capsule, inbox
+
+        if db.scalar(inbox(actor.id).where(Capsule.id == target, Capsule.sender_id == item.actor_id)):
+            return NotificationTarget(f"/me/capsules?letter={target}")
+        return None
     if kind == "duet":
         from app.modules.atlas.access import visible
         from app.modules.atlas.models import Atlas, Duet

@@ -2054,6 +2054,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/capsules/sent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Sent */
+        get: operations["sent_api_v1_me_capsules_sent_get"];
+        put?: never;
+        /** Send */
+        post: operations["send_api_v1_me_capsules_sent_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/capsules/sent/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Recall */
+        delete: operations["recall_api_v1_me_capsules_sent__key__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/capsules/{key}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Accept */
+        post: operations["accept_api_v1_me_capsules__key__accept_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me/capsules/{key}/open": {
         parameters: {
             query?: never;
@@ -2992,6 +3044,21 @@ export interface components {
             /** Selected */
             selected: boolean;
         };
+        /** CapsuleDelivery */
+        CapsuleDelivery: {
+            /** Place Id */
+            place_id: string;
+            /** Letter */
+            letter: string;
+            /** Recipient Id */
+            recipient_id: string;
+            /**
+             * Days
+             * @default 90
+             * @enum {integer}
+             */
+            days: 7 | 30 | 90 | 365;
+        };
         /** Center */
         Center: {
             /** Lon */
@@ -3199,6 +3266,11 @@ export interface components {
             opened_at: string | null;
             /** Ready */
             ready: boolean;
+            sender: components["schemas"]["Person"] | null;
+            /** Accepted At */
+            accepted_at: string | null;
+            /** Expires At */
+            expires_at: string | null;
         };
         /** Experience */
         Experience: {
@@ -4246,6 +4318,26 @@ export interface components {
         SendText: {
             /** Body */
             body: string;
+        };
+        /** SentEnvelope */
+        SentEnvelope: {
+            /** Id */
+            id: string;
+            /** Place Id */
+            place_id: string;
+            /** Place Name */
+            place_name: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            recipient: components["schemas"]["Person"];
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
         };
         /** SharedMoment */
         SharedMoment: {
@@ -9444,6 +9536,119 @@ export interface operations {
         responses: {
             /** @description Successful Response */
             201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    sent_api_v1_me_capsules_sent_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SentEnvelope"][];
+                };
+            };
+        };
+    };
+    send_api_v1_me_capsules_sent_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CapsuleDelivery"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SentEnvelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    recall_api_v1_me_capsules_sent__key__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    accept_api_v1_me_capsules__key__accept_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };

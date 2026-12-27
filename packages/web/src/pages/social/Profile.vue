@@ -9,6 +9,7 @@ import {
   Footprints,
   Heart,
   Images,
+  MailPlus,
   MessageSquare,
   PencilLine,
   UserCheck,
@@ -131,7 +132,8 @@ async function toggleFriend(person: Profile) {
     await router.push('/inbox?tab=requests')
     return
   }
-  if (person.is_friend && !(await app.confirm('解除好友将同时收回双方过去的指定分享。继续吗？'))) return
+  if (person.is_friend && !(await app.confirm('解除好友后，双方的指定分享和地点来信都会被收回。继续吗？')))
+    return
   run(async () => {
     if (person.is_friend) await api('/friends/' + person.id, { method: 'DELETE' })
     else await post('/friend-requests', { target_user_id: person.id })
@@ -241,6 +243,14 @@ function count(n: number) {
                 <UserPlus v-if="!user.friend_request" />
                 {{ user.friend_request ? (user.friend_request.incoming ? '处理申请' : '已申请') : '加好友' }}
               </button>
+              <RouterLink
+                v-if="user.is_friend"
+                class="write-letter"
+                aria-label="写地点信"
+                title="写地点信"
+                :to="{ path: '/me/capsules', query: { to: user.id } }"
+                ><MailPlus :size="19" /><span>写地点信</span></RouterLink
+              >
               <RouterLink
                 v-if="user.conversation_id"
                 class="soc-btn"
@@ -555,6 +565,37 @@ dd {
   gap: 8px;
   margin-left: auto;
 }
+.write-letter {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 16px;
+  border: 1px solid #cde8d1;
+  border-radius: 28px;
+  font-size: 14px;
+  color: var(--brand-strong);
+  background: var(--soft);
+  transition:
+    transform 0.18s,
+    background 0.18s;
+}
+.write-letter:hover {
+  background: #d2f4dc;
+}
+.write-letter:active {
+  transform: scale(0.95);
+}
+@media (max-width: 550px) {
+  .write-letter {
+    padding: 0;
+  }
+  .write-letter span {
+    display: none;
+  }
+}
 .actions :deep(:is(.soc-btn, .btn)) {
   min-height: 44px;
   font-size: 14px;
@@ -759,7 +800,7 @@ dd {
     padding-inline: 11px;
   }
   .actions.friends :deep(:is(.soc-btn, .btn)) {
-    padding-inline: 20px;
+    padding-inline: 13px;
   }
   .actions:not(.friends):has(button + *) :deep(svg) {
     display: none;
@@ -773,6 +814,9 @@ dd {
   .stats {
     gap: 6px;
     max-width: 164px;
+  }
+  .actions.friends :deep(.soc-btn svg) {
+    display: none;
   }
   .actions :deep(:is(.soc-btn, .btn)) {
     font-size: 13px;

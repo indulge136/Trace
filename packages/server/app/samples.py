@@ -1188,6 +1188,44 @@ def _seed_photo_stories(db: Session) -> None:
     db.flush()
 
 
+def _seed_place_letters(db: Session, instant: datetime) -> None:
+    from app.core import WriteReceipt, notify
+    from app.modules.capsules import Capsule
+
+    # A receipt outlives recall, dismissal, expiry and friendship changes.
+    marker = str(uuid5(NAMESPACE_URL, "https://github.com/indulge136/Trace#place-letters"))
+    if not demo_available(db) or db.get(WriteReceipt, marker):
+        return
+    senders = {handle: user for user, handle, _ in shared_sample_friends(db, {"linwan", "chunxiao"})}
+    places = _trail_places(db)
+    shop = places.get("纸间旧书店")
+    if shop and "linwan" in senders:
+        visit = db.scalar(select(Record.created_at).filter_by(
+            author_id=DEMO_ID, body=JOURNALS[DEMO_HANDLE][2].text, location_id=shop.id,
+            status="active", version=1,
+        ).limit(1))
+        if visit and instant - timedelta(days=80) < utc(visit) <= instant:
+            sent = utc(visit) - timedelta(days=3)
+            db.add(Capsule(
+                sender_id=senders["linwan"].id, owner_id=DEMO_ID, place_id=shop.id,
+                created_at=sent, accepted_at=sent + timedelta(minutes=12),
+                returned_at=visit, expires_at=sent + timedelta(days=90),
+                letter="你还记得那套缺了第三本的漫画吗？\n\n我问过老板了，在二楼楼梯口那排，最下面一格。要是还在，帮我翻到第 42 页。你以前每次看到那一格都要笑半天。",
+            ))
+    breakfast = places.get("复兴村小笼包")
+    if breakfast and "chunxiao" in senders:
+        c = Capsule(
+            sender_id=senders["chunxiao"].id, owner_id=DEMO_ID, place_id=breakfast.id,
+            created_at=instant, expires_at=instant + timedelta(days=90),
+            letter="小时候你每次都要点两笼，吃到最后又悄悄往我碗里放两个。\n\n下次一起过早，还点两笼，我帮你吃那两个。",
+        )
+        db.add(c)
+        db.flush()
+        notify(db, DEMO_ID, c.sender_id, "capsule", c.id, "给你留了一封地点信，看看要不要收下")
+    db.add(WriteReceipt(id=marker, actor_id=DEMO_ID, operation="sample", key="place-letters", fingerprint=marker))
+    db.flush()
+
+
 def populate(db: Session) -> None:
     """Populate a new instance or upgrade a recognized original sample exactly once."""
     if os.getenv("TRACE_SAMPLE") != "1":
@@ -1204,6 +1242,7 @@ def populate(db: Session) -> None:
         _seed_life(db, instant)
         _seed_meals(db, instant)
         _seed_photo_stories(db)
+        _seed_place_letters(db, instant)
         return
     if not db.scalar(select(User.id).limit(1)) and not db.scalar(select(Place.id).limit(1)):
         _seed_original(db)
@@ -1244,3 +1283,4 @@ def populate(db: Session) -> None:
     _seed_life(db, instant)
     _seed_meals(db, instant)
     _seed_photo_stories(db)
+    _seed_place_letters(db, instant)

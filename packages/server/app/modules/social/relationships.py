@@ -88,9 +88,11 @@ def friend_list(db, uid):
 
 def cleanup_friends(db, a, b):
     from app.modules.atlas.access import close_pair
+    from app.modules.capsules import revoke_pair as revoke_letters
     from app.modules.records import revoke_pair
 
     close_pair(db, a, b)
+    revoke_letters(db, a, b)
     low, high = sorted([a, b])
     db.execute(delete(Friendship).where(Friendship.user_low == low, Friendship.user_high == high))
     for owner, member in [(a, b), (b, a)]:
@@ -117,7 +119,7 @@ def cleanup_friends(db, a, b):
         delete(Notification).where(
             Notification.recipient_id.in_([a, b]),
             Notification.actor_id.in_([a, b]),
-            Notification.kind.in_(["record", "reaction", "friend"]),
+            Notification.kind.in_(["record", "reaction", "friend", "capsule"]),
         )
     )
 
